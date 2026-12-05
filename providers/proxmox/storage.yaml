@@ -1,0 +1,100 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: storage
+spec:
+  provider: proxmox
+  crd:
+    group: storage.proxmox.kbridge.io
+    version: v1alpha1
+    kind: Storage
+    # Proxmox refuses to change these after creation.
+    immutable: [name, type, path, server, export]
+    schema:
+      type: object
+      required: [name, type, content]
+      x-kubernetes-validations:
+        - rule: self.type != 'dir' || has(self.path)
+          message: a dir storage needs path
+        - rule: self.type != 'nfs' || (has(self.server) && has(self.export))
+          message: an nfs storage needs server and export
+      properties:
+        name:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9]$'
+        type:
+          type: string
+          enum: [dir, nfs]
+        # Directory on each node for dir, mount point for nfs (default /mnt/pve/<name>).
+        path:
+          type: string
+          pattern: '^/'
+        server:
+          type: string
+        export:
+          type: string
+          pattern: '^/'
+        content:
+          type: array
+          minItems: 1
+          x-kubernetes-list-type: set
+          items:
+            type: string
+            enum: [images, rootdir, iso, vztmpl, backup, snippets, import]
+        disable:
+          type: boolean
+  params:
+    storage: spec.name
+  operations:
+    read:
+      # Proxmox answers 500, not 404, for a missing storage, which a real failure would
+      # also produce. The list tells them apart: a missing name means the storage is gone.
+      steps:
+        - name: list
+          method: GET
+          path: /storage
+      # Proxmox returns content in any order: observe lists it in spec order, followed by
+      # the types the spec lacks, so that only a different set counts as drift.
+      observe: >-
+        steps.list.body.data.filter(s, s.storage == spec.name).map(s, dyn({
+          "type": s.type,
+          ?"path": s.?path,
+          ?"server": s.?server,
+          ?"export": s.?export,
+          "content": spec.content.filter(c, c in s.content.split(","))
+            + s.content.split(",").filter(c, !(c in spec.content)),
+          "disable": string(s.?disable.orValue(0)) == "1"
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /storage
+          body: >-
+            {
+              "storage": spec.name,
+              "type": spec.type,
+              "content": spec.content.join(","),
+              ?"path": spec.?path,
+              ?"server": spec.?server,
+              ?"export": spec.?export,
+              ?"disable": spec.?disable.optMap(d, d ? 1 : 0)
+            }
+      id: spec.name
+    update:
+      steps:
+        - method: PUT
+          path: /storage/{storage}
+          body: >-
+            {
+              ?"content": "content" in changed ? optional.of(spec.content.join(",")) : optional.none(),
+              ?"disable": "disable" in changed ? optional.of(spec.disable ? 1 : 0) : optional.none()
+            }
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /storage
+        # Deleting a missing storage also fails with 500, so the call only runs when it exists.
+        - method: DELETE
+          path: /storage/{storage}
+          when: steps.list.body.data.exists(s, s.storage == spec.name)

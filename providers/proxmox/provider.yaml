@@ -1,0 +1,30 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: proxmox
+spec:
+  # Proxmox VE is self-hosted: set the address of your cluster here and in allowedHosts.
+  # Any node serves the API of the whole cluster.
+  endpoint: https://pve.example.internal:8006/api2/json
+  allowedHosts:
+    - '^pve\.example\.internal:8006$'
+  encoding: json
+  # API token. The Secret value is the whole header: PVEAPIToken=<user>@<realm>!<token>=<secret>.
+  auth:
+    type: header
+    header: Authorization
+  rateLimit:
+    rps: 5
+    burst: 10
+  timeout: 30s
+  # Proxmox also answers 500 for final errors, such as an identifier already in use.
+  retryable: [502, 503, 504]
+  # Parameter errors come as a message plus a map of field errors. Other errors carry their
+  # text in the HTTP reason phrase only, and keep the default message.
+  errorMessage: >-
+    type(response.body) != map ? "" : [
+      type(response.body.?message.orValue(null)) == string ? response.body.message.trim() : "",
+      type(response.body.?errors.orValue(null)) == map
+        ? response.body.errors.transformList(k, v, k + ": " + string(v).trim()).sort().join("; ")
+        : ""
+    ].filter(m, m != "").join(" ")

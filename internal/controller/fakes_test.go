@@ -388,11 +388,192 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// pveToken is the Authorization header of the Proxmox API token the suite seeds.
+const pveToken = "PVEAPIToken=kbridge@pve!kbridge=pve-secret" // #nosec G101 -- fake token of the test API.
+
+// fakeProxmox emulates the Proxmox VE storage API with the behaviours the storage
+// descriptor works around: 500 for a missing or duplicate storage, 400 with a field map
+// for invalid parameters, content listed in an order of its own.
+type fakeProxmox struct {
+	mu       sync.Mutex
+	storages map[string]*pveStorage
+	updates  int
+}
+
+// pveStorage is the stored configuration of one storage.
+type pveStorage struct {
+	Type, Path, Server, Export string
+	Content                    []string
+	Disable                    bool
+}
+
+// pveParams are the storage parameters the fake accepts. Unknown parameters are refused,
+// as Proxmox does, and booleans are integers.
+type pveParams struct {
+	Storage string  `json:"storage"`
+	Type    string  `json:"type"`
+	Content *string `json:"content"`
+	Path    string  `json:"path"`
+	Server  string  `json:"server"`
+	Export  string  `json:"export"`
+	Disable *int    `json:"disable"`
+}
+
+// ServeHTTP routes /api2/json/storage requests.
+func (f *fakeProxmox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Header.Get("Authorization") != pveToken {
+		pveError(w, http.StatusUnauthorized, nil)
+		return
+	}
+	const prefix = "/api2/json/storage"
+	id, hasID := strings.CutPrefix(r.URL.Path, prefix+"/")
+	switch {
+	case r.URL.Path == prefix && r.Method == http.MethodGet:
+		f.list(w)
+	case r.URL.Path == prefix && r.Method == http.MethodPost:
+		f.create(w, r)
+	case !hasID || f.storages[id] == nil:
+		pveError(w, http.StatusInternalServerError, nil)
+	case r.Method == http.MethodPut:
+		f.update(w, r, f.storages[id])
+	case r.Method == http.MethodDelete:
+		delete(f.storages, id)
+		writeJSON(w, http.StatusOK, map[string]any{"data": nil})
+	default:
+		pveError(w, http.StatusNotImplemented, nil)
+	}
+}
+
+// list implements GET /storage. Content comes in reverse order, to prove that order alone
+// is not drift.
+func (f *fakeProxmox) list(w http.ResponseWriter) {
+	data := []any{}
+	for _, id := range slices.Sorted(maps.Keys(f.storages)) {
+		s := f.storages[id]
+		content := slices.Clone(s.Content)
+		slices.Reverse(content)
+		e := map[string]any{"storage": id, "type": s.Type, "content": strings.Join(content, ","), "digest": "d1"}
+		for k, v := range map[string]string{"path": s.Path, "server": s.Server, "export": s.Export} {
+			if v != "" {
+				e[k] = v
+			}
+		}
+		if s.Disable {
+			e["disable"] = 1
+		}
+		data = append(data, e)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": data})
+}
+
+// create implements POST /storage with the dir and nfs required parameters.
+func (f *fakeProxmox) create(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodePVE(w, r)
+	if !ok {
+		return
+	}
+	switch {
+	case in.Storage == "" || in.Content == nil:
+		pveError(w, http.StatusBadRequest, map[string]string{"storage": "property is missing and it is not optional"})
+	case f.storages[in.Storage] != nil:
+		pveError(w, http.StatusInternalServerError, nil)
+	case in.Type == "dir" && in.Path == "", in.Type == "nfs" && (in.Server == "" || in.Export == ""):
+		pveError(w, http.StatusBadRequest, map[string]string{"type": "missing type specific parameters"})
+	case in.Type != "dir" && in.Type != "nfs":
+		pveError(w, http.StatusBadRequest, map[string]string{"type": "value does not have a value in the enumeration"})
+	default:
+		s := &pveStorage{Type: in.Type, Path: in.Path, Server: in.Server, Export: in.Export, Content: strings.Split(*in.Content, ",")}
+		if in.Type == "nfs" && s.Path == "" {
+			s.Path = "/mnt/pve/" + in.Storage
+		}
+		s.Disable = in.Disable != nil && *in.Disable == 1
+		f.storages[in.Storage] = s
+		writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"storage": in.Storage, "type": in.Type}})
+	}
+}
+
+// update implements PUT /storage/{storage}, which refuses the fixed parameters.
+func (f *fakeProxmox) update(w http.ResponseWriter, r *http.Request, s *pveStorage) {
+	in, ok := decodePVE(w, r)
+	if !ok {
+		return
+	}
+	if in.Storage != "" || in.Type != "" || in.Path != "" || in.Server != "" || in.Export != "" {
+		pveError(w, http.StatusInternalServerError, nil)
+		return
+	}
+	f.updates++
+	if in.Content != nil {
+		s.Content = strings.Split(*in.Content, ",")
+	}
+	if in.Disable != nil {
+		s.Disable = *in.Disable == 1
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": nil})
+}
+
+// decodePVE decodes a JSON parameter body and answers 400 when it is not one.
+func decodePVE(w http.ResponseWriter, r *http.Request) (pveParams, bool) {
+	var in pveParams
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if r.Header.Get("Content-Type") != "application/json" || dec.Decode(&in) != nil {
+		pveError(w, http.StatusBadRequest, map[string]string{"body": "invalid parameters"})
+		return in, false
+	}
+	return in, true
+}
+
+// storage returns a copy of a stored storage.
+func (f *fakeProxmox) storage(id string) (pveStorage, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.storages[id]
+	if !ok {
+		return pveStorage{}, false
+	}
+	return *s, true
+}
+
+// put stores a storage created outside kbridge.
+func (f *fakeProxmox) put(id string, s pveStorage) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.storages[id] = &s
+}
+
+// remove deletes a storage outside kbridge.
+func (f *fakeProxmox) remove(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.storages, id)
+}
+
+// updateCount returns the number of accepted updates.
+func (f *fakeProxmox) updateCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.updates
+}
+
+// pveError writes a Proxmox error: a null data and, for parameter errors, a field map.
+func pveError(w http.ResponseWriter, status int, fields map[string]string) {
+	body := map[string]any{"data": nil}
+	if fields != nil {
+		body["message"] = "Parameter verification failed.\n"
+		body["errors"] = fields
+	}
+	writeJSON(w, status, body)
+}
+
 // fakeCloud serves the fakes on one TLS server and routes every client to it, whatever
 // the host, so that the shipped descriptors run unchanged.
 type fakeCloud struct {
 	s3      *fakeS3
 	r2      *fakeR2
+	pve     *fakeProxmox
 	widgets *fakeWidgets
 	srv     *httptest.Server
 }
@@ -402,6 +583,7 @@ func newFakeCloud() *fakeCloud {
 	fc := &fakeCloud{
 		s3:      &fakeS3{buckets: map[string]*s3Bucket{}},
 		r2:      &fakeR2{buckets: map[string]*r2Bucket{}},
+		pve:     &fakeProxmox{storages: map[string]*pveStorage{}},
 		widgets: &fakeWidgets{widgets: map[string]*widget{}},
 	}
 	fc.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -410,6 +592,8 @@ func newFakeCloud() *fakeCloud {
 			fc.s3.ServeHTTP(w, r)
 		case r.Host == "api.widgets.test":
 			fc.widgets.ServeHTTP(w, r)
+		case r.Host == "pve.example.internal:8006":
+			fc.pve.ServeHTTP(w, r)
 		default:
 			fc.r2.ServeHTTP(w, r)
 		}

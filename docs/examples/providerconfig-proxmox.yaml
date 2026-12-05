@@ -1,0 +1,13 @@
+# Proxmox VE API token from the Secret kbridge/proxmox-token (key value). The value is the
+# whole Authorization header: PVEAPIToken=kbridge@pve!kbridge=<secret>.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: proxmox-lab
+spec:
+  provider: proxmox
+  allowedNamespaces: [web]
+  credentials:
+    source: Secret
+    secretRef:
+      name: proxmox-token

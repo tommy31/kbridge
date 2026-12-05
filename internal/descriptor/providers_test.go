@@ -130,3 +130,81 @@ func TestR2Bucket(t *testing.T) {
 	errBody := map[string]any{"errors": []any{map[string]any{"code": int64(10006), "message": "bucket not found"}}}
 	assertEval(t, r.provider.Spec.ErrorMessage, Vars{Response: step(404, nil, errBody)}, "10006: bucket not found")
 }
+
+func TestProxmoxStorageObserve(t *testing.T) {
+	r := shippedResource(t, "proxmox/storage")
+	spec := map[string]any{"name": "backups", "type": "dir", "path": "/srv/backups", "content": []any{"backup", "iso"}}
+	list := func(entries ...any) map[string]any {
+		return map[string]any{"list": step(200, nil, map[string]any{"data": entries})}
+	}
+	local := map[string]any{"storage": "local", "type": "dir", "path": "/var/lib/vz", "content": "iso,vztmpl"}
+	tests := []struct {
+		name  string
+		steps map[string]any
+		want  any
+	}{
+		{"absent", list(local), nil},
+		{
+			"same content in another order",
+			list(local, map[string]any{"storage": "backups", "type": "dir", "path": "/srv/backups", "content": "iso,backup", "digest": "abc"}),
+			map[string]any{"type": "dir", "path": "/srv/backups", "content": []any{"backup", "iso"}, "disable": false},
+		},
+		{
+			"different content, disabled",
+			list(map[string]any{"storage": "backups", "type": "dir", "path": "/srv/backups", "content": "snippets,backup", "disable": int64(1)}),
+			map[string]any{"type": "dir", "path": "/srv/backups", "content": []any{"backup", "snippets"}, "disable": true},
+		},
+		{
+			"nfs",
+			list(map[string]any{"storage": "backups", "type": "nfs", "server": "10.0.0.5", "export": "/export/pve", "path": "/mnt/pve/backups", "content": "backup"}),
+			map[string]any{"type": "nfs", "server": "10.0.0.5", "export": "/export/pve", "path": "/mnt/pve/backups", "content": []any{"backup"}, "disable": false},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertEval(t, r.Spec.Operations.Read.Observe, Vars{Spec: spec, Steps: tt.steps}, tt.want)
+		})
+	}
+}
+
+func TestProxmoxStorageWrites(t *testing.T) {
+	r := shippedResource(t, "proxmox/storage")
+	create := r.Spec.Operations.Create.Steps[0].Body
+	assertEval(t, create, Vars{Spec: map[string]any{"name": "backups", "type": "dir", "path": "/srv/backups", "content": []any{"backup", "iso"}}},
+		map[string]any{"storage": "backups", "type": "dir", "path": "/srv/backups", "content": "backup,iso"})
+	assertEval(t, create, Vars{Spec: map[string]any{"name": "nas", "type": "nfs", "server": "10.0.0.5", "export": "/export/pve", "content": []any{"backup"}, "disable": true}},
+		map[string]any{"storage": "nas", "type": "nfs", "server": "10.0.0.5", "export": "/export/pve", "content": "backup", "disable": int64(1)})
+
+	update := r.Spec.Operations.Update.Steps[0].Body
+	spec := map[string]any{"content": []any{"backup", "snippets"}, "disable": false}
+	assertEval(t, update, Vars{Spec: spec, Changed: []string{"content"}}, map[string]any{"content": "backup,snippets"})
+	assertEval(t, update, Vars{Spec: spec, Changed: []string{"content", "disable"}}, map[string]any{"content": "backup,snippets", "disable": int64(0)})
+
+	guard := r.Spec.Operations.Delete.Steps[1].When
+	for _, tt := range []struct {
+		storages []any
+		want     bool
+	}{
+		{[]any{map[string]any{"storage": "backups"}}, true},
+		{[]any{map[string]any{"storage": "local"}}, false},
+	} {
+		steps := map[string]any{"list": step(200, nil, map[string]any{"data": tt.storages})}
+		got, err := guard.EvalBool(context.Background(), Vars{Spec: map[string]any{"name": "backups"}, Steps: steps})
+		if err != nil || got != tt.want {
+			t.Fatalf("delete guard with %v = %v, %v, want %v", tt.storages, got, err, tt.want)
+		}
+	}
+}
+
+func TestProxmoxErrorMessage(t *testing.T) {
+	msg := shippedResource(t, "proxmox/storage").provider.Spec.ErrorMessage
+	body := map[string]any{
+		"data":    nil,
+		"message": "Parameter verification failed.\n",
+		"errors":  map[string]any{"type": "value 'zfs' does not have a value in the enumeration 'dir, nfs'\n", "content": "invalid format\n"},
+	}
+	assertEval(t, msg, Vars{Response: step(400, nil, body)},
+		"Parameter verification failed. content: invalid format; type: value 'zfs' does not have a value in the enumeration 'dir, nfs'")
+	assertEval(t, msg, Vars{Response: step(500, nil, map[string]any{"data": nil})}, "")
+	assertEval(t, msg, Vars{Response: step(502, nil, nil)}, "")
+}

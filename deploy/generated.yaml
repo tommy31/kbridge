@@ -300,6 +300,136 @@ spec:
     subresources:
       status: {}
 ---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: proxmox
+  name: storages.storage.proxmox.kbridge.io
+spec:
+  group: storage.proxmox.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Storage
+    listKind: StorageList
+    plural: storages
+    singular: storage
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  content:
+                    items:
+                      enum:
+                      - images
+                      - rootdir
+                      - iso
+                      - vztmpl
+                      - backup
+                      - snippets
+                      - import
+                      type: string
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  disable:
+                    type: boolean
+                  export:
+                    pattern: ^/
+                    type: string
+                  name:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9]$
+                    type: string
+                  path:
+                    pattern: ^/
+                    type: string
+                  server:
+                    type: string
+                  type:
+                    enum:
+                    - dir
+                    - nfs
+                    type: string
+                required:
+                - name
+                - type
+                - content
+                type: object
+                x-kubernetes-validations:
+                - message: a dir storage needs path
+                  rule: self.type != 'dir' || has(self.path)
+                - message: an nfs storage needs server and export
+                  rule: self.type != 'nfs' || (has(self.server) && has(self.export))
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+                - message: path is immutable
+                  rule: has(oldSelf.path) == has(self.path) && (!has(self.path) ||
+                    self.path == oldSelf.path)
+                - message: server is immutable
+                  rule: has(oldSelf.server) == has(self.server) && (!has(self.server)
+                    || self.server == oldSelf.server)
+                - message: export is immutable
+                  rule: has(oldSelf.export) == has(self.export) && (!has(self.export)
+                    || self.export == oldSelf.export)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -356,6 +486,30 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages/finalizers
+  verbs:
+  - update
+- apiGroups:
   - kbridge.io
   resources:
   - providerconfigs
@@ -376,6 +530,7 @@ rules:
   - providerconfigs.kbridge.io
   - buckets.s3.aws.kbridge.io
   - buckets.r2.cloudflare.kbridge.io
+  - storages.storage.proxmox.kbridge.io
   resources:
   - customresourcedefinitions
   verbs:

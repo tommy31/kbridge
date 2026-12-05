@@ -53,6 +53,8 @@ func TestManifestsGolden(t *testing.T) {
 		"name: providerconfigs.kbridge.io",
 		"has(oldSelf.region) == has(self.region)",
 		"- buckets.r2.cloudflare.kbridge.io",
+		"name: storages.storage.proxmox.kbridge.io",
+		"rule: self.type != 'dir' || has(self.path)",
 	} {
 		if !strings.Contains(buf.String(), needle) {
 			t.Fatalf("manifests miss %q", needle)

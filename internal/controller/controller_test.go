@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +48,7 @@ var (
 	cloud       *fakeCloud
 	s3GVK       = schema.GroupVersionKind{Group: "s3.aws.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
 	r2GVK       = schema.GroupVersionKind{Group: "r2.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
+	pveGVK      = schema.GroupVersionKind{Group: "storage.proxmox.kbridge.io", Version: "v1alpha1", Kind: "Storage"}
 	widgetGVK   = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "Widget"}
 )
 
@@ -173,6 +175,9 @@ func seed(ctx context.Context) error {
 			StringData: map[string]string{"token": "cf-token"}},
 		providerConfig("aws", "aws", nil),
 		providerConfig("cloudflare", "cloudflare", map[string]any{"accountId": "acc-1"}),
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "proxmox", Namespace: controllerNamespace},
+			StringData: map[string]string{"value": pveToken}},
+		providerConfig("proxmox", "proxmox", nil),
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "widgets", Namespace: controllerNamespace},
 			StringData: map[string]string{"token": "widget-token"}},
 		providerConfig("widgets", "widgets", nil),
@@ -525,6 +530,52 @@ func TestR2Bucket(t *testing.T) {
 	deleteAndWait(t, obj)
 	if _, ok := cloud.r2.bucket("eu/kb-assets"); ok {
 		t.Fatal("the R2 bucket survived the deletion of its resource")
+	}
+}
+
+func TestProxmoxStorage(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(pveGVK, "backups", "proxmox", map[string]any{
+		"name": "kb-backups", "type": "dir", "path": "/srv/kb-backups", "content": []any{"backup", "iso"},
+	}, nil)
+	create(t, obj)
+	waitSynced(t, obj)
+	s, ok := cloud.pve.storage("kb-backups")
+	if !ok || s.Path != "/srv/kb-backups" || !slices.Equal(s.Content, []string{"backup", "iso"}) {
+		t.Fatalf("fake storage = %+v, exists %v", s, ok)
+	}
+	// The fake lists content in reverse order: had it counted as drift, kbridge would have updated.
+	poke(t, obj)
+	waitSynced(t, obj)
+	if n := cloud.pve.updateCount(); n != 0 {
+		t.Fatalf("content order alone caused %d update(s)", n)
+	}
+	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedStringSlice(o.Object, []string{"backup", "iso", "snippets"}, "spec", "forProvider", "content")
+		_ = unstructured.SetNestedField(o.Object, true, "spec", "forProvider", "disable")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "content and disable updated", func() bool {
+		s, _ := cloud.pve.storage("kb-backups")
+		return s.Disable && slices.Equal(s.Content, []string{"backup", "iso", "snippets"})
+	})
+	// Proxmox fails to delete a missing storage: the delete must check first.
+	cloud.pve.remove("kb-backups")
+	deleteAndWait(t, obj)
+}
+
+func TestProxmoxStorageNotCreatedByKbridge(t *testing.T) {
+	requireEnv(t)
+	cloud.pve.put("kb-local", pveStorage{Type: "dir", Path: "/var/lib/vz", Content: []string{"iso"}})
+	obj := managedObject(pveGVK, "local", "proxmox", map[string]any{
+		"name": "kb-local", "type": "dir", "path": "/var/lib/vz", "content": []any{"iso", "vztmpl"},
+	}, nil)
+	create(t, obj)
+	waitCondition(t, obj, "False", "AlreadyExists")
+	deleteAndWait(t, obj)
+	if s, ok := cloud.pve.storage("kb-local"); !ok || !slices.Equal(s.Content, []string{"iso"}) {
+		t.Fatalf("kbridge changed or deleted a storage it did not create: %+v, exists %v", s, ok)
 	}
 }
 

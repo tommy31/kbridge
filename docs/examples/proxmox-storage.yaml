@@ -1,0 +1,13 @@
+# A directory storage for backups and ISO images, available on every node of the cluster.
+apiVersion: storage.proxmox.kbridge.io/v1alpha1
+kind: Storage
+metadata:
+  name: backups
+  namespace: web
+spec:
+  providerConfigRef: proxmox-lab
+  forProvider:
+    name: kb-backups
+    type: dir
+    path: /srv/kb-backups
+    content: [backup, iso]
