@@ -23,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -304,12 +305,15 @@ func waitSynced(t *testing.T, obj *unstructured.Unstructured) {
 	})
 }
 
-// edit applies change to the current object and updates it.
+// edit applies change to the current object and updates it. The controller writes the
+// status concurrently, so a conflict means "fetch again", not a failure.
 func edit(t *testing.T, obj *unstructured.Unstructured, change func(*unstructured.Unstructured)) error {
 	t.Helper()
-	cur := fetch(t, obj)
-	change(cur)
-	return suiteClient.Update(context.Background(), cur)
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		cur := fetch(t, obj)
+		change(cur)
+		return suiteClient.Update(context.Background(), cur)
+	})
 }
 
 // poke changes an annotation so that the controller reconciles now rather than after the drift interval.
