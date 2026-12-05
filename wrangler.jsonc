@@ -2,6 +2,10 @@
   // Must match the Worker name connected in the Cloudflare dashboard.
   "name": "kbridge",
   "compatibility_date": "2026-12-05",
+  // Builds the site before every deploy, locally and in Workers Builds alike.
+  "build": {
+    "command": "hugo --source site --minify --gc"
+  },
   // The site is static: Workers serves the Hugo output directly, no Worker script runs.
   "assets": {
     "directory": "./site/public",
