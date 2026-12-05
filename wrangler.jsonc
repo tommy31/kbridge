@@ -6,10 +6,24 @@
   "build": {
     "command": "hugo --source site --minify --gc"
   },
-  // The site is static: Workers serves the Hugo output directly, no Worker script runs.
+  // Basic authentication in front of every asset: see site/worker/index.mjs.
+  "main": "site/worker/index.mjs",
   "assets": {
     "directory": "./site/public",
+    // Lets the Worker serve the files once the request is authenticated.
+    "binding": "ASSETS",
+    // Without it, assets would be served before the Worker and bypass authentication.
+    "run_worker_first": true,
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash"
+  },
+  "workers_dev": true,
+  "preview_urls": true,
+  // Required by "wrangler preview", the non-production branch deploy command of Workers
+  // Builds. Empty: previews inherit the top-level settings. Their SITE_PASSWORD secret is
+  // set once in the Preview base config of the dashboard.
+  "previews": {},
+  "observability": {
+    "enabled": true
   }
 }
