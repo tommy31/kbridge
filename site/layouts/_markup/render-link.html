@@ -1,0 +1,26 @@
+{{- /* Resolves the relative links of the repository Markdown, written for GitHub:
+links to README.md and docs/*.md become site pages, other repository files link to the
+repository. A link to a missing docs page fails the build. */ -}}
+{{- $dest := .Destination -}}
+{{- $u := urls.Parse $dest -}}
+{{- $href := $dest -}}
+{{- if not (or $u.IsAbs (hasPrefix $dest "#") (hasPrefix $dest "/")) -}}
+  {{- $target := path.Join (path.Dir (partial "repo-path.html" .Page)) $u.Path -}}
+  {{- $page := false -}}
+  {{- if eq $target "README.md" -}}
+    {{- $page = site.GetPage "/docs" -}}
+  {{- else if and (hasPrefix $target "docs/") (strings.HasSuffix $target ".md") -}}
+    {{- $page = site.GetPage (printf "/%s" (strings.TrimSuffix ".md" $target)) -}}
+    {{- if not $page -}}
+      {{- errorf "%s: link to %s: no such docs page" .Page.File.Path $dest -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $page -}}
+    {{- $href = $page.RelPermalink -}}
+  {{- else -}}
+    {{- $href = printf "%s/blob/%s/%s" site.Params.repo site.Params.branch $target -}}
+  {{- end -}}
+  {{- with $u.Fragment -}}{{- $href = printf "%s#%s" $href . -}}{{- end -}}
+{{- end -}}
+<a href="{{ $href }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if hasPrefix $href "http" }} rel="noopener"{{ end }}>{{ .Text }}</a>
+{{- /* Keep the whitespace after the link out of the output. */ -}}

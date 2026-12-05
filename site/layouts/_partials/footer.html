@@ -1,0 +1,26 @@
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="{{ "/" | relURL }}">
+        <img src="{{ "favicon.svg" | relURL }}" alt="" width="24" height="24">
+        <span>kbridge</span>
+      </a>
+      <p>Any HTTP API, one Kubernetes controller. kbridge is in early development.</p>
+    </div>
+    <div class="footer-cols">
+      <div>
+        <h4>Documentation</h4>
+        <a href="{{ "/docs/" | relURL }}">Overview</a>
+        {{ range site.Params.docs }}
+        <a href="{{ printf "/docs/%s/" .file | relURL }}">{{ .title }}</a>
+        {{ end }}
+      </div>
+      <div>
+        <h4>Project</h4>
+        <a href="{{ site.Params.repo }}" rel="noopener">Source code</a>
+        <a href="{{ site.Params.repo }}/issues" rel="noopener">Issues</a>
+        <a href="{{ printf "%s/tree/%s/providers" site.Params.repo site.Params.branch }}" rel="noopener">Shipped descriptors</a>
+      </div>
+    </div>
+  </div>
+</footer>

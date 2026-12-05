@@ -1,0 +1,12 @@
+{{- /* Returns the title of a docs page: the pages are plain repository Markdown without
+front matter, so titles come from params.docs, and the README section is the overview. */ -}}
+{{- $title := .Title -}}
+{{- if and .IsSection (eq .Section "docs") -}}
+  {{- $title = "Overview" -}}
+{{- else if .File -}}
+  {{- range site.Params.docs -}}
+    {{- if eq .file $.File.ContentBaseName -}}{{- $title = .title -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $title -}}{{- errorf "%s has no title: add it to params.docs in hugo.toml" .File.Path -}}{{- end -}}
+{{- return $title -}}

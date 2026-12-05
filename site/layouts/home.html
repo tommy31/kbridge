@@ -1,0 +1,308 @@
+{{ define "main" }}
+{{ $repo := site.Params.repo }}
+
+<section class="hero">
+  <div class="glow glow-a" aria-hidden="true"></div>
+  <div class="glow glow-b" aria-hidden="true"></div>
+  <div class="container hero-inner">
+    <a class="pill" href="{{ "/docs/" | relURL }}">
+      <span class="pill-dot" aria-hidden="true"></span>
+      Early development · Kubernetes-native
+      <span aria-hidden="true">→</span>
+    </a>
+    <h1>Any HTTP API.<br><span class="gradient-text">One Kubernetes controller.</span></h1>
+    <p class="lead">
+      Describe a cloud resource in YAML: its schema and the API calls that read, create,
+      update and delete it. kbridge generates the CRD, reconciles every custom resource,
+      and catches drift. No Go code per provider.
+    </p>
+    <div class="actions">
+      <a class="btn btn-primary" href="{{ "/docs/" | relURL }}">Get started</a>
+      <a class="btn btn-ghost" href="{{ $repo }}" rel="noopener">View on GitHub</a>
+    </div>
+    <div class="install">
+      <div class="install-head">
+        <span>Validate the shipped providers</span>
+        <a href="{{ "/docs/#quick-start" | relURL }}">Quick start →</a>
+      </div>
+      <div class="install-cmd">
+        <span class="prompt" aria-hidden="true">$</span>
+        <code id="install-cmd">kbridge validate --descriptors providers</code>
+        <button class="copy" type="button" data-copy="install-cmd">Copy</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="container showcase" aria-label="From descriptor to managed resource">
+  <div class="window">
+    <div class="window-bar">
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="window-title">kbridge · from descriptor to managed resource</span>
+    </div>
+    <div class="window-body">
+      <div class="pane">
+        <p class="pane-label">providers/cloudflare/r2-bucket.yaml</p>
+        <div class="pane-code">
+          {{ transform.Highlight (resources.Get "providers/cloudflare/r2-bucket.yaml").Content "yaml" }}
+        </div>
+      </div>
+      <div class="pane">
+        <p class="pane-label">terminal</p>
+        <pre class="terminal"><span class="t-p">$</span> kbridge gen --descriptors providers | kubectl apply -f -
+<span class="t-m">customresourcedefinition.apiextensions.k8s.io/buckets.r2.cloudflare.kbridge.io created</span>
+<span class="t-p">$</span> kubectl apply -f r2-bucket.yaml
+<span class="t-m">bucket.r2.cloudflare.kbridge.io/static created</span>
+<span class="t-p">$</span> kubectl -n web get buckets.r2.cloudflare.kbridge.io
+<span class="t-h">NAME     READY   SYNCED   EXTERNAL-NAME     AGE</span>
+static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     acme-web-static   12s</pre>
+        <div class="events">
+          <p class="pane-label">events</p>
+          <p><span class="chip chip-ok">Normal</span> Created · created external object acme-web-static</p>
+          <p><span class="chip chip-warn">Warning</span> DriftDetected · fields storageClass differ</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="caption">The descriptor is the whole integration. The output is a regular Kubernetes resource.</p>
+</section>
+
+<section class="section container" id="drift">
+  <div class="section-head">
+    <p class="eyebrow">Drift detection</p>
+    <h2>Someone changed it in the console.<br><span class="gradient-text">You decide what happens next.</span></h2>
+    <p>Every sync compares the external object with the spec. Each resource picks its policy.</p>
+  </div>
+  <div class="grid grid-3">
+    <article class="card policy">
+      <div class="policy-head"><h3>Reapply</h3><span class="tag">default</span></div>
+      <p>Reverts changes made outside Kubernetes and recreates deleted objects. The spec stays the source of truth.</p>
+      <div class="status"><span class="chip chip-ok">Synced · True</span><span class="status-note">drift reported, then reverted</span></div>
+    </article>
+    <article class="card policy">
+      <div class="policy-head"><h3>Alert</h3></div>
+      <p>Reports the drift with a Kubernetes event, a JSON log line and a Prometheus metric, and leaves the object alone.</p>
+      <div class="status"><span class="chip chip-warn">Synced · False · Drifted</span><span class="status-note">kbridge_resources_drifted = 1</span></div>
+    </article>
+    <article class="card policy">
+      <div class="policy-head"><h3>Ignore</h3></div>
+      <p>Keeps managing the object for your spec changes, without reporting differences made elsewhere.</p>
+      <div class="status"><span class="chip">Synced · True · DriftIgnored</span><span class="status-note">no report</span></div>
+    </article>
+  </div>
+  <p class="note">Immutable fields are never changed in place, under any policy. Events and logs name the fields that differ, never their values.</p>
+</section>
+
+<section class="section container split">
+  <div class="split-text">
+    <p class="eyebrow">One binary</p>
+    <h2>Every provider runs in <span class="gradient-text">the same controller.</span></h2>
+    <p>
+      kbridge loads the descriptors at startup and starts one controller per resource kind.
+      Adding an API means adding YAML files, not deploying another operator.
+    </p>
+    <ul class="checks">
+      <li>Rate limit per provider account, shared by every resource that uses it</li>
+      <li>Leader election and per-kind workers for large fleets</li>
+      <li>Descriptors validated and expressions type-checked before anything runs</li>
+    </ul>
+    <a class="link" href="{{ "/docs/descriptor-reference/" | relURL }}">Descriptor reference →</a>
+  </div>
+  <div class="flow" aria-hidden="true">
+    <div class="flow-col">
+      <span class="node">S3 Bucket</span>
+      <span class="node">R2 Bucket</span>
+      <span class="node node-dim">Your kind</span>
+    </div>
+    <div class="flow-line"></div>
+    <div class="flow-core">
+      <img src="{{ "favicon.svg" | relURL }}" alt="" width="40" height="40">
+      <strong>kbridge</strong>
+      <span>descriptors · engine · drift</span>
+    </div>
+    <div class="flow-line"></div>
+    <div class="flow-col">
+      <span class="node">AWS</span>
+      <span class="node">Cloudflare</span>
+      <span class="node node-dim">Your API</span>
+    </div>
+  </div>
+</section>
+
+<section class="section container" id="features">
+  <div class="grid grid-3">
+    <article class="card">
+      <p class="tag">Declarative</p>
+      <h3>YAML and CEL, not generated code</h3>
+      <p>A descriptor holds the CRD schema, the HTTP calls and a projection of the response. Expressions are type-checked at load time and their cost is bounded.</p>
+      <a class="link" href="{{ "/docs/writing-a-provider/" | relURL }}">Write a provider →</a>
+    </article>
+    <article class="card">
+      <p class="tag">Protocols</p>
+      <h3>Speaks the API you already have</h3>
+      <p>JSON or XML bodies. Bearer, header, basic or AWS SigV4 authentication. Several calls per operation, partial updates, retries with backoff.</p>
+      <a class="link" href="{{ "/docs/descriptor-reference/#provider" | relURL }}">Provider settings →</a>
+    </article>
+    <article class="card">
+      <p class="tag">Observable</p>
+      <h3>Status you can alert on</h3>
+      <p>Ready and Synced conditions with precise reasons, Kubernetes events, JSON logs, and Prometheus metrics for drift and every API call.</p>
+      <a class="link" href="{{ "/docs/operating/#metrics" | relURL }}">Metrics →</a>
+    </article>
+  </div>
+</section>
+
+<section class="section container" id="how">
+  <div class="section-head">
+    <p class="eyebrow">How it works</p>
+    <h2>The descriptor says what.<br><span class="gradient-text">kbridge makes it so.</span></h2>
+  </div>
+  <div class="grid grid-3 steps">
+    <article class="card step">
+      <span class="step-num">1</span>
+      <h3>Describe</h3>
+      <p>A Provider says how to reach the API. A Resource maps a kind to its read, create, update and delete calls.</p>
+<pre class="snippet">read:
+  steps:
+    - name: get
+      method: GET
+      path: /accounts/{account}/r2/buckets/{bucket}
+      absentOn: [404]</pre>
+    </article>
+    <article class="card step">
+      <span class="step-num">2</span>
+      <h3>Generate</h3>
+      <p>kbridge gen prints the CRDs, with immutable fields enforced by the API server, and the minimal RBAC.</p>
+<pre class="snippet"><span class="t-p">$</span> kbridge gen --descriptors providers \
+    --namespace kbridge &gt; generated.yaml</pre>
+    </article>
+    <article class="card step">
+      <span class="step-num">3</span>
+      <h3>Reconcile</h3>
+      <p>kbridge run reads each external object, creates it when absent, converges the fields that differ and reports drift.</p>
+<pre class="snippet"><span class="t-p">$</span> kbridge run --descriptors /providers \
+    --namespace kbridge</pre>
+    </article>
+  </div>
+</section>
+
+<section class="section container" id="safety">
+  <div class="section-head">
+    <p class="eyebrow">Safe by default</p>
+    <h2>Built not to surprise you.</h2>
+  </div>
+  <div class="grid grid-4">
+    <article class="card">
+      <p class="tag">Ownership</p>
+      <h3>No silent adoption</h3>
+      <p>An object that kbridge did not create is never taken over, or deleted, until you name it.</p>
+      <a class="link" href="{{ "/docs/operating/#adoption" | relURL }}">Adoption →</a>
+    </article>
+    <article class="card">
+      <p class="tag">Idempotency</p>
+      <h3>No duplicate creates</h3>
+      <p>A pending-create marker survives crashes. When the outcome is uncertain, kbridge stops instead of guessing.</p>
+      <a class="link" href="{{ "/docs/operating/#interrupted-creates" | relURL }}">Interrupted creates →</a>
+    </article>
+    <article class="card">
+      <p class="tag">Secrets</p>
+      <h3>Credentials stay put</h3>
+      <p>Secrets live in the controller namespace. Each ProviderConfig lists the namespaces allowed to use it.</p>
+      <a class="link" href="{{ "/docs/operating/#providerconfig" | relURL }}">ProviderConfig →</a>
+    </article>
+    <article class="card">
+      <p class="tag">Network</p>
+      <h3>Hosts on a leash</h3>
+      <p>HTTPS only, to allow-listed hosts. Redirects are refused and responses are capped at 4 MiB.</p>
+      <a class="link" href="{{ "/docs/operating/#security-model" | relURL }}">Security model →</a>
+    </article>
+  </div>
+</section>
+
+<section class="section container" id="providers">
+  <div class="section-head">
+    <p class="eyebrow">Shipped providers</p>
+    <h2>Start with buckets.<br><span class="gradient-text">Bring any API next.</span></h2>
+    <p>The descriptors below are the real files that ship with kbridge.</p>
+  </div>
+  <div class="selector" data-tabs>
+    <div class="selector-list" role="tablist">
+      {{ range $i, $p := site.Params.providers }}
+      <button type="button" role="tab" data-tab="{{ $p.id }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}">
+        <strong>{{ $p.name }}</strong>
+        <span>{{ $p.auth }} · {{ $p.encoding }}</span>
+      </button>
+      {{ end }}
+      <a class="selector-more" href="{{ "/docs/writing-a-provider/" | relURL }}">
+        <strong>Your API</strong>
+        <span>Write a descriptor →</span>
+      </a>
+    </div>
+    {{ range $i, $p := site.Params.providers }}
+    <div class="selector-panel" role="tabpanel" data-panel="{{ $p.id }}"{{ if ne $i 0 }} hidden{{ end }}>
+      <dl class="facts">
+        <div><dt>Authentication</dt><dd>{{ $p.auth }}</dd></div>
+        <div><dt>Encoding</dt><dd>{{ $p.encoding }}</dd></div>
+        <div><dt>Calls</dt><dd>{{ $p.calls }}</dd></div>
+      </dl>
+      <div class="subtabs" data-tabs>
+        <div class="subtabs-bar" role="tablist">
+          <button type="button" role="tab" data-tab="{{ $p.id }}-descriptor" aria-selected="true">Descriptor</button>
+          <button type="button" role="tab" data-tab="{{ $p.id }}-resource" aria-selected="false">Custom resource</button>
+        </div>
+        <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-descriptor">
+          {{ transform.Highlight (resources.Get $p.descriptor).Content "yaml" }}
+        </div>
+        <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-resource" hidden>
+          {{ transform.Highlight (resources.Get $p.example).Content "yaml" }}
+        </div>
+      </div>
+    </div>
+    {{ end }}
+  </div>
+</section>
+
+<section class="section container narrow" id="faq">
+  <div class="section-head">
+    <p class="eyebrow">FAQ</p>
+    <h2>Questions</h2>
+  </div>
+  <div class="faq">
+    <details>
+      <summary>Is kbridge a Crossplane provider?</summary>
+      <p>No. kbridge is a standalone controller. It reuses familiar conventions, such as <code>forProvider</code>, a <code>ProviderConfig</code> and an external-name annotation, but needs neither Crossplane nor one binary per provider.</p>
+    </details>
+    <details>
+      <summary>Do I need to write Go to support a new resource?</summary>
+      <p>No. You write a Resource descriptor, and a Provider descriptor if the API is new. <code>kbridge validate</code> checks them, and <code>kbridge gen</code> produces the CRD and RBAC.</p>
+    </details>
+    <details>
+      <summary>What happens when someone edits the resource in the cloud console?</summary>
+      <p>The next sync detects the difference. With <code>Reapply</code>, kbridge reverts it; with <code>Alert</code>, it reports it and leaves the object as is; with <code>Ignore</code>, it stays silent.</p>
+    </details>
+    <details>
+      <summary>Will kbridge take over or delete objects that already exist?</summary>
+      <p>Not unless you ask. An existing object blocks the resource with <code>AlreadyExists</code> until you set the <code>kbridge.io/external-name</code> annotation. <code>deletionPolicy: Orphan</code> keeps the object when the resource is deleted.</p>
+    </details>
+    <details>
+      <summary>How does kbridge authenticate to AWS?</summary>
+      <p>With a Secret holding access keys, IRSA, or EKS Pod Identity, optionally followed by an assumed role for cross-account access. It never falls back to the default credential chain.</p>
+    </details>
+    <details>
+      <summary>Is it ready for production?</summary>
+      <p>Not yet. kbridge is in early development: the shipped descriptors pass the integration tests against API fakes, and have not run against the real APIs yet.</p>
+    </details>
+  </div>
+</section>
+
+<section class="container cta">
+  <div class="cta-inner">
+    <h2>Bring your first API under Kubernetes.</h2>
+    <p>Read how kbridge works, then describe the resource you need.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="{{ "/docs/" | relURL }}">Read the docs</a>
+      <a class="btn btn-ghost" href="{{ "/docs/writing-a-provider/" | relURL }}">Write a provider</a>
+    </div>
+  </div>
+</section>
+{{ end }}

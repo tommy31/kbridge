@@ -1,0 +1,73 @@
+baseURL = "/"
+title = "kbridge"
+locale = "en"
+disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
+
+[params]
+  description = "One Kubernetes controller for any HTTP API. Describe a resource in YAML; kbridge creates it, keeps it in sync and catches drift."
+  # Repository hosting kbridge. Links to source files and "Edit this page" point there.
+  repo = "https://github.com/tommy31/kbridge"
+  branch = "main"
+
+  # Documentation pages after the overview (README.md), in sidebar order.
+  # file is the name of the page in docs/, without .md.
+  [[params.docs]]
+    file = "operating"
+    title = "Operating kbridge"
+    summary = "ProviderConfig, credentials, status conditions, drift, adoption, deletion and metrics."
+  [[params.docs]]
+    file = "descriptor-reference"
+    title = "Descriptor reference"
+    summary = "Every field of Provider and Resource descriptors, and the expression variables."
+  [[params.docs]]
+    file = "writing-a-provider"
+    title = "Writing a provider"
+    summary = "Describe a new API step by step, and the pitfalls to avoid."
+
+  # Shipped resources shown on the home page. Paths are relative to the mounted assets.
+  [[params.providers]]
+    id = "s3"
+    name = "AWS S3 bucket"
+    descriptor = "providers/aws/s3-bucket.yaml"
+    example = "examples/s3-bucket.yaml"
+    auth = "AWS SigV4"
+    encoding = "XML"
+    calls = "HEAD and two GETs to read, one PUT per changed setting"
+  [[params.providers]]
+    id = "r2"
+    name = "Cloudflare R2 bucket"
+    descriptor = "providers/cloudflare/r2-bucket.yaml"
+    example = "examples/r2-bucket.yaml"
+    auth = "Bearer token"
+    encoding = "JSON"
+    calls = "One call per operation, jurisdiction header on every request"
+
+[markup]
+  [markup.highlight]
+    noClasses = true
+    style = "github-dark"
+  [markup.tableOfContents]
+    startLevel = 2
+    endLevel = 3
+
+[module]
+  [module.hugoVersion]
+    min = "0.158.0"
+  # The documentation is the repository's own Markdown: README.md becomes the docs
+  # overview and docs/*.md the other pages, so the site never holds a second copy.
+  [[module.mounts]]
+    source = "../README.md"
+    target = "content/docs/_index.md"
+  [[module.mounts]]
+    source = "../docs"
+    target = "content/docs"
+    files = ["! examples/**"]
+  [[module.mounts]]
+    source = "../providers"
+    target = "assets/providers"
+  [[module.mounts]]
+    source = "../docs/examples"
+    target = "assets/examples"
+  [[module.mounts]]
+    source = "assets"
+    target = "assets"

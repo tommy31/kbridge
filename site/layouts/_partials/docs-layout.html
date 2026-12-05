@@ -1,0 +1,24 @@
+<div class="container docs">
+  <aside class="docs-nav" aria-label="Documentation">
+    <p class="docs-nav-title">Documentation</p>
+    {{ $overview := site.GetPage "/docs" }}
+    <a href="{{ $overview.RelPermalink }}"{{ if eq $overview . }} aria-current="page"{{ end }}>Overview</a>
+    {{ range site.Params.docs }}
+      {{ $p := site.GetPage (printf "/docs/%s" .file) }}
+      {{ if not $p }}{{ errorf "params.docs lists %s, but docs/%s.md does not exist" .file .file }}{{ end }}
+      <a href="{{ $p.RelPermalink }}"{{ if eq $p $ }} aria-current="page"{{ end }}>{{ .title }}</a>
+    {{ end }}
+  </aside>
+  <article class="prose">
+    {{ .Content }}
+    <p class="edit">
+      <a href="{{ printf "%s/edit/%s/%s" site.Params.repo site.Params.branch (partial "repo-path.html" .) }}" rel="noopener">Edit this page</a>
+    </p>
+  </article>
+  <aside class="docs-toc" aria-label="On this page">
+    {{ with .Fragments.Headings }}
+    <p class="docs-nav-title">On this page</p>
+    {{ $.TableOfContents }}
+    {{ end }}
+  </aside>
+</div>
