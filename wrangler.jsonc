@@ -1,0 +1,11 @@
+{
+  // Must match the Worker name connected in the Cloudflare dashboard.
+  "name": "kbridge",
+  "compatibility_date": "2026-12-05",
+  // The site is static: Workers serves the Hugo output directly, no Worker script runs.
+  "assets": {
+    "directory": "./site/public",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  }
+}
