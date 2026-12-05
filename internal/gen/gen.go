@@ -1,0 +1,215 @@
+// Package gen renders the Kubernetes manifests a descriptor set needs: one CRD per
+// resource, the ProviderConfig CRD and the controller RBAC.
+package gen
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/yaml"
+
+	"kbridge/internal/api"
+	"kbridge/internal/descriptor"
+)
+
+// Options says where the controller runs.
+type Options struct {
+	Namespace      string
+	ServiceAccount string
+}
+
+// celReserved lists the words that Kubernetes CEL rules must escape as __word__.
+var celReserved = []string{
+	"true", "false", "null", "in", "as", "break", "const", "continue", "else", "for", "function",
+	"if", "import", "let", "loop", "package", "namespace", "return", "var", "void", "while",
+}
+
+// managedColumns are the kubectl columns of every managed resource.
+var managedColumns = []apiextv1.CustomResourceColumnDefinition{
+	{Name: "Ready", Type: "string", JSONPath: `.status.conditions[?(@.type=="Ready")].status`},
+	{Name: "Synced", Type: "string", JSONPath: `.status.conditions[?(@.type=="Synced")].status`},
+	{Name: "External-Name", Type: "string", JSONPath: `.metadata.annotations.kbridge\.io/external-name`},
+	{Name: "Age", Type: "date", JSONPath: ".metadata.creationTimestamp"},
+}
+
+// Manifests returns the objects to apply, CRDs first.
+func Manifests(set *descriptor.Set, opts Options) ([]runtime.Object, error) {
+	if opts.Namespace == "" || opts.ServiceAccount == "" {
+		return nil, errors.New("namespace and service account are required")
+	}
+	objs := []runtime.Object{providerConfigCRD()}
+	for _, r := range set.Resources {
+		objs = append(objs, resourceCRD(r))
+	}
+	return append(objs, rbac(set, opts)...), nil
+}
+
+// Write renders objects as a YAML stream, without the fields the API server populates.
+func Write(w io.Writer, objs []runtime.Object) error {
+	for _, obj := range objs {
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			return err
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return err
+		}
+		delete(m, "status")
+		if meta, ok := m["metadata"].(map[string]any); ok {
+			delete(meta, "creationTimestamp")
+		}
+		out, err := yaml.Marshal(m)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "---\n%s", out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// labels marks a generated object as part of kbridge.
+func labels(provider string) map[string]string {
+	l := map[string]string{"app.kubernetes.io/part-of": "kbridge"}
+	if provider != "" {
+		l["kbridge.io/provider"] = provider
+	}
+	return l
+}
+
+// resourceCRD builds the namespaced CRD of one managed resource kind.
+func resourceCRD(r *descriptor.Resource) *apiextv1.CustomResourceDefinition {
+	c := r.Spec.CRD
+	plural := api.Plural(c.Kind)
+	forProvider := *c.Schema.DeepCopy()
+	forProvider.XValidations = append(forProvider.XValidations, immutableRules(c.Immutable)...)
+	return crd(crdSpec{
+		group: c.Group, version: c.Version, kind: c.Kind, plural: plural,
+		scope:   apiextv1.NamespaceScoped,
+		schema:  managedSchema(forProvider),
+		columns: managedColumns,
+		labels:  labels(r.Spec.Provider),
+	})
+}
+
+// managedSchema wraps the descriptor schema with the fields kbridge adds to every managed resource.
+func managedSchema(forProvider apiextv1.JSONSchemaProps) apiextv1.JSONSchemaProps {
+	deletion := enum("What happens to the external object when this resource is deleted.", api.DeletionDelete, api.DeletionOrphan)
+	deletion.Default = &apiextv1.JSON{Raw: []byte(strconv.Quote(api.DeletionDelete))}
+	return object([]string{"spec"}, map[string]apiextv1.JSONSchemaProps{
+		"spec": object([]string{"providerConfigRef", "forProvider"}, map[string]apiextv1.JSONSchemaProps{
+			"providerConfigRef": {Type: "string", MinLength: ptr[int64](1), Description: "Name of the ProviderConfig that holds the credentials."},
+			"forProvider":       forProvider,
+			"driftPolicy": enum("Overrides the drift policy of the descriptor.",
+				string(descriptor.DriftReapply), string(descriptor.DriftAlert), string(descriptor.DriftIgnore)),
+			"deletionPolicy": deletion,
+		}),
+		"status": {Type: "object", XPreserveUnknownFields: ptr(true)},
+	})
+}
+
+// immutableRules forbids changing, adding or removing each field after creation.
+func immutableRules(fields []string) apiextv1.ValidationRules {
+	rules := make(apiextv1.ValidationRules, 0, len(fields))
+	for _, f := range fields {
+		ref := f
+		if slices.Contains(celReserved, f) {
+			ref = "__" + f + "__"
+		}
+		rules = append(rules, apiextv1.ValidationRule{
+			Rule:    fmt.Sprintf("has(oldSelf.%[1]s) == has(self.%[1]s) && (!has(self.%[1]s) || self.%[1]s == oldSelf.%[1]s)", ref),
+			Message: f + " is immutable",
+		})
+	}
+	return rules
+}
+
+// providerConfigCRD builds the cluster-scoped ProviderConfig CRD.
+func providerConfigCRD() *apiextv1.CustomResourceDefinition {
+	credentials := object([]string{"source"}, map[string]apiextv1.JSONSchemaProps{
+		"source":        enum("Where the credentials come from.", api.SourceSecret, api.SourceWebIdentity, api.SourcePodIdentity),
+		"secretRef":     object([]string{"name"}, map[string]apiextv1.JSONSchemaProps{"name": {Type: "string", MinLength: ptr[int64](1)}}),
+		"assumeRoleARN": {Type: "string", Description: "AWS role assumed with the base credentials."},
+		"stsRegion":     {Type: "string", Description: "Region of the AWS STS endpoint used by WebIdentity and assumeRoleARN."},
+	})
+	credentials.XValidations = apiextv1.ValidationRules{
+		{Rule: "self.source != 'Secret' || has(self.secretRef)", Message: "secretRef is required when source is Secret"},
+		{Rule: "!(self.source == 'WebIdentity' || has(self.assumeRoleARN)) || has(self.stsRegion)", Message: "stsRegion is required for WebIdentity and assumeRoleARN"},
+	}
+	schema := object([]string{"spec"}, map[string]apiextv1.JSONSchemaProps{
+		"spec": object([]string{"provider", "allowedNamespaces", "credentials"}, map[string]apiextv1.JSONSchemaProps{
+			"provider": {Type: "string", MinLength: ptr[int64](1)},
+			"allowedNamespaces": {Type: "array", MinItems: ptr[int64](1), Description: `Namespaces allowed to use this ProviderConfig; "*" allows all.`,
+				Items: &apiextv1.JSONSchemaPropsOrArray{Schema: &apiextv1.JSONSchemaProps{Type: "string"}}},
+			"credentials": credentials,
+			"values": {Type: "object", Description: "Values exposed to descriptor expressions as config.",
+				AdditionalProperties: &apiextv1.JSONSchemaPropsOrBool{Allows: true, Schema: &apiextv1.JSONSchemaProps{Type: "string"}}},
+		}),
+	})
+	return crd(crdSpec{
+		group: api.Group, version: api.Version, kind: api.ProviderConfigKind, plural: api.ProviderConfigPlural,
+		scope:   apiextv1.ClusterScoped,
+		schema:  schema,
+		columns: []apiextv1.CustomResourceColumnDefinition{{Name: "Provider", Type: "string", JSONPath: ".spec.provider"}, managedColumns[3]},
+		labels:  labels(""),
+	})
+}
+
+// crdSpec gathers what differs between generated CRDs.
+type crdSpec struct {
+	group, version, kind, plural string
+	scope                        apiextv1.ResourceScope
+	schema                       apiextv1.JSONSchemaProps
+	columns                      []apiextv1.CustomResourceColumnDefinition
+	labels                       map[string]string
+}
+
+// crd builds a single-version CRD with a status subresource.
+func crd(s crdSpec) *apiextv1.CustomResourceDefinition {
+	return &apiextv1.CustomResourceDefinition{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition"},
+		ObjectMeta: metav1.ObjectMeta{Name: s.plural + "." + s.group, Labels: s.labels},
+		Spec: apiextv1.CustomResourceDefinitionSpec{
+			Group: s.group,
+			Names: apiextv1.CustomResourceDefinitionNames{
+				Kind: s.kind, ListKind: s.kind + "List", Plural: s.plural, Singular: strings.ToLower(s.kind), Categories: []string{"kbridge"},
+			},
+			Scope: s.scope,
+			Versions: []apiextv1.CustomResourceDefinitionVersion{{
+				Name: s.version, Served: true, Storage: true,
+				Schema:                   &apiextv1.CustomResourceValidation{OpenAPIV3Schema: &s.schema},
+				Subresources:             &apiextv1.CustomResourceSubresources{Status: &apiextv1.CustomResourceSubresourceStatus{}},
+				AdditionalPrinterColumns: s.columns,
+			}},
+		},
+	}
+}
+
+// object builds an object schema.
+func object(required []string, props map[string]apiextv1.JSONSchemaProps) apiextv1.JSONSchemaProps {
+	return apiextv1.JSONSchemaProps{Type: "object", Required: required, Properties: props}
+}
+
+// enum builds a string schema restricted to values.
+func enum(description string, values ...string) apiextv1.JSONSchemaProps {
+	p := apiextv1.JSONSchemaProps{Type: "string", Description: description}
+	for _, v := range values {
+		p.Enum = append(p.Enum, apiextv1.JSON{Raw: []byte(strconv.Quote(v))})
+	}
+	return p
+}
+
+// ptr returns a pointer to v.
+func ptr[T any](v T) *T {
+	return &v
+}

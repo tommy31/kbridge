@@ -1,0 +1,443 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: providerconfigs.kbridge.io
+spec:
+  group: kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ProviderConfig
+    listKind: ProviderConfigList
+    plural: providerconfigs
+    singular: providerconfig
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.provider
+      name: Provider
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              allowedNamespaces:
+                description: Namespaces allowed to use this ProviderConfig; "*" allows
+                  all.
+                items:
+                  type: string
+                minItems: 1
+                type: array
+              credentials:
+                properties:
+                  assumeRoleARN:
+                    description: AWS role assumed with the base credentials.
+                    type: string
+                  secretRef:
+                    properties:
+                      name:
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  source:
+                    description: Where the credentials come from.
+                    enum:
+                    - Secret
+                    - WebIdentity
+                    - PodIdentity
+                    type: string
+                  stsRegion:
+                    description: Region of the AWS STS endpoint used by WebIdentity
+                      and assumeRoleARN.
+                    type: string
+                required:
+                - source
+                type: object
+                x-kubernetes-validations:
+                - message: secretRef is required when source is Secret
+                  rule: self.source != 'Secret' || has(self.secretRef)
+                - message: stsRegion is required for WebIdentity and assumeRoleARN
+                  rule: '!(self.source == ''WebIdentity'' || has(self.assumeRoleARN))
+                    || has(self.stsRegion)'
+              provider:
+                minLength: 1
+                type: string
+              values:
+                additionalProperties:
+                  type: string
+                description: Values exposed to descriptor expressions as config.
+                type: object
+            required:
+            - provider
+            - allowedNamespaces
+            - credentials
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: aws
+  name: buckets.s3.aws.kbridge.io
+spec:
+  group: s3.aws.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Bucket
+    listKind: BucketList
+    plural: buckets
+    singular: bucket
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  name:
+                    pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
+                    type: string
+                  region:
+                    pattern: ^[a-z]{2}(-[a-z]+)+-[0-9]$
+                    type: string
+                  tags:
+                    additionalProperties:
+                      type: string
+                    type: object
+                  versioning:
+                    enum:
+                    - Enabled
+                    - Suspended
+                    type: string
+                required:
+                - name
+                - region
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: region is immutable
+                  rule: has(oldSelf.region) == has(self.region) && (!has(self.region)
+                    || self.region == oldSelf.region)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: cloudflare
+  name: buckets.r2.cloudflare.kbridge.io
+spec:
+  group: r2.cloudflare.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Bucket
+    listKind: BucketList
+    plural: buckets
+    singular: bucket
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  jurisdiction:
+                    enum:
+                    - default
+                    - eu
+                    - us
+                    - fedramp
+                    - fedramp-high
+                    type: string
+                  locationHint:
+                    enum:
+                    - apac
+                    - eeur
+                    - enam
+                    - weur
+                    - wnam
+                    - oc
+                    type: string
+                  name:
+                    pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
+                    type: string
+                  storageClass:
+                    enum:
+                    - Standard
+                    - InfrequentAccess
+                    type: string
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: locationHint is immutable
+                  rule: has(oldSelf.locationHint) == has(self.locationHint) && (!has(self.locationHint)
+                    || self.locationHint == oldSelf.locationHint)
+                - message: jurisdiction is immutable
+                  rule: has(oldSelf.jurisdiction) == has(self.jurisdiction) && (!has(self.jurisdiction)
+                    || self.jurisdiction == oldSelf.jurisdiction)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+rules:
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - kbridge.io
+  resources:
+  - providerconfigs
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - apiextensions.k8s.io
+  resourceNames:
+  - providerconfigs.kbridge.io
+  - buckets.s3.aws.kbridge.io
+  - buckets.r2.cloudflare.kbridge.io
+  resources:
+  - customresourcedefinitions
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kbridge
+subjects:
+- kind: ServiceAccount
+  name: kbridge
+  namespace: kbridge
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+  namespace: kbridge
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - create
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+  namespace: kbridge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kbridge
+subjects:
+- kind: ServiceAccount
+  name: kbridge
+  namespace: kbridge

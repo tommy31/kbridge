@@ -1,0 +1,88 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: s3-bucket
+spec:
+  provider: aws
+  crd:
+    group: s3.aws.kbridge.io
+    version: v1alpha1
+    kind: Bucket
+    immutable: [name, region]
+    schema:
+      type: object
+      required: [name, region]
+      properties:
+        name:
+          type: string
+          # Dotless names keep the virtual-hosted TLS certificate valid.
+          pattern: '^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$'
+        region:
+          type: string
+          pattern: '^[a-z]{2}(-[a-z]+)+-[0-9]$'
+        versioning:
+          type: string
+          enum: [Enabled, Suspended]
+        tags:
+          type: object
+          additionalProperties:
+            type: string
+  endpoint: https://{bucket}.s3.{region}.amazonaws.com
+  params:
+    bucket: spec.name
+    region: spec.region
+  authParams:
+    service: '"s3"'
+    region: spec.region
+  operations:
+    read:
+      steps:
+        - name: head
+          method: HEAD
+          path: /
+          absentOn: [404]
+        - name: versioning
+          method: GET
+          path: /?versioning
+        - name: tags
+          method: GET
+          path: /?tagging
+          # NoSuchTagSet: the bucket exists but has no tag.
+          accept: [404]
+      observe: >-
+        {
+          "region": steps.head.headers["x-amz-bucket-region"],
+          "versioning": steps.versioning.body.VersioningConfiguration.?Status.orValue("Suspended"),
+          "tags": steps.tags.status == 404
+            ? {}
+            : toList(steps.tags.body.Tagging.TagSet.Tag).transformMapEntry(i, t, {t.Key: t.Value})
+        }
+    create:
+      steps:
+        - method: PUT
+          path: /
+          # us-east-1 is the default location and rejects an explicit constraint.
+          body: >-
+            spec.region == "us-east-1"
+              ? null
+              : dyn({"CreateBucketConfiguration": {"LocationConstraint": spec.region}})
+      id: spec.name
+    update:
+      steps:
+        - method: PUT
+          path: /?versioning
+          when: '"versioning" in changed'
+          body: '{"VersioningConfiguration": {"Status": spec.versioning}}'
+        - method: PUT
+          path: /?tagging
+          when: '"tags" in changed && size(spec.tags) > 0'
+          body: >-
+            {"Tagging": {"TagSet": {"Tag": spec.tags.transformList(k, v, {"Key": k, "Value": v})}}}
+        - method: DELETE
+          path: /?tagging
+          when: '"tags" in changed && size(spec.tags) == 0'
+    delete:
+      steps:
+        - method: DELETE
+          path: /
+          accept: [404]

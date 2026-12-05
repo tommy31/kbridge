@@ -1,0 +1,22 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: aws
+spec:
+  # Each AWS service has its own host, so every resource sets its endpoint.
+  allowedHosts:
+    - '^[a-z0-9-]+\.s3\.[a-z0-9-]+\.amazonaws\.com$'
+  encoding: xml
+  auth:
+    type: awsSigV4
+  # S3 requires a body digest on some sub-resource writes such as PutBucketTagging.
+  contentMD5: true
+  rateLimit:
+    rps: 20
+    burst: 40
+  timeout: 15s
+  retryable: [429, 500, 502, 503, 504]
+  errorMessage: >-
+    type(response.body) == map && has(response.body.Error)
+      ? response.body.Error.Code + ": " + response.body.Error.Message
+      : ""

@@ -1,0 +1,430 @@
+package controller
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+)
+
+// fakeS3 emulates the S3 bucket operations of the s3-bucket descriptor, with the behaviours
+// AWS documents: 404 NoSuchTagSet, Content-MD5 on tagging, x-amz-bucket-region on HEAD.
+type fakeS3 struct {
+	mu      sync.Mutex
+	buckets map[string]*s3Bucket
+	creates int
+}
+
+// s3Bucket is the stored state of one bucket.
+type s3Bucket struct {
+	region     string
+	versioning string
+	tags       map[string]string
+}
+
+type s3Versioning struct {
+	XMLName xml.Name `xml:"VersioningConfiguration"`
+	Status  string   `xml:"Status,omitempty"`
+}
+
+type s3Tag struct {
+	Key   string `xml:"Key"`
+	Value string `xml:"Value"`
+}
+
+type s3Tagging struct {
+	XMLName xml.Name `xml:"Tagging"`
+	Tags    []s3Tag  `xml:"TagSet>Tag"`
+}
+
+type s3Create struct {
+	LocationConstraint string `xml:"LocationConstraint"`
+}
+
+// ServeHTTP routes virtual-hosted bucket requests.
+func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=AKID/") {
+		s3Error(w, http.StatusForbidden, "AccessDenied")
+		return
+	}
+	labels := strings.Split(r.Host, ".")
+	name, region := labels[0], labels[2]
+	b := f.buckets[name]
+	body, _ := io.ReadAll(r.Body)
+	// The SigV4 signer rewrites "?versioning" as "?versioning="; S3 accepts both.
+	switch q := strings.TrimSuffix(r.URL.RawQuery, "="); {
+	case r.Method == http.MethodPut && q == "":
+		f.create(w, name, region, body)
+	case b == nil:
+		s3Error(w, http.StatusNotFound, "NoSuchBucket")
+	case r.Method == http.MethodHead && q == "":
+		w.Header().Set("x-amz-bucket-region", b.region)
+	case q == "versioning":
+		f.versioning(w, r.Method, b, body)
+	case q == "tagging":
+		f.tagging(w, r, b, body)
+	case r.Method == http.MethodDelete && q == "":
+		delete(f.buckets, name)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		s3Error(w, http.StatusBadRequest, "InvalidRequest")
+	}
+}
+
+// create implements CreateBucket, including the us-east-1 location rule.
+func (f *fakeS3) create(w http.ResponseWriter, name, region string, body []byte) {
+	f.creates++
+	if strings.HasPrefix(name, "kb-rejected") {
+		s3Error(w, http.StatusBadRequest, "InvalidBucketName")
+		return
+	}
+	if _, ok := f.buckets[name]; ok {
+		s3Error(w, http.StatusConflict, "BucketAlreadyOwnedByYou")
+		return
+	}
+	var c s3Create
+	if len(body) > 0 && xml.Unmarshal(body, &c) != nil {
+		s3Error(w, http.StatusBadRequest, "MalformedXML")
+		return
+	}
+	if (len(body) == 0 && region != "us-east-1") || (len(body) > 0 && c.LocationConstraint != region) {
+		s3Error(w, http.StatusBadRequest, "IllegalLocationConstraintException")
+		return
+	}
+	f.buckets[name] = &s3Bucket{region: region, tags: map[string]string{}}
+}
+
+// versioning implements GetBucketVersioning and PutBucketVersioning.
+func (f *fakeS3) versioning(w http.ResponseWriter, method string, b *s3Bucket, body []byte) {
+	if method != http.MethodPut {
+		writeXML(w, s3Versioning{Status: b.versioning})
+		return
+	}
+	var v s3Versioning
+	if xml.Unmarshal(body, &v) != nil {
+		s3Error(w, http.StatusBadRequest, "MalformedXML")
+		return
+	}
+	b.versioning = v.Status
+}
+
+// tagging implements GetBucketTagging, PutBucketTagging and DeleteBucketTagging.
+func (f *fakeS3) tagging(w http.ResponseWriter, r *http.Request, b *s3Bucket, body []byte) {
+	switch r.Method {
+	case http.MethodGet:
+		if len(b.tags) == 0 {
+			s3Error(w, http.StatusNotFound, "NoSuchTagSet")
+			return
+		}
+		var t s3Tagging
+		for _, k := range slices.Sorted(maps.Keys(b.tags)) {
+			t.Tags = append(t.Tags, s3Tag{Key: k, Value: b.tags[k]})
+		}
+		writeXML(w, t)
+	case http.MethodPut:
+		var t s3Tagging
+		if r.Header.Get("Content-MD5") == "" || xml.Unmarshal(body, &t) != nil {
+			s3Error(w, http.StatusBadRequest, "InvalidRequest")
+			return
+		}
+		b.tags = map[string]string{}
+		for _, tag := range t.Tags {
+			b.tags[tag.Key] = tag.Value
+		}
+	case http.MethodDelete:
+		b.tags = map[string]string{}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// bucket returns a copy of a stored bucket.
+func (f *fakeS3) bucket(name string) (s3Bucket, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.buckets[name]
+	if !ok {
+		return s3Bucket{}, false
+	}
+	return s3Bucket{region: b.region, versioning: b.versioning, tags: maps.Clone(b.tags)}, true
+}
+
+// mutate changes a stored bucket as an out-of-band actor would.
+func (f *fakeS3) mutate(name string, change func(*s3Bucket)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if b, ok := f.buckets[name]; ok {
+		change(b)
+	} else {
+		b = &s3Bucket{tags: map[string]string{}}
+		change(b)
+		f.buckets[name] = b
+	}
+}
+
+// createAttempts returns the number of CreateBucket requests received.
+func (f *fakeS3) createAttempts() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.creates
+}
+
+// remove deletes a stored bucket out of band.
+func (f *fakeS3) remove(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.buckets, name)
+}
+
+// s3Error writes an S3 XML error.
+func s3Error(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("Content-Type", "application/xml")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, "<Error><Code>%s</Code><Message>%s</Message></Error>", code, code)
+}
+
+// writeXML writes an XML document.
+func writeXML(w http.ResponseWriter, v any) {
+	out, _ := xml.Marshal(v)
+	w.Header().Set("Content-Type", "application/xml")
+	_, _ = w.Write(out)
+}
+
+// fakeR2 emulates the Cloudflare R2 bucket API, with buckets separated by jurisdiction.
+type fakeR2 struct {
+	mu      sync.Mutex
+	buckets map[string]*r2Bucket
+}
+
+// r2Bucket is the API representation of one bucket.
+type r2Bucket struct {
+	Name         string `json:"name"`
+	Location     string `json:"location"`
+	Jurisdiction string `json:"jurisdiction"`
+	StorageClass string `json:"storage_class"`
+	CreationDate string `json:"creation_date"`
+}
+
+// ServeHTTP routes /client/v4/accounts/acc-1/r2/buckets requests.
+func (f *fakeR2) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	const prefix = "/client/v4/accounts/acc-1/r2/buckets"
+	if r.Header.Get("Authorization") != "Bearer cf-token" {
+		cfError(w, http.StatusForbidden, 10000, "Authentication error")
+		return
+	}
+	if !strings.HasPrefix(r.URL.Path, prefix) {
+		cfError(w, http.StatusNotFound, 7003, "Could not route to "+r.URL.Path)
+		return
+	}
+	jurisdiction := r.Header.Get("cf-r2-jurisdiction")
+	if jurisdiction == "" {
+		jurisdiction = "default"
+	}
+	name := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, prefix), "/")
+	b := f.buckets[jurisdiction+"/"+name]
+	switch {
+	case r.Method == http.MethodPost && name == "":
+		f.create(w, r, jurisdiction)
+	case b == nil:
+		cfError(w, http.StatusNotFound, 10006, "The specified bucket does not exist.")
+	case r.Method == http.MethodGet:
+		cfResult(w, b)
+	case r.Method == http.MethodPatch && r.Header.Get("cf-r2-storage-class") != "":
+		b.StorageClass = r.Header.Get("cf-r2-storage-class")
+		cfResult(w, b)
+	case r.Method == http.MethodDelete:
+		delete(f.buckets, jurisdiction+"/"+name)
+		cfResult(w, map[string]any{})
+	default:
+		cfError(w, http.StatusBadRequest, 10040, "invalid request")
+	}
+}
+
+// create implements Create Bucket.
+func (f *fakeR2) create(w http.ResponseWriter, r *http.Request, jurisdiction string) {
+	var in struct {
+		Name         string `json:"name"`
+		LocationHint string `json:"locationHint"`
+		StorageClass string `json:"storageClass"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || in.Name == "" {
+		cfError(w, http.StatusBadRequest, 10040, "invalid body")
+		return
+	}
+	key := jurisdiction + "/" + in.Name
+	if _, ok := f.buckets[key]; ok {
+		cfError(w, http.StatusConflict, 10004, "The bucket you tried to create already exists, and you own it.")
+		return
+	}
+	b := &r2Bucket{Name: in.Name, Location: "enam", Jurisdiction: jurisdiction, StorageClass: "Standard", CreationDate: "2026-12-05T00:00:00Z"}
+	if in.LocationHint != "" {
+		b.Location = in.LocationHint
+	}
+	if in.StorageClass != "" {
+		b.StorageClass = in.StorageClass
+	}
+	f.buckets[key] = b
+	cfResult(w, b)
+}
+
+// bucket returns a copy of a stored bucket keyed by jurisdiction/name.
+func (f *fakeR2) bucket(key string) (r2Bucket, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.buckets[key]
+	if !ok {
+		return r2Bucket{}, false
+	}
+	return *b, true
+}
+
+// cfResult writes a Cloudflare success envelope.
+func cfResult(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "errors": []any{}, "messages": []any{}, "result": v})
+}
+
+// cfError writes a Cloudflare error envelope.
+func cfError(w http.ResponseWriter, status, code int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"success": false, "messages": []any{}, "errors": []any{map[string]any{"code": code, "message": message}},
+	})
+}
+
+// fakeWidgets emulates an API that assigns identifiers on create.
+type fakeWidgets struct {
+	mu       sync.Mutex
+	next     int
+	posts    int
+	loseNext bool
+	widgets  map[string]*widget
+}
+
+// widget is the API representation of one widget.
+type widget struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// ServeHTTP routes /widgets requests.
+func (f *fakeWidgets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := strings.TrimPrefix(r.URL.Path, "/widgets/")
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/widgets":
+		f.create(w, r)
+	case f.widgets[id] == nil:
+		writeJSON(w, http.StatusNotFound, map[string]string{"message": "not found"})
+	case r.Method == http.MethodGet:
+		writeJSON(w, http.StatusOK, f.widgets[id])
+	case r.Method == http.MethodPatch:
+		var in widget
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid body"})
+			return
+		}
+		f.widgets[id].Size = in.Size
+		writeJSON(w, http.StatusOK, f.widgets[id])
+	case r.Method == http.MethodDelete:
+		delete(f.widgets, id)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// create stores a widget under a new identifier. With loseNext set, the widget is created
+// but the client gets a 502, as when a proxy drops the response.
+func (f *fakeWidgets) create(w http.ResponseWriter, r *http.Request) {
+	f.posts++
+	var in widget
+	if json.NewDecoder(r.Body).Decode(&in) != nil || in.Size > 100 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "size must be at most 100"})
+		return
+	}
+	f.next++
+	in.ID = fmt.Sprintf("w-%d", f.next)
+	f.widgets[in.ID] = &in
+	if f.loseNext {
+		f.loseNext = false
+		w.WriteHeader(http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, http.StatusCreated, in)
+}
+
+// loseNextResponse makes the next create succeed behind a 502.
+func (f *fakeWidgets) loseNextResponse() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.loseNext = true
+}
+
+// stats returns the number of create requests and the stored widget identifiers.
+func (f *fakeWidgets) stats() (int, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.posts, slices.Sorted(maps.Keys(f.widgets))
+}
+
+// writeJSON writes a JSON response.
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// fakeCloud serves the fakes on one TLS server and routes every client to it, whatever
+// the host, so that the shipped descriptors run unchanged.
+type fakeCloud struct {
+	s3      *fakeS3
+	r2      *fakeR2
+	widgets *fakeWidgets
+	srv     *httptest.Server
+}
+
+// newFakeCloud starts the fake cloud.
+func newFakeCloud() *fakeCloud {
+	fc := &fakeCloud{
+		s3:      &fakeS3{buckets: map[string]*s3Bucket{}},
+		r2:      &fakeR2{buckets: map[string]*r2Bucket{}},
+		widgets: &fakeWidgets{widgets: map[string]*widget{}},
+	}
+	fc.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.Host, ".amazonaws.com"):
+			fc.s3.ServeHTTP(w, r)
+		case r.Host == "api.widgets.test":
+			fc.widgets.ServeHTTP(w, r)
+		default:
+			fc.r2.ServeHTTP(w, r)
+		}
+	}))
+	return fc
+}
+
+// transport dials the fake cloud for every host.
+func (fc *fakeCloud) transport() http.RoundTripper {
+	addr := fc.srv.Listener.Addr().String()
+	return &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, addr)
+		},
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- test server with a self-signed certificate.
+	}
+}

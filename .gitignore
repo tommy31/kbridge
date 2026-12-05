@@ -1,0 +1,6 @@
+/bin/
+/coverage.out
+/.claude/
+/site/public/
+/site/resources/
+/site/.hugo_build.lock

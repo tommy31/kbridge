@@ -1,0 +1,368 @@
+package descriptor
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const baseProvider = `apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: acme
+spec:
+  endpoint: https://api.acme.test/v1
+  allowedHosts: ['^api\.acme\.test$']
+  encoding: json
+  auth:
+    type: bearer
+  rateLimit:
+    rps: 5
+    burst: 10
+  timeout: 10s
+  retryable: [429, 503]
+  errorMessage: 'has(response.body.message) ? string(response.body.message) : ""'
+`
+
+const baseResource = `apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: widget
+spec:
+  provider: acme
+  crd:
+    group: acme.kbridge.io
+    version: v1alpha1
+    kind: Widget
+    immutable: [name]
+    schema:
+      type: object
+      properties:
+        name:
+          type: string
+        size:
+          type: integer
+  params:
+    widget: id
+    label: spec.name
+  headers:
+    X-Trace: meta.uid
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /widgets/{widget}
+          absentOn: [404]
+      observe: '{"size": steps.get.body.size}'
+    create:
+      steps:
+        - name: post
+          method: POST
+          path: /widgets
+          body: '{"name": spec.name, "size": spec.size}'
+      id: string(steps.post.body.id)
+    update:
+      steps:
+        - method: PATCH
+          path: /widgets/{widget}/size
+          when: '"size" in changed'
+          body: '{"size": spec.size}'
+    delete:
+      steps:
+        - method: DELETE
+          path: /widgets/{id}
+          accept: [404]
+`
+
+const updateBlock = `    update:
+      steps:
+        - method: PATCH
+          path: /widgets/{widget}/size
+          when: '"size" in changed'
+          body: '{"size": spec.size}'
+`
+
+// writeTree writes files relative to a fresh temporary directory and returns it.
+func writeTree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// mutate replaces old with replacement exactly once, so that a typo in a test case
+// cannot silently fall back to testing the unmodified fixture.
+func mutate(t *testing.T, s, old, replacement string) string {
+	t.Helper()
+	if n := strings.Count(s, old); n != 1 {
+		t.Fatalf("fixture contains %q %d times, want exactly once", old, n)
+	}
+	return strings.Replace(s, old, replacement, 1)
+}
+
+// loadPair loads one provider and one resource document.
+func loadPair(t *testing.T, provider, resource string) (*Set, error) {
+	t.Helper()
+	return Load(writeTree(t, map[string]string{"provider.yaml": provider, "resource.yaml": resource}), nil)
+}
+
+func TestLoadValid(t *testing.T) {
+	set, err := loadPair(t, baseProvider, baseResource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Resources) != 1 || set.Providers["acme"] == nil {
+		t.Fatalf("got %d resources and providers %v", len(set.Resources), set.Providers)
+	}
+	r := set.Resources[0]
+	if r.provider != set.Providers["acme"] || r.endpoint == nil || r.Spec.Operations.Read.Steps[0].path == nil {
+		t.Fatal("resource was not resolved against its provider")
+	}
+	if d := r.Spec.Drift; d.Interval.Duration != 10*time.Minute || d.Policy != DriftReapply {
+		t.Fatalf("drift defaults = %+v", d)
+	}
+	if r.Key() != "acme/widget" || !r.ReadNeedsID() {
+		t.Fatalf("Key() = %q, ReadNeedsID() = %v", r.Key(), r.ReadNeedsID())
+	}
+	for host, want := range map[string]bool{"api.acme.test": true, "api.acme.test.evil.test": false, "xapi.acme.test": false} {
+		if got := r.Provider().HostAllowed(host); got != want {
+			t.Fatalf("HostAllowed(%q) = %v", host, got)
+		}
+	}
+}
+
+func TestReadNeedsIDFromSpecOnly(t *testing.T) {
+	set, err := loadPair(t, baseProvider, mutate(t, baseResource, "path: /widgets/{widget}\n", "path: /widgets/{label}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.Resources[0].ReadNeedsID() {
+		t.Fatal("a read addressed by spec fields needs no external name")
+	}
+}
+
+func TestLoadValidVariants(t *testing.T) {
+	tests := []struct {
+		name               string
+		provider, resource string
+	}{
+		{"header auth", mutate(t, baseProvider, "type: bearer", "type: header\n    header: X-Api-Key"), baseResource},
+		{
+			"aws auth params",
+			mutate(t, baseProvider, "type: bearer", "type: awsSigV4"),
+			mutate(t, baseResource, "  headers:\n", "  authParams:\n    service: '\"s3\"'\n    region: '\"eu-west-3\"'\n  headers:\n"),
+		},
+		{"endpoint override", baseProvider, mutate(t, baseResource, "  provider: acme\n", "  provider: acme\n  endpoint: https://{label}.acme.test\n")},
+		{"explicit drift", baseProvider, mutate(t, baseResource, "  operations:\n", "  drift:\n    interval: 1m\n    policy: Alert\n  operations:\n")},
+		{"no update when immutable", baseProvider, mutate(t, mutate(t, baseResource, updateBlock, ""), "immutable: [name]", "immutable: [name, size]")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := loadPair(t, tt.provider, tt.resource); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestProviderValidation(t *testing.T) {
+	tests := []struct{ name, old, replacement, want string }{
+		{"api version", "apiVersion: kbridge.io/v1alpha1", "apiVersion: kbridge.io/v9", "apiVersion: must be kbridge.io/v1alpha1"},
+		{"name", "name: acme", "name: Acme_", "metadata.name"},
+		{"plain http", "endpoint: https://", "endpoint: http://", "must start with https://"},
+		{"query", "/v1\n", "/v1?x=1\n", "must not contain a query"},
+		{"trailing slash", "/v1\n", "/v1/\n", "must not end with /"},
+		{"endpoint template", "https://api", "https://{api", "unbalanced braces"},
+		{"unanchored host", `'^api\.acme\.test$'`, `'api\.acme\.test'`, "must be anchored"},
+		{"host regexp", `'^api\.acme\.test$'`, `'^api(\.acme\.test$'`, "error parsing regexp"},
+		{"no host", `allowedHosts: ['^api\.acme\.test$']`, `allowedHosts: []`, "at least one pattern"},
+		{"encoding", "encoding: json", "encoding: yaml", "spec.encoding"},
+		{"auth type", "type: bearer", "type: magic", "spec.auth.type"},
+		{"header name", "type: bearer", "type: header", "spec.auth.header: must be a valid HTTP header name"},
+		{"stray header", "type: bearer", "type: bearer\n    header: X-Key", "only allowed with type header"},
+		{"rate limit", "rps: 5", "rps: 0", "spec.rateLimit"},
+		{"timeout", "timeout: 10s", "timeout: 10m", "spec.timeout"},
+		{"retryable", "[429, 503]", "[429, 999]", "invalid HTTP status 999"},
+		{"error message syntax", "'has(response.body.message) ? string(response.body.message) : \"\"'", "'1 +'", "spec.errorMessage"},
+		{"error message type", "'has(response.body.message) ? string(response.body.message) : \"\"'", "'true'", "result type is bool, want string"},
+		{"no endpoint", "  endpoint: https://api.acme.test/v1\n", "", `required because provider "acme" has no endpoint`},
+		{"aws auth params", "type: bearer", "type: awsSigV4", "spec.authParams.service: required"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadPair(t, mutate(t, baseProvider, tt.old, tt.replacement), baseResource)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResourceValidation(t *testing.T) {
+	tests := []struct{ name, old, replacement, want string }{
+		{"unknown provider", "provider: acme", "provider: nope", `unknown provider "nope"`},
+		{"group", "group: acme.kbridge.io", "group: acme", "spec.crd.group"},
+		{"version", "version: v1alpha1", "version: 1", "spec.crd.version"},
+		{"kind", "kind: Widget", "kind: widget", "spec.crd.kind"},
+		{"schema", "      type: object\n", "      type: array\n", "spec.crd.schema"},
+		{"immutable unknown", "immutable: [name]", "immutable: [nope]", `unknown property "nope"`},
+		{"immutable duplicate", "immutable: [name]", "immutable: [name, name]", "duplicate property"},
+		{"immutable not identifier", "immutable: [name]", "immutable: [name, foo-bar]", "must be an identifier"},
+		{"param name", "    label: spec.name", "    label-x: spec.name", "spec.params.label-x: must be an identifier"},
+		{"param id", "    label: spec.name", "    id: spec.name", "spec.params.id: must be an identifier other than id"},
+		{"param syntax", "widget: id", "widget: id +", "spec.params.widget"},
+		{"param null", "    widget: id\n", "    widget:\n", "spec.params.widget: expression is required"},
+		{"param type", "widget: id", "widget: size(spec)", "result type is int, want string"},
+		{"header name", "X-Trace: meta.uid", "X Trace: meta.uid", "must be a valid HTTP header name"},
+		{"reserved header", "X-Trace: meta.uid", "Authorization: meta.uid", "is reserved for the engine"},
+		{"auth params", "  headers:\n", "  authParams:\n    region: '\"x\"'\n  headers:\n", "only allowed with auth type awsSigV4"},
+		{"drift interval", "  operations:\n", "  drift:\n    interval: 5s\n  operations:\n", "must be at least 30s"},
+		{"drift policy", "  operations:\n", "  drift:\n    policy: Nope\n  operations:\n", "spec.drift.policy"},
+		{"no observe", "      observe: '{\"size\": steps.get.body.size}'\n", "", "read.observe: expression is required"},
+		{"no id", "      id: string(steps.post.body.id)\n", "", "create.id: expression is required"},
+		{"id type", "id: string(steps.post.body.id)", "id: 'steps.post.body.id == 1'", "result type is bool"},
+		{"id not a string", "id: string(steps.post.body.id)", "id: 1", "cannot unmarshal"},
+		{"no update", updateBlock, "", "required because these fields are mutable: size"},
+		{"method", "method: PATCH", "method: FETCH", "must be one of GET"},
+		{"relative path", "path: /widgets\n", "path: widgets\n", "must start with /"},
+		{"query placeholder", "path: /widgets\n", "path: /widgets?x={label}\n", "placeholders are not allowed in the query"},
+		{"path template", "path: /widgets\n", "path: /widgets/{\n", "unbalanced braces"},
+		{"unknown placeholder", "path: /widgets/{widget}\n", "path: /widgets/{nope}\n", "unknown placeholder {nope}"},
+		{"id during create", "path: /widgets\n", "path: /widgets/{id}\n", "{id} is not available during create"},
+		{"body on GET", "          absentOn: [404]\n", "          absentOn: [404]\n          body: '{}'\n", "not allowed with GET"},
+		{"absentOn outside read", "accept: [404]", "absentOn: [404]", "only allowed in read steps"},
+		{"accept status", "accept: [404]", "accept: [42]", "invalid HTTP status 42"},
+		{"step name", "name: post", "name: po-st", "must be an identifier"},
+		{
+			"duplicate step", "          absentOn: [404]\n",
+			"          absentOn: [404]\n        - name: get\n          method: GET\n          path: /widgets\n",
+			`duplicate step name "get"`,
+		},
+		{"when type", `when: '"size" in changed'`, `when: '"size"'`, "result type is string, want bool"},
+		{
+			"no step", "    delete:\n      steps:\n        - method: DELETE\n          path: /widgets/{id}\n          accept: [404]\n",
+			"    delete:\n      steps: []\n", "delete.steps: at least one step",
+		},
+		{"endpoint scheme", "  provider: acme\n", "  provider: acme\n  endpoint: http://x.acme.test\n", "spec.endpoint: must start with https://"},
+		{"endpoint id", "  provider: acme\n", "  provider: acme\n  endpoint: https://{id}.acme.test\n", "placeholder {id} must be a param"},
+		{"endpoint param", "  provider: acme\n", "  provider: acme\n  endpoint: https://{zone}.acme.test\n", "placeholder {zone} must be a param"},
+		{"step header", "          accept: [404]\n", "          accept: [404]\n          headers:\n            Host: '\"x\"'\n", "is reserved for the engine"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadPair(t, baseProvider, mutate(t, baseResource, tt.old, tt.replacement))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadErrors(t *testing.T) {
+	second := mutate(t, baseResource, "name: widget", "name: gadget")
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"unknown kind", map[string]string{"x.yaml": "apiVersion: kbridge.io/v1alpha1\nkind: Thing\n"}, `unknown kind "Thing"`},
+		{"invalid yaml", map[string]string{"x.yaml": "kind: [\n"}, "x.yaml"},
+		{"unknown field", map[string]string{"p.yaml": baseProvider + "  extra: 1\n", "r.yaml": baseResource}, "unknown field"},
+		{"unknown resource field", map[string]string{"p.yaml": baseProvider, "r.yaml": baseResource + "  extra: 1\n"}, "unknown field"},
+		{"duplicate provider", map[string]string{"a.yaml": baseProvider, "b.yaml": baseProvider, "r.yaml": baseResource}, `provider "acme" already defined`},
+		{"duplicate resource", map[string]string{"p.yaml": baseProvider, "a.yaml": baseResource, "b.yml": baseResource}, `resource "acme/widget" already defined`},
+		{"duplicate kind", map[string]string{"p.yaml": baseProvider, "a.yaml": baseResource, "b.yaml": second}, "Widget.acme.kbridge.io already served by"},
+		{"multiple documents", map[string]string{"p.yaml": "---\n" + baseProvider + "---\n" + baseResource}, "only one YAML document per file"},
+		{"no resource", map[string]string{"p.yaml": baseProvider}, "no resource descriptor found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeTree(t, tt.files), nil)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadDirectoryChecks(t *testing.T) {
+	dir := writeTree(t, map[string]string{"file.yaml": baseProvider})
+	if _, err := Load(filepath.Join(dir, "missing"), nil); err == nil || !strings.Contains(err.Error(), "descriptors directory") {
+		t.Fatalf("missing directory error = %v", err)
+	}
+	if _, err := Load(filepath.Join(dir, "file.yaml"), nil); err == nil || !strings.Contains(err.Error(), "is not a directory") {
+		t.Fatalf("file error = %v", err)
+	}
+}
+
+func TestLoadPermissionErrors(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses file permissions")
+	}
+	t.Run("unreadable file", func(t *testing.T) {
+		dir := writeTree(t, map[string]string{"p.yaml": baseProvider, "r.yaml": baseResource})
+		if err := os.Chmod(filepath.Join(dir, "r.yaml"), 0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(dir, nil); err == nil || !strings.Contains(err.Error(), "permission denied") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+	t.Run("unreadable directory", func(t *testing.T) {
+		dir := writeTree(t, map[string]string{"p.yaml": baseProvider, "sub/r.yaml": baseResource})
+		sub := filepath.Join(dir, "sub")
+		if err := os.Chmod(sub, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(sub, 0o700) }) // #nosec G302 -- a directory needs x so that t.TempDir can remove it.
+		if _, err := Load(dir, nil); err == nil || !strings.Contains(err.Error(), "read descriptors") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+}
+
+func TestLoadSkipsFixturesHiddenAndForeignFiles(t *testing.T) {
+	dir := writeTree(t, map[string]string{
+		"p.yaml":               baseProvider,
+		"r.yaml":               baseResource,
+		"README.md":            "not a descriptor",
+		"testdata/broken.yaml": "kind: [\n",
+		"..2026_12_05/r.yaml":  baseResource,
+		".hidden.yaml":         "kind: [\n",
+	})
+	if _, err := Load(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadSelection(t *testing.T) {
+	second := mutate(t, mutate(t, baseResource, "name: widget", "name: gadget"), "kind: Widget", "kind: Gadget")
+	dir := writeTree(t, map[string]string{"p.yaml": baseProvider, "a.yaml": baseResource, "b.yaml": second})
+	set, err := Load(dir, []string{"acme/gadget"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Resources) != 1 || set.Resources[0].Metadata.Name != "gadget" {
+		t.Fatalf("selected %d resources", len(set.Resources))
+	}
+	all, err := Load(dir, nil)
+	if err != nil || len(all.Resources) != 2 || all.Resources[0].Metadata.Name != "gadget" {
+		t.Fatalf("Load(all) = %v, %v; want both resources sorted by key", all, err)
+	}
+	for _, enabled := range [][]string{{"acme/nope"}, {"acme/widget", "acme/widget"}} {
+		if _, err := Load(dir, enabled); err == nil {
+			t.Fatalf("Load(%v) succeeded", enabled)
+		}
+	}
+}

@@ -1,0 +1,69 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: r2-bucket
+spec:
+  provider: cloudflare
+  crd:
+    group: r2.cloudflare.kbridge.io
+    version: v1alpha1
+    kind: Bucket
+    immutable: [name, locationHint, jurisdiction]
+    schema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$'
+        locationHint:
+          type: string
+          enum: [apac, eeur, enam, weur, wnam, oc]
+        jurisdiction:
+          type: string
+          enum: [default, eu, us, fedramp, fedramp-high]
+        storageClass:
+          type: string
+          enum: [Standard, InfrequentAccess]
+  params:
+    account: config.accountId
+    bucket: spec.name
+  headers:
+    # Jurisdictional buckets are only reachable through their jurisdiction.
+    cf-r2-jurisdiction: spec.?jurisdiction.orValue("default")
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /accounts/{account}/r2/buckets/{bucket}
+          absentOn: [404]
+      # The location hint is best effort on Cloudflare's side, so it is never compared.
+      observe: >-
+        {
+          "jurisdiction": steps.get.body.result.jurisdiction,
+          "storageClass": steps.get.body.result.storage_class
+        }
+    create:
+      steps:
+        - method: POST
+          path: /accounts/{account}/r2/buckets
+          body: >-
+            {
+              "name": spec.name,
+              ?"locationHint": spec.?locationHint,
+              ?"storageClass": spec.?storageClass
+            }
+      id: spec.name
+    update:
+      steps:
+        - method: PATCH
+          path: /accounts/{account}/r2/buckets/{bucket}
+          when: '"storageClass" in changed'
+          headers:
+            cf-r2-storage-class: spec.storageClass
+    delete:
+      steps:
+        - method: DELETE
+          path: /accounts/{account}/r2/buckets/{bucket}
+          accept: [404]

@@ -1,0 +1,21 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: cloudflare
+spec:
+  endpoint: https://api.cloudflare.com/client/v4
+  allowedHosts:
+    - '^api\.cloudflare\.com$'
+  encoding: json
+  auth:
+    type: bearer
+  # Cloudflare allows 1200 requests per 5 minutes per token.
+  rateLimit:
+    rps: 4
+    burst: 8
+  timeout: 10s
+  retryable: [429, 500, 502, 503, 504]
+  errorMessage: >-
+    type(response.body) == map && has(response.body.errors) && size(response.body.errors) > 0
+      ? response.body.errors.map(e, string(e.code) + ": " + e.message).join("; ")
+      : ""

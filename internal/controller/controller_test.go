@@ -1,0 +1,641 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
+	eventsv1 "k8s.io/api/events/v1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	crmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	"sigs.k8s.io/yaml"
+
+	"kbridge/internal/api"
+	"kbridge/internal/descriptor"
+	"kbridge/internal/gen"
+)
+
+const (
+	controllerNamespace = "kbridge"
+	testNamespace       = "web"
+	waitTimeout         = 30 * time.Second
+)
+
+var (
+	suiteClient client.Client
+	cloud       *fakeCloud
+	s3GVK       = schema.GroupVersionKind{Group: "s3.aws.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
+	r2GVK       = schema.GroupVersionKind{Group: "r2.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
+	widgetGVK   = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "Widget"}
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(runSuite(m))
+}
+
+// runSuite starts envtest, the fake cloud and the controllers when KUBEBUILDER_ASSETS is
+// set, then runs the tests. Without it only the unit tests run.
+func runSuite(m *testing.M) int {
+	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
+		return m.Run()
+	}
+	stop, err := startSuite()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "envtest setup:", err)
+		return 1
+	}
+	defer stop()
+	return m.Run()
+}
+
+// startSuite installs the generated CRDs in envtest and runs the shipped descriptors
+// against the fake cloud. The returned function stops everything in reverse order.
+func startSuite() (func(), error) {
+	set, err := loadDescriptors()
+	if err != nil {
+		return nil, err
+	}
+	objs, err := gen.Manifests(set, gen.Options{Namespace: controllerNamespace, ServiceAccount: "kbridge"})
+	if err != nil {
+		return nil, err
+	}
+	env := &envtest.Environment{}
+	for _, o := range objs {
+		if c, ok := o.(*apiextv1.CustomResourceDefinition); ok {
+			env.CRDs = append(env.CRDs, c)
+		}
+	}
+	cfg, err := env.Start()
+	if err != nil {
+		return nil, err
+	}
+	var stops []func()
+	stop := func() {
+		for i := len(stops) - 1; i >= 0; i-- {
+			stops[i]()
+		}
+	}
+	stops = append(stops, func() { _ = env.Stop() })
+	if err := startManager(cfg, set, &stops); err != nil {
+		stop()
+		return nil, err
+	}
+	return stop, nil
+}
+
+// loadDescriptors loads the shipped providers and the widget fixture, which models an API
+// that assigns identifiers on create.
+func loadDescriptors() (*descriptor.Set, error) {
+	set, err := descriptor.Load("../../providers", nil)
+	if err != nil {
+		return nil, err
+	}
+	widgets, err := descriptor.Load("testdata/widgets", nil)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(set.Providers, widgets.Providers)
+	set.Resources = append(set.Resources, widgets.Resources...)
+	return set, nil
+}
+
+// startManager runs the controllers and seeds namespaces, Secrets and ProviderConfigs.
+func startManager(cfg *rest.Config, set *descriptor.Set, stops *[]func()) error {
+	ctrl.SetLogger(logr.FromSlogHandler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})))
+	scheme := runtime.NewScheme()
+	if err := errors.Join(clientgoscheme.AddToScheme(scheme), apiextv1.AddToScheme(scheme)); err != nil {
+		return err
+	}
+	var err error
+	if suiteClient, err = client.New(cfg, client.Options{Scheme: scheme}); err != nil {
+		return err
+	}
+	cloud = newFakeCloud()
+	*stops = append(*stops, cloud.srv.Close)
+	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+		Scheme:                 scheme,
+		Metrics:                metricsserver.Options{BindAddress: "0"},
+		HealthProbeBindAddress: "0",
+		Client:                 client.Options{Cache: &client.CacheOptions{Unstructured: true}},
+	})
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	*stops = append(*stops, func() { cancel(); <-done })
+	if err := CheckCRDs(ctx, mgr.GetAPIReader(), set); err != nil {
+		close(done)
+		return err
+	}
+	opts := Options{Namespace: controllerNamespace, Workers: 2, Transport: cloud.transport(), CredentialsTTL: time.Minute}
+	if err := Setup(mgr, set, opts); err != nil {
+		close(done)
+		return err
+	}
+	go func() {
+		defer close(done)
+		_ = mgr.Start(ctx)
+	}()
+	return seed(ctx)
+}
+
+// seed creates the namespaces, credential Secrets and ProviderConfigs the tests use.
+func seed(ctx context.Context) error {
+	objs := []client.Object{
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: controllerNamespace}},
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNamespace}},
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "other"}},
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "aws", Namespace: controllerNamespace},
+			StringData: map[string]string{"accessKeyId": "AKID", "secretAccessKey": "SECRET"}},
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "cloudflare", Namespace: controllerNamespace},
+			StringData: map[string]string{"token": "cf-token"}},
+		providerConfig("aws", "aws", nil),
+		providerConfig("cloudflare", "cloudflare", map[string]any{"accountId": "acc-1"}),
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "widgets", Namespace: controllerNamespace},
+			StringData: map[string]string{"token": "widget-token"}},
+		providerConfig("widgets", "widgets", nil),
+	}
+	for _, o := range objs {
+		if err := suiteClient.Create(ctx, o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// providerConfig builds a Secret-backed ProviderConfig limited to the test namespace.
+func providerConfig(provider, secret string, values map[string]any) *unstructured.Unstructured {
+	spec := map[string]any{
+		"provider":          provider,
+		"allowedNamespaces": []any{testNamespace},
+		"credentials":       map[string]any{"source": api.SourceSecret, "secretRef": map[string]any{"name": secret}},
+	}
+	if values != nil {
+		spec["values"] = values
+	}
+	pc := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
+	pc.SetGroupVersionKind(api.ProviderConfigGVK)
+	pc.SetName(provider)
+	return pc
+}
+
+// requireEnv skips integration tests when envtest is not configured.
+func requireEnv(t *testing.T) {
+	t.Helper()
+	if suiteClient == nil {
+		t.Skip("KUBEBUILDER_ASSETS is not set; make test sets it to run the envtest integration tests")
+	}
+}
+
+// managedObject builds a managed resource in the test namespace.
+func managedObject(gvk schema.GroupVersionKind, name, providerConfig string, forProvider, spec map[string]any) *unstructured.Unstructured {
+	full := map[string]any{"providerConfigRef": providerConfig, "forProvider": forProvider}
+	maps.Copy(full, spec)
+	obj := &unstructured.Unstructured{Object: map[string]any{"spec": full}}
+	obj.SetGroupVersionKind(gvk)
+	obj.SetName(name)
+	obj.SetNamespace(testNamespace)
+	return obj
+}
+
+// s3Bucket builds the forProvider of an S3 bucket in eu-west-3.
+func s3ForProvider(bucket string, extra map[string]any) map[string]any {
+	fp := map[string]any{"name": bucket, "region": "eu-west-3"}
+	maps.Copy(fp, extra)
+	return fp
+}
+
+// fetch returns the current object, or nil when it no longer exists.
+func fetch(t *testing.T, obj *unstructured.Unstructured) *unstructured.Unstructured {
+	t.Helper()
+	cur := &unstructured.Unstructured{}
+	cur.SetGroupVersionKind(obj.GroupVersionKind())
+	err := suiteClient.Get(context.Background(), client.ObjectKeyFromObject(obj), cur)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cur
+}
+
+// waitFor polls cond until it holds or the timeout expires.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(waitTimeout)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// conditionIs reports whether obj has a condition with the given status and, when set, reason.
+func conditionIs(obj *unstructured.Unstructured, condType, value, reason string) bool {
+	if obj == nil {
+		return false
+	}
+	conds, _, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
+	for _, c := range conds {
+		m, _ := c.(map[string]any)
+		if m["type"] == condType {
+			return m["status"] == value && (reason == "" || m["reason"] == reason)
+		}
+	}
+	return false
+}
+
+// waitState waits until the object satisfies cond and reports its last conditions on timeout.
+func waitState(t *testing.T, obj *unstructured.Unstructured, what string, cond func(*unstructured.Unstructured) bool) {
+	t.Helper()
+	deadline := time.Now().Add(waitTimeout)
+	for {
+		cur := fetch(t, obj)
+		if cond(cur) {
+			return
+		}
+		if time.Now().After(deadline) {
+			var conds []any
+			if cur != nil {
+				conds, _, _ = unstructured.NestedSlice(cur.Object, "status", "conditions")
+			}
+			t.Fatalf("timed out waiting for %s %s; conditions: %v", obj.GetName(), what, conds)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// waitCondition waits for a Synced condition with the given status and reason.
+func waitCondition(t *testing.T, obj *unstructured.Unstructured, value, reason string) {
+	t.Helper()
+	waitState(t, obj, "Synced="+value+"/"+reason, func(cur *unstructured.Unstructured) bool {
+		return conditionIs(cur, condSynced, value, reason)
+	})
+}
+
+// waitSynced waits until the resource is Ready and Synced.
+func waitSynced(t *testing.T, obj *unstructured.Unstructured) {
+	t.Helper()
+	waitState(t, obj, "ready and synced", func(cur *unstructured.Unstructured) bool {
+		return conditionIs(cur, condReady, "True", "") && conditionIs(cur, condSynced, "True", "Synced")
+	})
+}
+
+// edit applies change to the current object and updates it.
+func edit(t *testing.T, obj *unstructured.Unstructured, change func(*unstructured.Unstructured)) error {
+	t.Helper()
+	cur := fetch(t, obj)
+	change(cur)
+	return suiteClient.Update(context.Background(), cur)
+}
+
+// poke changes an annotation so that the controller reconciles now rather than after the drift interval.
+func poke(t *testing.T, obj *unstructured.Unstructured) {
+	t.Helper()
+	if err := edit(t, obj, func(cur *unstructured.Unstructured) {
+		ann := cur.GetAnnotations()
+		if ann == nil {
+			ann = map[string]string{}
+		}
+		ann["test.kbridge.io/poke"] = time.Now().Format(time.RFC3339Nano)
+		cur.SetAnnotations(ann)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// create creates obj and registers its deletion at the end of the test.
+func create(t *testing.T, obj *unstructured.Unstructured) {
+	t.Helper()
+	if err := suiteClient.Create(context.Background(), obj); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// deleteAndWait deletes obj and waits until the finalizer released it.
+func deleteAndWait(t *testing.T, obj *unstructured.Unstructured) {
+	t.Helper()
+	if err := suiteClient.Delete(context.Background(), obj); client.IgnoreNotFound(err) != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, obj.GetName()+" deleted", func() bool { return fetch(t, obj) == nil })
+}
+
+// metricValue returns the value of a counter or gauge series from the controller registry.
+func metricValue(t *testing.T, name string, labels map[string]string) float64 {
+	t.Helper()
+	families, err := crmetrics.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range families {
+		if f.GetName() != name {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			got := map[string]string{}
+			for _, l := range m.GetLabel() {
+				got[l.GetName()] = l.GetValue()
+			}
+			if maps.Equal(got, labels) {
+				return m.GetCounter().GetValue() + m.GetGauge().GetValue()
+			}
+		}
+	}
+	return 0
+}
+
+// hasEvent reports whether an event with reason was recorded for the named object.
+func hasEvent(t *testing.T, name, reason string) bool {
+	t.Helper()
+	var events eventsv1.EventList
+	if err := suiteClient.List(context.Background(), &events, client.InNamespace(testNamespace)); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events.Items {
+		if e.Regarding.Name == name && e.Reason == reason {
+			return true
+		}
+	}
+	return false
+}
+
+func TestS3BucketLifecycle(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(s3GVK, "logs", "aws", s3ForProvider("kb-logs", map[string]any{
+		"versioning": "Enabled", "tags": map[string]any{"team": "sre"},
+	}), nil)
+	create(t, obj)
+	waitSynced(t, obj)
+	b, ok := cloud.s3.bucket("kb-logs")
+	if !ok || b.region != "eu-west-3" || b.versioning != "Enabled" || b.tags["team"] != "sre" {
+		t.Fatalf("fake bucket = %+v, exists %v", b, ok)
+	}
+	cur := fetch(t, obj)
+	if ann := cur.GetAnnotations(); ann[api.AnnotationExternalName] != "kb-logs" || ann[api.AnnotationCreatePending] != "" {
+		t.Fatalf("annotations = %v", ann)
+	}
+	if tags, _, _ := unstructured.NestedStringMap(cur.Object, "status", "atProvider", "tags"); tags["team"] != "sre" {
+		t.Fatalf("status.atProvider.tags = %v", tags)
+	}
+
+	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedStringMap(o.Object, map[string]string{"team": "data"}, "spec", "forProvider", "tags")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "tags updated", func() bool { b, _ := cloud.s3.bucket("kb-logs"); return b.tags["team"] == "data" })
+
+	err := edit(t, obj, func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "eu-west-1", "spec", "forProvider", "region")
+	})
+	if err == nil || !strings.Contains(err.Error(), "region is immutable") {
+		t.Fatalf("immutable region change error = %v", err)
+	}
+
+	deleteAndWait(t, obj)
+	if _, ok := cloud.s3.bucket("kb-logs"); ok {
+		t.Fatal("the bucket survived the deletion of its resource")
+	}
+}
+
+func TestS3DriftReapply(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(s3GVK, "reapply", "aws", s3ForProvider("kb-reapply", map[string]any{"versioning": "Enabled"}), nil)
+	create(t, obj)
+	waitSynced(t, obj)
+	series := map[string]string{"group": s3GVK.Group, "kind": s3GVK.Kind, "policy": "Reapply"}
+	before := metricValue(t, "kbridge_drift_detected_total", series)
+
+	cloud.s3.mutate("kb-reapply", func(b *s3Bucket) { b.versioning = "Suspended" })
+	poke(t, obj)
+	waitFor(t, "versioning restored", func() bool { b, _ := cloud.s3.bucket("kb-reapply"); return b.versioning == "Enabled" })
+	waitFor(t, "drift counted", func() bool { return metricValue(t, "kbridge_drift_detected_total", series) > before })
+	waitFor(t, "drift event", func() bool { return hasEvent(t, "reapply", "DriftDetected") })
+	waitSynced(t, obj)
+
+	cloud.s3.remove("kb-reapply")
+	poke(t, obj)
+	waitFor(t, "bucket recreated with versioning", func() bool { b, ok := cloud.s3.bucket("kb-reapply"); return ok && b.versioning == "Enabled" })
+	deleteAndWait(t, obj)
+}
+
+func TestS3DriftAlert(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(s3GVK, "alert", "aws", s3ForProvider("kb-alert", map[string]any{"tags": map[string]any{"team": "sre"}}),
+		map[string]any{"driftPolicy": "Alert"})
+	create(t, obj)
+	waitSynced(t, obj)
+
+	cloud.s3.mutate("kb-alert", func(b *s3Bucket) { b.tags = map[string]string{"team": "rogue"} })
+	poke(t, obj)
+	waitCondition(t, obj, "False", "Drifted")
+	if b, _ := cloud.s3.bucket("kb-alert"); b.tags["team"] != "rogue" {
+		t.Fatal("the Alert policy reverted the drift")
+	}
+	if metricValue(t, "kbridge_resources_drifted", map[string]string{"group": s3GVK.Group, "kind": s3GVK.Kind}) < 1 {
+		t.Fatal("the drifted gauge does not count the resource")
+	}
+
+	cloud.s3.mutate("kb-alert", func(b *s3Bucket) { b.region = "eu-west-1" })
+	poke(t, obj)
+	waitCondition(t, obj, "False", "ImmutableDrift")
+
+	cloud.s3.remove("kb-alert")
+	poke(t, obj)
+	waitCondition(t, obj, "False", "ExternallyDeleted")
+	if _, ok := cloud.s3.bucket("kb-alert"); ok {
+		t.Fatal("the Alert policy recreated the bucket")
+	}
+	deleteAndWait(t, obj)
+}
+
+func TestS3OrphanAndAdoption(t *testing.T) {
+	requireEnv(t)
+	orphan := managedObject(s3GVK, "orphan", "aws", s3ForProvider("kb-orphan", nil), map[string]any{"deletionPolicy": "Orphan"})
+	create(t, orphan)
+	waitSynced(t, orphan)
+	deleteAndWait(t, orphan)
+	if _, ok := cloud.s3.bucket("kb-orphan"); !ok {
+		t.Fatal("the Orphan policy deleted the bucket")
+	}
+
+	adopted := managedObject(s3GVK, "adopted", "aws", s3ForProvider("kb-orphan", map[string]any{"versioning": "Enabled"}), nil)
+	create(t, adopted)
+	waitCondition(t, adopted, "False", "AlreadyExists")
+	if b, _ := cloud.s3.bucket("kb-orphan"); b.versioning != "" {
+		t.Fatal("kbridge changed a bucket it did not adopt")
+	}
+	if err := edit(t, adopted, func(o *unstructured.Unstructured) {
+		o.SetAnnotations(map[string]string{api.AnnotationExternalName: "kb-orphan"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitSynced(t, adopted)
+	if b, _ := cloud.s3.bucket("kb-orphan"); b.versioning != "Enabled" {
+		t.Fatal("the adopted bucket did not converge")
+	}
+	deleteAndWait(t, adopted)
+}
+
+func TestR2Bucket(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(r2GVK, "assets", "cloudflare", map[string]any{
+		"name": "kb-assets", "jurisdiction": "eu", "locationHint": "weur", "storageClass": "Standard",
+	}, nil)
+	create(t, obj)
+	waitSynced(t, obj)
+	b, ok := cloud.r2.bucket("eu/kb-assets")
+	if !ok || b.Location != "weur" || b.StorageClass != "Standard" {
+		t.Fatalf("fake bucket = %+v, exists %v", b, ok)
+	}
+	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "InfrequentAccess", "spec", "forProvider", "storageClass")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "storage class updated", func() bool { b, _ := cloud.r2.bucket("eu/kb-assets"); return b.StorageClass == "InfrequentAccess" })
+	deleteAndWait(t, obj)
+	if _, ok := cloud.r2.bucket("eu/kb-assets"); ok {
+		t.Fatal("the R2 bucket survived the deletion of its resource")
+	}
+}
+
+func TestProviderConfigErrors(t *testing.T) {
+	requireEnv(t)
+	refused := managedObject(s3GVK, "refused", "aws", s3ForProvider("kb-refused", nil), nil)
+	refused.SetNamespace("other")
+	create(t, refused)
+	waitCondition(t, refused, "False", "ProviderConfigError")
+	missing := managedObject(s3GVK, "missing", "nope", s3ForProvider("kb-missing", nil), nil)
+	create(t, missing)
+	waitCondition(t, missing, "False", "ProviderConfigError")
+	if _, ok := cloud.s3.bucket("kb-refused"); ok {
+		t.Fatal("a refused resource created a bucket")
+	}
+	deleteAndWait(t, refused)
+	deleteAndWait(t, missing)
+}
+
+func TestCheckCRDs(t *testing.T) {
+	requireEnv(t)
+	missing := &descriptor.Set{Resources: []*descriptor.Resource{{Spec: descriptor.ResourceSpec{
+		CRD: descriptor.CRD{Group: "nope.kbridge.io", Version: "v1alpha1", Kind: "Nope"},
+	}}}}
+	if err := CheckCRDs(context.Background(), suiteClient, missing); err == nil || !strings.Contains(err.Error(), "nopes.nope.kbridge.io") {
+		t.Fatalf("missing CRD error = %v", err)
+	}
+	wrongVersion := &descriptor.Set{Resources: []*descriptor.Resource{{Spec: descriptor.ResourceSpec{
+		CRD: descriptor.CRD{Group: s3GVK.Group, Version: "v9", Kind: s3GVK.Kind},
+	}}}}
+	if err := CheckCRDs(context.Background(), suiteClient, wrongVersion); err == nil || !strings.Contains(err.Error(), "does not serve version v9") {
+		t.Fatalf("version error = %v", err)
+	}
+}
+
+func TestFailedCreateWaitsForTheRetryDelay(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(s3GVK, "rejected", "aws", s3ForProvider("kb-rejected", nil), nil)
+	before := cloud.s3.createAttempts()
+	create(t, obj)
+	waitCondition(t, obj, "False", "APIError")
+	time.Sleep(3 * time.Second)
+	if n := cloud.s3.createAttempts() - before; n > 2 {
+		t.Fatalf("%d create attempts in 3s; a rejected create must wait for the next sync", n)
+	}
+	deleteAndWait(t, obj)
+}
+
+func TestCreatePendingWithServerAssignedID(t *testing.T) {
+	requireEnv(t)
+	cloud.widgets.loseNextResponse()
+	lost := managedObject(widgetGVK, "lost", "widgets", map[string]any{"name": "lost", "size": int64(1)}, nil)
+	create(t, lost)
+	waitFor(t, "widget created", func() bool { _, ids := cloud.widgets.stats(); return len(ids) == 1 })
+	poke(t, lost)
+	waitCondition(t, lost, "False", "CreatePending")
+	posts, ids := cloud.widgets.stats()
+	if posts != 1 {
+		t.Fatalf("%d create requests; a lost create response must not lead to a second create", posts)
+	}
+	adoptCreated(t, lost, ids[0])
+	waitSynced(t, lost)
+
+	big := managedObject(widgetGVK, "big", "widgets", map[string]any{"name": "big", "size": int64(500)}, nil)
+	create(t, big)
+	waitCondition(t, big, "False", "CreatePending")
+	if err := edit(t, big, func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, int64(5), "spec", "forProvider", "size")
+		ann := o.GetAnnotations()
+		delete(ann, api.AnnotationCreatePending)
+		o.SetAnnotations(ann)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitSynced(t, big)
+	if posts, ids = cloud.widgets.stats(); posts != 3 || len(ids) != 2 {
+		t.Fatalf("%d create requests and widgets %v, want 3 and 2", posts, ids)
+	}
+	deleteAndWait(t, lost)
+	deleteAndWait(t, big)
+	if _, ids = cloud.widgets.stats(); len(ids) != 0 {
+		t.Fatalf("widgets %v survived the deletion of their resources", ids)
+	}
+}
+
+// adoptCreated records id as the external name and clears the pending create mark.
+func adoptCreated(t *testing.T, obj *unstructured.Unstructured, id string) {
+	t.Helper()
+	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+		ann := o.GetAnnotations()
+		ann[api.AnnotationExternalName] = id
+		delete(ann, api.AnnotationCreatePending)
+		o.SetAnnotations(ann)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDocExamples(t *testing.T) {
+	requireEnv(t)
+	files, err := filepath.Glob("../../docs/examples/*.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("examples %v: %v", files, err)
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f) // #nosec G304 -- paths come from a glob over docs/examples.
+		if err != nil {
+			t.Fatal(err)
+		}
+		obj := &unstructured.Unstructured{}
+		if err := yaml.Unmarshal(raw, &obj.Object); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		if err := suiteClient.Create(context.Background(), obj, client.DryRunAll); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+	}
+}

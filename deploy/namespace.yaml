@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kbridge
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    pod-security.kubernetes.io/enforce: restricted

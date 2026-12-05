@@ -1,0 +1,16 @@
+# A fake API whose objects get a server-assigned identifier, unlike S3 and R2 buckets.
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: widgets
+spec:
+  endpoint: https://api.widgets.test
+  allowedHosts: ['^api\.widgets\.test$']
+  encoding: json
+  auth:
+    type: bearer
+  rateLimit:
+    rps: 50
+    burst: 100
+  timeout: 5s
+  retryable: [503]
