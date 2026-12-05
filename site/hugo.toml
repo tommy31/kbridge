@@ -41,6 +41,14 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "Bearer token"
     encoding = "JSON"
     calls = "One call per operation, jurisdiction header on every request"
+  [[params.providers]]
+    id = "proxmox"
+    name = "Proxmox VE storage"
+    descriptor = "providers/proxmox/storage.yaml"
+    example = "examples/proxmox-storage.yaml"
+    auth = "API token header"
+    encoding = "JSON"
+    calls = "Storage list to read and before a delete, one call per write"
 
 [markup]
   [markup.highlight]

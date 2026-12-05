@@ -119,6 +119,19 @@ body: >-
 
 Response headers are exposed with lowercase names: `steps.head.headers["x-amz-bucket-region"]`.
 
+### Missing objects that are not 404
+
+Some APIs, such as Proxmox VE, answer 500 for an object that does not exist. `absentOn: [500]` would take an outage for a deletion and recreate the object. Read the collection instead, make `observe` return `null` when the object is not in it, and guard the delete with the same list. See [`providers/proxmox/storage.yaml`](../providers/proxmox/storage.yaml).
+
+### Lists in an order of their own
+
+kbridge compares lists in order. When the API returns a set in any order, observe the spec items it holds in spec order, then the items the spec lacks. Only a different set then differs:
+
+```yaml
+"content": spec.content.filter(c, c in s.content.split(","))
+  + s.content.split(",").filter(c, !(c in spec.content))
+```
+
 ### Optional spec fields
 
 `spec.field` fails when the field is absent. Use `spec.?field.orValue(default)` or `has(spec.field)` for optional fields.

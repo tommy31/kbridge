@@ -29,7 +29,38 @@ Secret keys by provider authentication type:
 
 kbridge reads Secrets directly from the API server and reuses them for 5 minutes. A rotated Secret applies within 5 minutes, or at once when the `ProviderConfig` changes.
 
-Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml), [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml).
+Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml), [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml), [`providerconfig-proxmox.yaml`](examples/providerconfig-proxmox.yaml).
+
+### Self-hosted APIs
+
+The Proxmox VE provider talks to your own cluster, so its address is not known in advance. Before you build the image, set `spec.endpoint` and `spec.allowedHosts` in [`providers/proxmox/provider.yaml`](../providers/proxmox/provider.yaml), for example:
+
+```yaml
+endpoint: https://pve.lab.example.com:8006/api2/json
+allowedHosts:
+  - '^pve\.lab\.example\.com:8006$'
+```
+
+kbridge trusts the system certificate authorities only and never skips TLS verification, so it refuses the self-signed certificate Proxmox VE installs by default. Either:
+
+- issue a trusted certificate with the ACME support built into Proxmox VE, or
+- mount the cluster CA, `/etc/pve/pve-root-ca.pem` on any node, in a directory of the controller pod, and set `SSL_CERT_DIR` to that directory. The system authorities stay trusted.
+
+Create a dedicated user and its token on a node. The role covers storage management only; `Datastore.Audit` lets kbridge see every storage, without it every storage looks absent and creates fail:
+
+```bash
+pveum user add kbridge@pve --comment "kbridge controller"
+pveum role add KbridgeStorage --privs "Datastore.Allocate,Datastore.Audit"
+pveum acl modify /storage --users kbridge@pve --roles KbridgeStorage
+pveum user token add kbridge@pve kbridge --privsep 0
+```
+
+Store the whole header in the Secret, with the token secret that the last command prints:
+
+```bash
+kubectl -n kbridge create secret generic proxmox-token \
+  --from-literal=value='PVEAPIToken=kbridge@pve!kbridge=<secret>'
+```
 
 ## Managed resources
 
@@ -42,7 +73,7 @@ Every generated CRD has the same top-level shape. Only `forProvider` depends on 
 | `spec.driftPolicy` | no | descriptor's policy, `Reapply` for the shipped ones | `Reapply`, `Alert` or `Ignore`. See [Drift](#drift). |
 | `spec.deletionPolicy` | no | `Delete` | `Delete` removes the external object with the resource; `Orphan` keeps it. |
 
-Examples: [`s3-bucket.yaml`](examples/s3-bucket.yaml), [`r2-bucket.yaml`](examples/r2-bucket.yaml).
+Examples: [`s3-bucket.yaml`](examples/s3-bucket.yaml), [`r2-bucket.yaml`](examples/r2-bucket.yaml), [`proxmox-storage.yaml`](examples/proxmox-storage.yaml).
 
 ```bash
 kubectl -n web get buckets.s3.aws.kbridge.io

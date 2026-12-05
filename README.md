@@ -4,7 +4,7 @@ kbridge is a single, generic Kubernetes controller that manages objects in exter
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The shipped descriptors (AWS S3 bucket, Cloudflare R2 bucket) pass the integration tests against API fakes; they have not run against the real APIs yet.
+Status: early development. The shipped descriptors (AWS S3 bucket, Cloudflare R2 bucket, Proxmox VE storage) pass the integration tests against API fakes; they have not run against the real APIs yet.
 
 ## How it works
 
@@ -27,7 +27,8 @@ Output:
 ```text
 aws/s3-bucket         Bucket.s3.aws.kbridge.io/v1alpha1
 cloudflare/r2-bucket  Bucket.r2.cloudflare.kbridge.io/v1alpha1
-2 resource(s) valid
+proxmox/storage       Storage.storage.proxmox.kbridge.io/v1alpha1
+3 resource(s) valid
 ```
 
 Build and push the image, which embeds the `providers/` directory:
@@ -59,7 +60,7 @@ kubectl apply -f docs/examples/s3-bucket.yaml
 kubectl -n web get buckets.s3.aws.kbridge.io
 ```
 
-`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2 equivalents. The test suite validates every example against the generated CRDs.
+`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2 and Proxmox VE equivalents. Proxmox VE is self-hosted: see [Self-hosted APIs](docs/operating.md#self-hosted-apis) first. The test suite validates every example against the generated CRDs.
 
 ## Commands
 
@@ -119,4 +120,4 @@ Requirements: Go 1.26 (the `go` command downloads it when `GOTOOLCHAIN=auto`). L
 make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 ```
 
-`make test` downloads the Kubernetes API server binaries for envtest and fails if it cannot. The integration tests run the shipped descriptors against fake S3 and R2 APIs, and against a fake API that assigns identifiers on create. They need no cloud account and touch no cluster.
+`make test` downloads the Kubernetes API server binaries for envtest and fails if it cannot. The integration tests run the shipped descriptors against fake S3, R2 and Proxmox VE APIs, and against a fake API that assigns identifiers on create. They need no cloud account and touch no cluster.
