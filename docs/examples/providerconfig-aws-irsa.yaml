@@ -1,0 +1,14 @@
+# AWS credentials from IRSA (EKS IAM roles for service accounts), then a role assumed in the
+# target account. The controller service account must carry the eks.amazonaws.com/role-arn
+# annotation.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: aws-shared
+spec:
+  provider: aws
+  allowedNamespaces: ["*"]
+  credentials:
+    source: WebIdentity
+    assumeRoleARN: arn:aws:iam::123456789012:role/kbridge-s3
+    stsRegion: eu-west-3

@@ -1,0 +1,15 @@
+# Reports drift without reverting it, and keeps the bucket when the resource is deleted.
+apiVersion: r2.cloudflare.kbridge.io/v1alpha1
+kind: Bucket
+metadata:
+  name: static
+  namespace: web
+spec:
+  providerConfigRef: cloudflare-prod
+  driftPolicy: Alert
+  deletionPolicy: Orphan
+  forProvider:
+    name: acme-web-static
+    jurisdiction: eu
+    locationHint: weur
+    storageClass: Standard

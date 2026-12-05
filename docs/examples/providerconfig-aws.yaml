@@ -1,0 +1,12 @@
+# AWS credentials from the Secret kbridge/aws-credentials (keys accessKeyId and secretAccessKey).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: aws-prod
+spec:
+  provider: aws
+  allowedNamespaces: [web]
+  credentials:
+    source: Secret
+    secretRef:
+      name: aws-credentials

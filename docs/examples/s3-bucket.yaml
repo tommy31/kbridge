@@ -1,0 +1,13 @@
+apiVersion: s3.aws.kbridge.io/v1alpha1
+kind: Bucket
+metadata:
+  name: media
+  namespace: web
+spec:
+  providerConfigRef: aws-prod
+  forProvider:
+    name: acme-web-media
+    region: eu-west-3
+    versioning: Enabled
+    tags:
+      team: web
