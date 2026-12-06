@@ -6,6 +6,7 @@ resources:
   - generated.yaml
   - controller.yaml
 images:
-  # Set newName to your registry, for example registry.example.com/kbridge.
+  # Image that the CI publishes for each v* tag. Change newName to use your own build.
   - name: kbridge
+    newName: ghcr.io/tommy31/kbridge
     newTag: 0.1.0

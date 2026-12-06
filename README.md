@@ -31,14 +31,14 @@ proxmox/storage       Storage.storage.proxmox.kbridge.io/v1alpha1
 3 resource(s) valid
 ```
 
-Build and push the image, which embeds the `providers/` directory:
+The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file:
 
 ```bash
 docker build -t <registry>/kbridge:0.1.0 .
 docker push <registry>/kbridge:0.1.0
 ```
 
-Set `newName: <registry>/kbridge` and `newTag: 0.1.0` under `images` in `deploy/kustomization.yaml`, then install the namespace, CRDs, RBAC and controller:
+Install the namespace, CRDs, RBAC and controller:
 
 ```bash
 kubectl apply -k deploy
@@ -121,3 +121,24 @@ make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 ```
 
 `make test` downloads the Kubernetes API server binaries for envtest and fails if it cannot. The integration tests run the shipped descriptors against fake S3, R2 and Proxmox VE APIs, and against a fake API that assigns identifiers on create. They need no cloud account and touch no cluster.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags:
+
+1. `check`: formatting, then `make vet lint cover test-worker`.
+2. `image`: builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance. Pull requests stop there; `main` and tags publish it to `ghcr.io/tommy31/kbridge`.
+
+| Event | Image tags |
+|---|---|
+| push to `main` | `main`, `sha-<commit>` |
+| tag `v1.2.3` | `1.2.3`, `1.2`, `sha-<commit>` |
+
+To release a version, tag a commit of `main`:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Dependabot proposes weekly updates of Go modules, actions and base images. Actions are pinned by commit.
