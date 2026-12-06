@@ -13,8 +13,8 @@
     <h1>Any HTTP API.<br><span class="gradient-text">One Kubernetes controller.</span></h1>
     <p class="lead">
       Describe a cloud resource in YAML: its schema and the API calls that read, create,
-      update and delete it. kbridge generates the CRD, reconciles every custom resource,
-      and catches drift. No Go code per provider.
+      update and delete it. kbridge generates the CRD, reconciles every custom resource
+      and catches drift. Adding a provider needs no Go code.
     </p>
     <div class="actions">
       <a class="btn btn-primary" href="{{ "/docs/" | relURL }}">Get started</a>
@@ -64,19 +64,19 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
       </div>
     </div>
   </div>
-  <p class="caption">The descriptor is the whole integration. The output is a regular Kubernetes resource.</p>
+  <p class="caption">kbridge needs only this descriptor to manage R2 buckets, and each bucket is a regular Kubernetes resource.</p>
 </section>
 
 <section class="section container" id="drift">
   <div class="section-head">
     <p class="eyebrow">Drift detection</p>
-    <h2>Someone changed it in the console.<br><span class="gradient-text">You decide what happens next.</span></h2>
-    <p>Every sync compares the external object with the spec. Each resource picks its policy.</p>
+    <h2>Someone changed it in the console.<br><span class="gradient-text">Its drift policy says what happens next.</span></h2>
+    <p>Every sync compares the external object with the spec, then applies the policy the resource chose.</p>
   </div>
   <div class="grid grid-3">
     <article class="card policy">
       <div class="policy-head"><h3>Reapply</h3><span class="tag">default</span></div>
-      <p>Reverts changes made outside Kubernetes and recreates deleted objects. The spec stays the source of truth.</p>
+      <p>Reverts changes made outside Kubernetes and recreates deleted objects.</p>
       <div class="status"><span class="chip chip-ok">Synced · True</span><span class="status-note">drift reported, then reverted</span></div>
     </article>
     <article class="card policy">
@@ -135,14 +135,14 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
   <div class="grid grid-3">
     <article class="card">
       <p class="tag">Declarative</p>
-      <h3>YAML and CEL, not generated code</h3>
+      <h3>Descriptors in YAML and CEL</h3>
       <p>A descriptor holds the CRD schema, the HTTP calls and a projection of the response. Expressions are type-checked at load time and their cost is bounded.</p>
       <a class="link" href="{{ "/docs/writing-a-provider/" | relURL }}">Write a provider →</a>
     </article>
     <article class="card">
       <p class="tag">Protocols</p>
-      <h3>Speaks the API you already have</h3>
-      <p>JSON or XML bodies. Bearer, header, basic or AWS SigV4 authentication. Several calls per operation, partial updates, retries with backoff.</p>
+      <h3>Fits the API as it is</h3>
+      <p>Bodies in JSON or XML, with bearer, header, basic or AWS SigV4 authentication. An operation can chain several calls, update only the fields that differ and retry with backoff.</p>
       <a class="link" href="{{ "/docs/descriptor-reference/#provider" | relURL }}">Provider settings →</a>
     </article>
     <article class="card">
@@ -157,7 +157,7 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
 <section class="section container" id="how">
   <div class="section-head">
     <p class="eyebrow">How it works</p>
-    <h2>The descriptor says what.<br><span class="gradient-text">kbridge makes it so.</span></h2>
+    <h2>From YAML to a running controller<br><span class="gradient-text">in three steps.</span></h2>
   </div>
   <div class="grid grid-3 steps">
     <article class="card step">
@@ -191,7 +191,7 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
 <section class="section container" id="safety">
   <div class="section-head">
     <p class="eyebrow">Safe by default</p>
-    <h2>Built not to surprise you.</h2>
+    <h2>What kbridge refuses to do.</h2>
   </div>
   <div class="grid grid-4">
     <article class="card">
@@ -203,18 +203,18 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
     <article class="card">
       <p class="tag">Idempotency</p>
       <h3>No duplicate creates</h3>
-      <p>A pending-create marker survives crashes. When the outcome is uncertain, kbridge stops instead of guessing.</p>
+      <p>A pending-create marker survives crashes. When kbridge cannot tell whether a create succeeded, it stops and waits for you.</p>
       <a class="link" href="{{ "/docs/operating/#interrupted-creates" | relURL }}">Interrupted creates →</a>
     </article>
     <article class="card">
       <p class="tag">Secrets</p>
-      <h3>Credentials stay put</h3>
+      <h3>Credentials stay in one namespace</h3>
       <p>Secrets live in the controller namespace. Each ProviderConfig lists the namespaces allowed to use it.</p>
       <a class="link" href="{{ "/docs/operating/#providerconfig" | relURL }}">ProviderConfig →</a>
     </article>
     <article class="card">
       <p class="tag">Network</p>
-      <h3>Hosts on a leash</h3>
+      <h3>Allow-listed hosts only</h3>
       <p>HTTPS only, to allow-listed hosts. Redirects are refused and responses are capped at 4 MiB.</p>
       <a class="link" href="{{ "/docs/operating/#security-model" | relURL }}">Security model →</a>
     </article>
@@ -224,8 +224,8 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
 <section class="section container" id="providers">
   <div class="section-head">
     <p class="eyebrow">Shipped providers</p>
-    <h2>Start with storage.<br><span class="gradient-text">Bring any API next.</span></h2>
-    <p>The descriptors below are the real files that ship with kbridge.</p>
+    <h2>Three storage resources ship today.<br><span class="gradient-text">Any API can follow.</span></h2>
+    <p>Each tab shows the descriptor file from the repository and an example custom resource.</p>
   </div>
   <div class="selector" data-tabs>
     <div class="selector-list" role="tablist">

@@ -2,7 +2,7 @@
 
 Descriptors are YAML files with `apiVersion: kbridge.io/v1alpha1` and one document per file. A `Provider` describes how to reach an API. A `Resource` maps one custom resource kind to the API calls that manage its external object. Unknown fields are errors. kbridge validates every descriptor and compiles every expression at startup and in `kbridge validate`, so a broken descriptor never reaches a running controller.
 
-Working examples: [`providers/aws/`](../providers/aws) (XML, SigV4, several calls per operation) [`providers/cloudflare/`](../providers/cloudflare) (JSON, bearer token) and [`providers/proxmox/`](../providers/proxmox) (JSON, token header, existence read from a list).
+Working examples: [`providers/aws/`](../providers/aws) (XML, SigV4, several calls per operation), [`providers/cloudflare/`](../providers/cloudflare) (JSON, bearer token) and [`providers/proxmox/`](../providers/proxmox) (JSON, token header, existence read from a list).
 
 ## Provider
 

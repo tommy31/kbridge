@@ -24,7 +24,8 @@ One `Provider` serves every resource kind of an API. Keep `allowedHosts` as narr
 Start from the closest shipped descriptor:
 
 - [`providers/cloudflare/r2-bucket.yaml`](../providers/cloudflare/r2-bucket.yaml) for a JSON API with one call per operation;
-- [`providers/aws/s3-bucket.yaml`](../providers/aws/s3-bucket.yaml) for an XML API, a per-region endpoint, or several calls per operation.
+- [`providers/aws/s3-bucket.yaml`](../providers/aws/s3-bucket.yaml) for an XML API, a per-region endpoint, or several calls per operation;
+- [`providers/proxmox/storage.yaml`](../providers/proxmox/storage.yaml) for an API that reports existence only through a list.
 
 ### Schema
 
