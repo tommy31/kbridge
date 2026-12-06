@@ -1,0 +1,15 @@
+# Lets kro manage the kbridge kinds and ConfigMaps of web-storage-rgd.yaml when its chart is
+# installed with rbac.mode=aggregation. The status subresource is needed for readyWhen.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kro-kbridge
+  labels:
+    rbac.kro.run/aggregate-to-controller: "true"
+rules:
+  - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, storage.proxmox.kbridge.io]
+    resources: [buckets, buckets/status, storages, storages/status]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch, create, update, patch, delete]

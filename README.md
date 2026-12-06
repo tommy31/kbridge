@@ -111,6 +111,7 @@ Runs the controllers until it receives SIGINT or SIGTERM. At startup it checks t
 - [Operating kbridge](docs/operating.md): `ProviderConfig`, credentials, managed resource fields, status, drift, adoption, deletion, metrics.
 - [Descriptor reference](docs/descriptor-reference.md): every field of `Provider` and `Resource` descriptors, and the expression variables.
 - [Writing a provider](docs/writing-a-provider.md): how to describe a new API, with the pitfalls to avoid.
+- [Composing with kro](docs/composing-with-kro.md): group kbridge resources into one API, pass outputs between them and order their creation.
 
 ## Development
 

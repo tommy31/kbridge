@@ -1,0 +1,68 @@
+# A WebStorage API built with kro from kbridge resources: an S3 bucket and an R2 bucket created
+# in parallel, then a ConfigMap filled with their outputs once both are ready.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: web-storage
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: WebStorage
+    spec:
+      prefix: string | required=true pattern="^[a-z0-9][a-z0-9-]{1,40}[a-z0-9]$" description="Prefix of the bucket names"
+      region: string | default="eu-west-3" description="AWS region of the media bucket"
+      jurisdiction: string | default="eu" enum="default,eu,us" description="R2 jurisdiction of the static bucket"
+    status:
+      mediaBucket: ${media.metadata.annotations["kbridge.io/external-name"]}
+      mediaRegion: ${media.status.atProvider.region}
+      staticBucket: ${static.metadata.annotations["kbridge.io/external-name"]}
+      staticJurisdiction: ${static.status.atProvider.jurisdiction}
+  resources:
+    - id: media
+      # Ready: the bucket exists. Synced: it matches the current spec.
+      readyWhen:
+        - ${media.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+        - ${media.status.conditions.exists(c, c.type == "Synced" && c.status == "True" && c.observedGeneration == media.metadata.generation)}
+      template:
+        apiVersion: s3.aws.kbridge.io/v1alpha1
+        kind: Bucket
+        metadata:
+          name: ${schema.metadata.name}-media
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: aws-prod
+          forProvider:
+            name: ${schema.spec.prefix}-media
+            region: ${schema.spec.region}
+            versioning: Enabled
+    - id: static
+      # Under the Alert policy, drift sets Synced to False: waiting on Synced would block the
+      # ConfigMap until someone fixes the bucket, so only existence counts here.
+      readyWhen:
+        - ${static.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: r2.cloudflare.kbridge.io/v1alpha1
+        kind: Bucket
+        metadata:
+          name: ${schema.metadata.name}-static
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: cloudflare-prod
+          driftPolicy: Alert
+          deletionPolicy: Orphan
+          forProvider:
+            name: ${schema.spec.prefix}-static
+            jurisdiction: ${schema.spec.jurisdiction}
+    - id: config
+      # References to media and static make kro wait until both are ready.
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-storage
+          namespace: ${schema.metadata.namespace}
+        data:
+          MEDIA_BUCKET: ${media.metadata.annotations["kbridge.io/external-name"]}
+          MEDIA_REGION: ${media.status.atProvider.region}
+          STATIC_BUCKET: ${static.metadata.annotations["kbridge.io/external-name"]}
+          STATIC_JURISDICTION: ${static.status.atProvider.jurisdiction}

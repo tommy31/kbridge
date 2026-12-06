@@ -1,0 +1,8 @@
+# An instance of the WebStorage API defined in web-storage-rgd.yaml.
+apiVersion: kro.run/v1alpha1
+kind: WebStorage
+metadata:
+  name: acme
+  namespace: web
+spec:
+  prefix: acme-web

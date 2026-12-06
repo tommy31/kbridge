@@ -23,6 +23,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     file = "writing-a-provider"
     title = "Writing a provider"
     summary = "Describe a new API step by step, and the pitfalls to avoid."
+  [[params.docs]]
+    file = "composing-with-kro"
+    title = "Composing with kro"
+    summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
 
   # Shipped resources shown on the home page. Paths are relative to the mounted assets.
   [[params.providers]]

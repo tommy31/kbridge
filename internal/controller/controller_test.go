@@ -694,3 +694,74 @@ func TestDocExamples(t *testing.T) {
 		}
 	}
 }
+
+// kroSamples gives a value to each expression of the kro example that kro resolves before
+// it creates a kbridge resource.
+var kroSamples = map[string]string{
+	"${schema.metadata.name}":      "acme",
+	"${schema.metadata.namespace}": "web",
+	"${schema.spec.prefix}":        "acme-web",
+	"${schema.spec.region}":        "eu-west-3",
+	"${schema.spec.jurisdiction}":  "eu",
+}
+
+// TestKroExample checks that the kbridge templates of the kro example, with their expressions
+// replaced by sample values, are valid resources of the generated CRDs.
+func TestKroExample(t *testing.T) {
+	requireEnv(t)
+	raw, err := os.ReadFile("../../docs/examples/kro/web-storage-rgd.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rgd struct {
+		Spec struct {
+			Resources []struct {
+				ID       string         `json:"id"`
+				Template map[string]any `json:"template"`
+			} `json:"resources"`
+		} `json:"spec"`
+	}
+	if err := yaml.Unmarshal(raw, &rgd); err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, r := range rgd.Spec.Resources {
+		obj := &unstructured.Unstructured{Object: r.Template}
+		if !strings.HasSuffix(obj.GroupVersionKind().Group, ".kbridge.io") {
+			continue
+		}
+		substituteKro(t, obj.Object)
+		if err := suiteClient.Create(context.Background(), obj, client.DryRunAll); err != nil {
+			t.Fatalf("resource %s: %v", r.ID, err)
+		}
+		checked++
+	}
+	if checked != 2 {
+		t.Fatalf("checked %d kbridge templates, want 2", checked)
+	}
+}
+
+// substituteKro replaces the kro expressions of a template with their sample values, and fails
+// on an expression without one.
+func substituteKro(t *testing.T, v any) any {
+	t.Helper()
+	switch v := v.(type) {
+	case map[string]any:
+		for k, e := range v {
+			v[k] = substituteKro(t, e)
+		}
+	case []any:
+		for i, e := range v {
+			v[i] = substituteKro(t, e)
+		}
+	case string:
+		for expr, sample := range kroSamples {
+			v = strings.ReplaceAll(v, expr, sample)
+		}
+		if strings.Contains(v, "${") {
+			t.Fatalf("no sample value for %q", v)
+		}
+		return v
+	}
+	return v
+}
