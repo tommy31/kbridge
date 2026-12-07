@@ -156,7 +156,7 @@ func (r *Reconciler) sync(ctx context.Context, m managed, st *status) error {
 		}
 		fallthrough
 	case !obs.Exists:
-		if obs, err = r.createAndRead(ctx, m, &call); err != nil {
+		if obs, err = r.createAndRead(ctx, m, &call, st); err != nil {
 			return err
 		}
 	}
@@ -193,8 +193,6 @@ func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, m manage
 	policy := m.driftPolicy(r.resource)
 	r.reportDrift(ctx, m, driftReport{policy: policy, reason: "ExternallyDeleted"})
 	if policy == descriptor.DriftReapply {
-		// A recreated object starts unsynced, which also protects it from eventual consistency.
-		st.ObservedGeneration = 0
 		return true
 	}
 	// The last observed state describes an object that no longer exists.
@@ -206,11 +204,15 @@ func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, m manage
 }
 
 // createAndRead creates the external object and reads it back.
-func (r *Reconciler) createAndRead(ctx context.Context, m managed, call *engine.Call) (engine.Observation, error) {
+func (r *Reconciler) createAndRead(ctx context.Context, m managed, call *engine.Call, st *status) (engine.Observation, error) {
 	id, err := r.create(ctx, m, *call)
 	if err != nil {
 		return engine.Observation{}, err
 	}
+	// The new object starts unsynced, so that an eventually consistent API that does not show
+	// it yet is never taken for another external deletion. Only an accepted create may set
+	// this: after a rejected one, the next sync must try to create the object again.
+	st.ObservedGeneration = 0
 	call.Vars.ID = id
 	obs, err := r.engine.Read(ctx, *call)
 	if err == nil && !obs.Exists {

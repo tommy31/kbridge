@@ -204,6 +204,9 @@ func writeXML(w http.ResponseWriter, v any) {
 type fakeR2 struct {
 	mu      sync.Mutex
 	buckets map[string]*r2Bucket
+	// recreateBlocked holds the deleted buckets whose name cannot be reused yet. Cloudflare
+	// blocks the name of a deleted bucket for about a minute.
+	recreateBlocked map[string]bool
 }
 
 // r2Bucket is the API representation of one bucket.
@@ -264,6 +267,10 @@ func (f *fakeR2) create(w http.ResponseWriter, r *http.Request, jurisdiction str
 		return
 	}
 	key := jurisdiction + "/" + in.Name
+	if f.recreateBlocked[key] {
+		cfError(w, http.StatusConflict, 10073, "Bucket was deleted recently; same-name recreation is blocked for now")
+		return
+	}
 	if _, ok := f.buckets[key]; ok {
 		cfError(w, http.StatusConflict, 10004, "The bucket you tried to create already exists, and you own it.")
 		return
@@ -277,6 +284,22 @@ func (f *fakeR2) create(w http.ResponseWriter, r *http.Request, jurisdiction str
 	}
 	f.buckets[key] = b
 	cfResult(w, b)
+}
+
+// deleteOutside deletes a bucket keyed by jurisdiction/name, as someone outside kbridge would,
+// and blocks the reuse of its name until unblock.
+func (f *fakeR2) deleteOutside(key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.buckets, key)
+	f.recreateBlocked[key] = true
+}
+
+// unblock lets a bucket name keyed by jurisdiction/name be reused.
+func (f *fakeR2) unblock(key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.recreateBlocked, key)
 }
 
 // bucket returns a copy of a stored bucket keyed by jurisdiction/name.
@@ -582,7 +605,7 @@ type fakeCloud struct {
 func newFakeCloud() *fakeCloud {
 	fc := &fakeCloud{
 		s3:      &fakeS3{buckets: map[string]*s3Bucket{}},
-		r2:      &fakeR2{buckets: map[string]*r2Bucket{}},
+		r2:      &fakeR2{buckets: map[string]*r2Bucket{}, recreateBlocked: map[string]bool{}},
 		pve:     &fakeProxmox{storages: map[string]*pveStorage{}},
 		widgets: &fakeWidgets{widgets: map[string]*widget{}},
 	}

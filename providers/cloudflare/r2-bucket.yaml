@@ -45,6 +45,8 @@ spec:
           "storageClass": steps.get.body.result.storage_class
         }
     create:
+      # Cloudflare blocks the name of a deleted bucket for about a minute: a create in that
+      # window fails with error 10073, and the next sync creates the bucket.
       steps:
         - method: POST
           path: /accounts/{account}/r2/buckets

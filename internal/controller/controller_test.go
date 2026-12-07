@@ -549,6 +549,27 @@ func TestR2Bucket(t *testing.T) {
 	}
 }
 
+// TestRecreateRetriesAfterRejectedCreate covers an external deletion whose recreation the API
+// first refuses, as R2 does for a minute after a deletion: the next sync must create it again.
+func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(r2GVK, "reborn", "cloudflare", map[string]any{"name": "kb-reborn"}, nil)
+	create(t, obj)
+	waitSynced(t, obj)
+
+	cloud.r2.deleteOutside("default/kb-reborn")
+	poke(t, obj)
+	waitCondition(t, obj, "False", "APIError")
+
+	cloud.r2.unblock("default/kb-reborn")
+	poke(t, obj)
+	waitSynced(t, obj)
+	if _, ok := cloud.r2.bucket("default/kb-reborn"); !ok {
+		t.Fatal("the bucket was not recreated once the API accepted it")
+	}
+	deleteAndWait(t, obj)
+}
+
 func TestProxmoxStorage(t *testing.T) {
 	requireEnv(t)
 	obj := managedObject(pveGVK, "backups", "proxmox", map[string]any{
