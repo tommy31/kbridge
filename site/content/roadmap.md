@@ -21,9 +21,9 @@ milestones:
   - title: "v0.3: composable"
     status: later
     text: |
-      Each descriptor generates the schema of `status.atProvider`, so that kro and Crossplane can type-check the expressions that read it.
+      Descriptors declare their outputs: the API values to expose, such as identifiers, endpoints or dates, each with its type. They sit in the status apart from the fields that drift detection compares, so exposing a value never makes it drift. The generated CRD types them, and `status.atProvider` takes the schema of the spec, so that kro can type-check the expressions that read them.
 
-      The kro example runs on a real cluster, and a Crossplane v2 example joins it.
+      The kro example runs on a real cluster.
   - title: "v0.4: Cloudflare DNS and zones"
     status: later
     text: |
