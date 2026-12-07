@@ -1,6 +1,6 @@
-# Lets kro manage the kbridge kinds and ConfigMaps of the examples, and read the Ingresses that
-# ingress-dns-rgd.yaml watches, when its chart is installed with rbac.mode=aggregation.
-# The status subresource is needed for readyWhen.
+# Lets kro serve the instance kinds of the examples, manage their kbridge kinds and ConfigMaps,
+# and read the Ingresses that ingress-dns-rgd.yaml watches, when its chart is installed with
+# rbac.mode=aggregation. The status subresource is needed for readyWhen.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -8,6 +8,15 @@ metadata:
   labels:
     rbac.kro.run/aggregate-to-controller: "true"
 rules:
+  # The chart grants only kro's own kinds: each kind an RGD defines needs its own rule, or its
+  # controller fails with "cache sync timeout". Take the plural from the CRD kro creates:
+  # kubectl get crd | grep kro.run (IngressDNS gives ingressdns).
+  - apiGroups: [kro.run]
+    resources: [appbuckets, staticsites, backuptargets, webstorages, ingressdns]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [kro.run]
+    resources: [appbuckets/status, staticsites/status, backuptargets/status, webstorages/status, ingressdns/status]
+    verbs: [get, update, patch]
   - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, storage.proxmox.kbridge.io]
     resources: [buckets, buckets/status, records, records/status, storages, storages/status]
     verbs: [get, list, watch, create, update, patch, delete]

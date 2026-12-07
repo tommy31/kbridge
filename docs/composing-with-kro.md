@@ -69,7 +69,7 @@ kubectl apply -f docs/examples/kro/web-storage-rgd.yaml
 kubectl apply -f docs/examples/kro/web-storage.yaml
 ```
 
-With `rbac.mode=aggregation`, kro can manage only the kinds that an aggregated `ClusterRole` grants. [`rbac.yaml`](examples/kro/rbac.yaml) grants the kbridge kinds, their `status` subresource and ConfigMaps. The default mode, `unrestricted`, gives kro every permission in the cluster and makes anyone who can create a `ResourceGraphDefinition` a cluster administrator.
+With `rbac.mode=aggregation`, kro can manage only the kinds that an aggregated `ClusterRole` grants, including the instance kinds its own `ResourceGraphDefinition`s create: without a rule for `webstorages`, the graph is accepted but its controller fails with `cache sync timeout`. [`rbac.yaml`](examples/kro/rbac.yaml) grants the instance kinds of the examples, the kbridge kinds, their `status` subresource and ConfigMaps. The default mode, `unrestricted`, gives kro every permission in the cluster and makes anyone who can create a `ResourceGraphDefinition` a cluster administrator.
 
 ### Follow the instance
 
