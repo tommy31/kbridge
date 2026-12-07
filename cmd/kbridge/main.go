@@ -177,6 +177,15 @@ func parseRunFlags(args []string, stderr io.Writer) (runOptions, func() (*descri
 	return o, load, nil
 }
 
+// levelName writes every level below info as DEBUG. logr verbosity levels, used by kbridge
+// and controller-runtime, map to the slog levels in between, which slog writes as DEBUG+1 and so on.
+func levelName(groups []string, a slog.Attr) slog.Attr {
+	if level, ok := a.Value.Any().(slog.Level); ok && len(groups) == 0 && a.Key == slog.LevelKey && level < slog.LevelInfo {
+		a.Value = slog.StringValue(slog.LevelDebug.String())
+	}
+	return a
+}
+
 // serve runs the controllers of the enabled resources until ctx is cancelled.
 func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	o, load, err := parseRunFlags(args, stderr)
@@ -187,7 +196,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: o.level}))
+	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: o.level, ReplaceAttr: levelName}))
 	slog.SetDefault(logger)
 	ctrl.SetLogger(logr.FromSlogHandler(logger.Handler()))
 	cfg, err := restConfig(o.kubeconfig)

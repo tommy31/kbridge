@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -80,6 +81,27 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+func TestLevelName(t *testing.T) {
+	var out bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: levelName}))
+	// logr V(1) becomes slog level -1, which slog writes DEBUG+3 by default.
+	logger.Log(context.Background(), slog.Level(-1), "verbose")
+	logger.Debug("debug")
+	logger.Info("info")
+	logger.Error("error", "level", "user value")
+	got := out.String()
+	for _, want := range []string{
+		`"level":"DEBUG","msg":"verbose"`,
+		`"level":"DEBUG","msg":"debug"`,
+		`"level":"INFO","msg":"info"`,
+		`"level":"ERROR","msg":"error","level":"user value"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("log output lacks %s:\n%s", want, got)
+		}
+	}
 }
 
 func TestServeErrors(t *testing.T) {
