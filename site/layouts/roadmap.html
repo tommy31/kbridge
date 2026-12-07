@@ -1,0 +1,27 @@
+{{ define "main" }}
+{{- /* Labels of the milestone statuses; an unknown status fails the build. */ -}}
+{{ $labels := dict "done" "Shipped" "now" "In progress" "next" "Next" "later" "Later" }}
+<section class="section container roadmap">
+  <div class="section-head">
+    <p class="eyebrow">{{ .Title }}</p>
+    <h1>{{ .Params.headline }}</h1>
+    {{ .Content }}
+  </div>
+  <ol class="timeline">
+    {{ range .Params.milestones }}
+    {{ $label := index $labels .status }}
+    {{ if not $label }}{{ errorf "%s: milestone %q has status %q: use done, now, next or later" $.File.Path .title .status }}{{ end }}
+    <li class="milestone milestone-{{ .status }}">
+      <div class="milestone-card">
+        <p class="milestone-meta">
+          <span class="milestone-status">{{ $label }}</span>
+          {{ with .when }}<span class="milestone-when">{{ . }}</span>{{ end }}
+        </p>
+        <h3>{{ .title }}</h3>
+        {{ $.RenderString (dict "display" "block") .text }}
+      </div>
+    </li>
+    {{ end }}
+  </ol>
+</section>
+{{ end }}

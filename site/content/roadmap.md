@@ -1,0 +1,47 @@
+---
+title: Roadmap
+layout: roadmap
+headline: Where kbridge is going.
+# Milestones, oldest first. status is done, now, next or later; when is optional free text;
+# text is Markdown.
+milestones:
+  - title: One controller, YAML descriptors
+    status: done
+    text: A single controller runs every resource kind that a descriptor describes, with drift policies, adoption and deletion. Adding a resource kind needs no Go code.
+  - title: "v0.1: proven on a real API"
+    status: now
+    when: December 2026
+    text: The S3 descriptor runs against AWS on an EKS cluster, starting with the v0.1.0-RC1 release candidate. What that run turns up is fixed before the v0.1.0 tag.
+  - title: "v0.2: easy to install"
+    status: next
+    text: |
+      A Helm chart for kbridge, with the image, the pull secret, the enabled resources and the Pod Identity or IRSA role as values.
+
+      Descriptors load from a ConfigMap, so adding one no longer means rebuilding the image. The `ProviderConfig` sets the API address, so a self-hosted API such as Proxmox VE needs no rebuild either, and its descriptor runs against a real cluster.
+  - title: "v0.3: composable"
+    status: later
+    text: |
+      Each descriptor generates the schema of `status.atProvider`, so that kro and Crossplane can type-check the expressions that read it.
+
+      The kro example runs on a real cluster, and a Crossplane v2 example joins it.
+  - title: "v0.4: Cloudflare DNS and zones"
+    status: later
+    text: |
+      DNS records of every common type, with the proxy toggle, the TTL and a comment. The R2 descriptor runs against the real API.
+
+      Zone settings follow, such as the SSL mode, Always Use HTTPS and the minimum TLS version, then redirect and cache rules. A zone has them from the start, so kbridge learns to manage resources that it configures but never creates or deletes.
+  - title: "v0.5: Cloudflare Workers and KV"
+    status: later
+    text: |
+      Workers KV namespaces, and the routes and custom domains that send traffic to a Worker. Cron triggers follow, configured like the zone settings.
+
+      The Worker code and its bindings stay with Wrangler and the CI that builds them. kbridge exposes the namespace ID that a KV binding needs.
+  - title: "v0.6: richer APIs"
+    status: later
+    text: Sensitive values that an API returns, such as a new access key, go to a Secret. Reads by list follow pagination, and OAuth2 client credentials join the authentication types.
+  - title: "v1.0: stable API"
+    status: later
+    text: The descriptor format is frozen. The CRDs move to `v1`, with an upgrade path from `v1alpha1` and compatibility guarantees.
+---
+
+The plan changes as the real APIs teach us things. Suggestions go in the [issues](https://github.com/tommy31/kbridge/issues).

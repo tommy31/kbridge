@@ -74,6 +74,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     source = "../docs"
     target = "content/docs"
     files = ["! examples/**"]
+  # Pages of the site itself, such as the roadmap.
+  [[module.mounts]]
+    source = "content"
+    target = "content"
   [[module.mounts]]
     source = "../providers"
     target = "assets/providers"
