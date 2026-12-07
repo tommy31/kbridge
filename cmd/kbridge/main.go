@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"regexp"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -29,12 +30,14 @@ import (
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
 	"kbridge/internal/gen"
+	"kbridge/internal/providertest"
 )
 
 const usage = `usage: kbridge <command> [flags]
 
 commands:
   validate   load and validate descriptors, then list the enabled resources
+  test       run the ResourceTest cases of the enabled resources
   gen        print the CRDs and RBAC the enabled resources need
   run        run the controllers
 `
@@ -56,6 +59,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "validate":
 		err = validate(args[1:], stdout, stderr)
+	case "test":
+		err = test(args[1:], stdout, stderr)
 	case "gen":
 		err = generate(args[1:], stdout, stderr)
 	case "run":
@@ -118,6 +123,46 @@ func validate(args []string, stdout, stderr io.Writer) error {
 	// The tabwriter buffers rows, so Flush reports any write failure.
 	_, _ = fmt.Fprintf(tw, "%d resource(s) valid\n", len(set.Resources))
 	return tw.Flush()
+}
+
+// errTestsFailed reports failed test cases, already described on stdout.
+var errTestsFailed = errors.New("test cases failed")
+
+// test runs the ResourceTest cases of the enabled resources and prints one line per case.
+func test(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	load := descriptorFlags(fs)
+	pattern := fs.String("run", "", `Regular expression selecting cases by "provider/resource: case name".`)
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	var filter *regexp.Regexp
+	if *pattern != "" {
+		var err error
+		if filter, err = regexp.Compile(*pattern); err != nil {
+			return fmt.Errorf("--run: %w", err)
+		}
+	}
+	set, err := load()
+	if err != nil {
+		return err
+	}
+	failed := 0
+	results := providertest.Run(context.Background(), set, filter)
+	for _, r := range results {
+		if r.Err == nil {
+			_, _ = fmt.Fprintf(stdout, "ok    %s: %s\n", r.Resource, r.Case)
+			continue
+		}
+		failed++
+		_, _ = fmt.Fprintf(stdout, "FAIL  %s: %s\n      %s\n", r.Resource, r.Case, strings.ReplaceAll(r.Err.Error(), "\n", "\n      "))
+	}
+	_, _ = fmt.Fprintf(stdout, "%d case(s) passed, %d failed\n", len(results)-failed, failed)
+	if failed > 0 {
+		return errTestsFailed
+	}
+	return nil
 }
 
 // generate prints the CRDs and RBAC the enabled resources need.

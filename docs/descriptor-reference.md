@@ -124,6 +124,26 @@ The resource then sets `valueSecretRef: {name: api-key, key: value}`. On every s
 
 kbridge cannot see a change of the value made outside it, since the API does not return the value. Deleting the resource does not read the Secret.
 
+## ResourceTest
+
+Test cases of one resource, run by `kbridge test` and by `make test`. The file sits anywhere under the descriptors directory; the shipped ones are in `providers/<provider>/tests/`.
+
+| Field | Required | Description |
+|---|---|---|
+| `spec.resource` | yes | `provider/name` of the tested resource. |
+| `spec.config` | no | Values of the `ProviderConfig`, the `config` of expressions, shared by every case. |
+| `spec.cases[].name` | yes | Unique name. `--run` matches `provider/resource: name`. |
+| `spec.cases[].operation` | yes | `read`, `create`, `update`, `delete`, or `sync`. `sync` reads, creates when absent, compares, updates the mutable fields that differ and reads again, as one controller sync under `Reapply`. It fails when an immutable field differs or a field still differs after the update. |
+| `spec.cases[].spec` | no | `spec.forProvider` of the resource. |
+| `spec.cases[].id` | no | External name the resource already has. |
+| `spec.cases[].secrets` | no | Values of the `secretRefs` fields. Use dummy values. |
+| `spec.cases[].changed`, `observed` | no | Inputs of an `update`. |
+| `spec.cases[].calls[].expect` | yes | Expected request: `method` and `path` (escaped, with the query), and optionally `host`, `headers` (an empty value means absent), `body` (the whole decoded body) or `bodyContains` (keys that must be present, recursively). |
+| `spec.cases[].calls[].respond` | yes | `status`, `headers` and `body`. A string body is sent as is, for example an XML document; any other body is encoded in the provider encoding. |
+| `spec.cases[].want` | no | `id` (create, sync), `observed` or `absent` (read, sync), `changed` (sync), or `error`, a substring of the expected error. Without `error`, the operation must succeed. |
+
+The calls must happen in order, and all of them: an unexpected request or a missing call fails the case. Credentials are fixed: the bearer token and header value are `test-token`, basic authentication uses `test-user` and `test-password`, and SigV4 signs with the key `AKIDTEST`.
+
 ## Expressions
 
 Expressions use [CEL](https://cel.dev). They are type-checked at load time, and their evaluation cost is bounded.

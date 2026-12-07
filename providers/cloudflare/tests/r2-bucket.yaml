@@ -1,0 +1,78 @@
+# Cases of the cloudflare/r2-bucket descriptor, run by kbridge test. Responses follow what
+# the real API answered.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: r2-bucket
+spec:
+  resource: cloudflare/r2-bucket
+  config: {accountId: acc-1}
+  cases:
+    - name: create sends the optional settings and the default jurisdiction
+      operation: create
+      spec: {name: acme-static, locationHint: weur, storageClass: Standard}
+      calls:
+        - expect:
+            method: POST
+            path: /client/v4/accounts/acc-1/r2/buckets
+            headers: {cf-r2-jurisdiction: default, Authorization: Bearer test-token}
+            body: {name: acme-static, locationHint: weur, storageClass: Standard}
+          respond: {status: 200, body: {success: true, result: {name: acme-static}}}
+      want: {id: acme-static}
+
+    - name: a jurisdictional bucket is reached through its jurisdiction
+      operation: create
+      spec: {name: acme-static, jurisdiction: eu}
+      calls:
+        - expect: {method: POST, path: /client/v4/accounts/acc-1/r2/buckets, headers: {cf-r2-jurisdiction: eu}, body: {name: acme-static}}
+          respond: {status: 200, body: {success: true, result: {name: acme-static}}}
+      want: {id: acme-static}
+
+    - name: read ignores the best-effort location
+      operation: read
+      spec: {name: acme-static, jurisdiction: eu}
+      calls:
+        - expect: {method: GET, path: /client/v4/accounts/acc-1/r2/buckets/acme-static, headers: {cf-r2-jurisdiction: eu}}
+          respond:
+            status: 200
+            body: {success: true, result: {name: acme-static, location: EEUR, jurisdiction: eu, storage_class: Standard}}
+      want:
+        observed: {jurisdiction: eu, storageClass: Standard}
+
+    - name: sync changes the storage class with a header
+      operation: sync
+      spec: {name: acme-static, storageClass: InfrequentAccess}
+      calls:
+        - expect: {method: GET, path: /client/v4/accounts/acc-1/r2/buckets/acme-static}
+          respond: {status: 200, body: {success: true, result: {jurisdiction: default, storage_class: Standard}}}
+        - expect: {method: PATCH, path: /client/v4/accounts/acc-1/r2/buckets/acme-static, headers: {cf-r2-storage-class: InfrequentAccess}}
+          respond: {status: 200, body: {success: true}}
+        - expect: {method: GET, path: /client/v4/accounts/acc-1/r2/buckets/acme-static}
+          respond: {status: 200, body: {success: true, result: {jurisdiction: default, storage_class: InfrequentAccess}}}
+      want: {changed: [storageClass]}
+
+    - name: a name still blocked after a deletion fails the create
+      operation: create
+      spec: {name: acme-static}
+      calls:
+        - expect: {method: POST, path: /client/v4/accounts/acc-1/r2/buckets}
+          respond:
+            status: 409
+            body: {success: false, errors: [{code: 10073, message: "Your request is invalid: same-name recreation is blocked for this bucket."}]}
+      want: {error: "10073: Your request is invalid"}
+
+    - name: a non-empty bucket blocks the delete
+      operation: delete
+      spec: {name: acme-static}
+      calls:
+        - expect: {method: DELETE, path: /client/v4/accounts/acc-1/r2/buckets/acme-static}
+          respond: {status: 409, body: {success: false, errors: [{code: 10008, message: The bucket you tried to delete is not empty.}]}}
+      want: {error: "10008: The bucket you tried to delete is not empty."}
+
+    - name: a bad token is reported with its code
+      operation: read
+      spec: {name: acme-static}
+      calls:
+        - expect: {method: GET, path: /client/v4/accounts/acc-1/r2/buckets/acme-static}
+          respond: {status: 400, body: {success: false, errors: [{code: 9106, message: Authentication failed (status 400)}]}}
+      want: {error: "9106: Authentication failed"}

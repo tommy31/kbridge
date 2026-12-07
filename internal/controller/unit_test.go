@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,18 +17,6 @@ import (
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
 )
-
-func TestChangedFields(t *testing.T) {
-	desired := map[string]any{
-		"size": int64(3), "name": "a", "tags": map[string]any{"a": "1"}, "list": []any{int64(1)}, "unobserved": "x",
-	}
-	observed := map[string]any{
-		"size": float64(3), "name": "b", "tags": map[string]any{"a": "1", "b": "2"}, "list": []any{1.0}, "extra": "y",
-	}
-	if got := changedFields(desired, observed); !reflect.DeepEqual(got, []string{"name", "tags"}) {
-		t.Fatalf("changedFields() = %v", got)
-	}
-}
 
 func TestDriftReportNote(t *testing.T) {
 	tests := []struct {
@@ -46,30 +33,6 @@ func TestDriftReportNote(t *testing.T) {
 	for _, tt := range tests {
 		if got := tt.report.note(); got != tt.want {
 			t.Errorf("note() = %q, want %q", got, tt.want)
-		}
-	}
-}
-
-func TestEqual(t *testing.T) {
-	tests := []struct {
-		a, b any
-		want bool
-	}{
-		{int64(1), 1.0, true},
-		{1, int64(1), true},
-		{"1", int64(1), false},
-		{map[string]any{"a": int64(1)}, map[string]any{"a": 1.0}, true},
-		{map[string]any{"a": 1}, map[string]any{"b": 1}, false},
-		{map[string]any{"a": 1}, "a", false},
-		{[]any{"a", "b"}, []any{"a", "b"}, true},
-		{[]any{"a", "b"}, []any{"b", "a"}, false},
-		{[]any{"a"}, "a", false},
-		{nil, nil, true},
-		{true, false, false},
-	}
-	for _, tt := range tests {
-		if got := equal(tt.a, tt.b); got != tt.want {
-			t.Fatalf("equal(%#v, %#v) = %v", tt.a, tt.b, got)
 		}
 	}
 }

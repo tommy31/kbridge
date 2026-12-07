@@ -20,12 +20,15 @@ import (
 type Set struct {
 	Providers map[string]*Provider
 	Resources []*Resource
+	// Tests holds the ResourceTest documents of the selected resources.
+	Tests []*ResourceTest
 }
 
 // catalog indexes decoded documents before validation.
 type catalog struct {
 	providers map[string]*Provider
 	resources map[string]*Resource // keyed by provider/name
+	tests     []*ResourceTest
 }
 
 // Load reads every descriptor under dir, validates them and keeps the resources named in
@@ -49,7 +52,27 @@ func Load(dir string, enabled []string) (*Set, error) {
 	if err := validateAll(env, c.providers, selected); err != nil {
 		return nil, err
 	}
-	return &Set{Providers: c.providers, Resources: selected}, nil
+	tests, err := c.selectTests(selected)
+	if err != nil {
+		return nil, err
+	}
+	return &Set{Providers: c.providers, Resources: selected, Tests: tests}, nil
+}
+
+// selectTests validates every test against all the resources, so that a test of a resource
+// left out of the selection still fails on a typo, and keeps the tests of the selected ones.
+func (c *catalog) selectTests(selected []*Resource) ([]*ResourceTest, error) {
+	var errs []error
+	var out []*ResourceTest
+	for _, rt := range c.tests {
+		for _, e := range rt.validate(c.resources) {
+			errs = append(errs, fmt.Errorf("%s: %w", rt.source, e))
+		}
+		if slices.ContainsFunc(selected, func(r *Resource) bool { return r.Key() == rt.Spec.Resource }) {
+			out = append(out, rt)
+		}
+	}
+	return out, errors.Join(errs...)
 }
 
 // checkDir verifies that dir exists and is a directory.
@@ -123,8 +146,15 @@ func (c *catalog) add(path string) error {
 		return c.addProvider(path, data)
 	case KindResource:
 		return c.addResource(path, data)
+	case KindResourceTest:
+		rt := &ResourceTest{source: path}
+		if err := yaml.UnmarshalStrict(data, rt); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		c.tests = append(c.tests, rt)
+		return nil
 	}
-	return fmt.Errorf("%s: unknown kind %q, want %s or %s", path, h.Kind, KindProvider, KindResource)
+	return fmt.Errorf("%s: unknown kind %q, want %s, %s or %s", path, h.Kind, KindProvider, KindResource, KindResourceTest)
 }
 
 // addProvider decodes a Provider strictly and rejects duplicate names.

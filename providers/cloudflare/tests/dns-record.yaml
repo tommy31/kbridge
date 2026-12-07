@@ -1,0 +1,105 @@
+# Cases of the cloudflare/dns-record descriptor, run by kbridge test. Responses follow what
+# the real API answered on a Free zone.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: dns-record
+spec:
+  resource: cloudflare/dns-record
+  cases:
+    - name: create a proxied CNAME
+      operation: create
+      spec: {zoneId: 0123456789abcdef0123456789abcdef, name: www.example.com, type: CNAME, content: lb.example.net, proxied: true, comment: web}
+      calls:
+        - expect:
+            method: POST
+            host: api.cloudflare.com
+            path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records
+            headers: {Authorization: Bearer test-token}
+            body: {type: CNAME, name: www.example.com, content: lb.example.net, proxied: true, comment: web}
+          respond:
+            status: 200
+            body: {success: true, result: {id: 3d4f0c2a9b8e7d6c5b4a39281706f5e4}}
+      want: {id: 3d4f0c2a9b8e7d6c5b4a39281706f5e4}
+
+    - name: read a record without comment
+      operation: read
+      spec: {zoneId: 0123456789abcdef0123456789abcdef, name: www.example.com, type: CNAME, content: lb.example.net}
+      id: 3d4f0c2a9b8e7d6c5b4a39281706f5e4
+      calls:
+        - expect: {method: GET, path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4}
+          respond:
+            status: 200
+            body:
+              success: true
+              result: {id: 3d4f0c2a9b8e7d6c5b4a39281706f5e4, name: www.example.com, type: CNAME, content: lb.example.net, ttl: 1, proxied: true, proxiable: true, comment: null, tags: [], settings: {flatten_cname: false}}
+      # A comment removed in Cloudflare reads as null, which differs from a spec comment.
+      want:
+        observed: {name: www.example.com, type: CNAME, content: lb.example.net, ttl: 1, proxied: true, comment: null}
+
+    - name: a deleted record reads as absent
+      operation: read
+      spec: {zoneId: 0123456789abcdef0123456789abcdef, name: www.example.com, type: CNAME, content: lb.example.net}
+      id: 3d4f0c2a9b8e7d6c5b4a39281706f5e4
+      calls:
+        - expect: {method: GET, path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4}
+          respond:
+            status: 404
+            body: {success: false, errors: [{code: 81044, message: Record does not exist.}]}
+      want: {absent: true}
+
+    - name: sync turns the proxy back on and restores the TTL
+      operation: sync
+      spec: {zoneId: 0123456789abcdef0123456789abcdef, name: www.example.com, type: AAAA, content: "2001:db8::10", ttl: 300, proxied: false}
+      id: 3d4f0c2a9b8e7d6c5b4a39281706f5e4
+      calls:
+        - expect: {method: GET, path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4}
+          respond:
+            status: 200
+            body: {success: true, result: {name: www.example.com, type: AAAA, content: "2001:db8::10", ttl: 1, proxied: true, comment: null}}
+        - expect:
+            method: PATCH
+            path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4
+            body: {name: www.example.com, content: "2001:db8::10", ttl: 300, proxied: false}
+          respond:
+            status: 200
+            body: {success: true, result: {name: www.example.com, type: AAAA, content: "2001:db8::10", ttl: 300, proxied: false}}
+        - expect: {method: GET, path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4}
+          respond:
+            status: 200
+            body: {success: true, result: {name: www.example.com, type: AAAA, content: "2001:db8::10", ttl: 300, proxied: false, comment: null}}
+      want: {changed: [proxied, ttl]}
+
+    - name: sync creates a record that has no identifier yet
+      operation: sync
+      spec: {zoneId: 0123456789abcdef0123456789abcdef, name: mail.example.com, type: MX, content: mx.example.net, priority: 10}
+      calls:
+        - expect:
+            method: POST
+            path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records
+            body: {type: MX, name: mail.example.com, content: mx.example.net, priority: 10}
+          respond: {status: 200, body: {success: true, result: {id: 0f1e2d3c4b5a69788796a5b4c3d2e1f0}}}
+        - expect: {method: GET, path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/0f1e2d3c4b5a69788796a5b4c3d2e1f0}
+          respond:
+            status: 200
+            body: {success: true, result: {name: mail.example.com, type: MX, content: mx.example.net, ttl: 1, proxied: false, priority: 10, comment: null}}
+      want: {id: 0f1e2d3c4b5a69788796a5b4c3d2e1f0, changed: []}
+
+    - name: the Cloudflare error reaches the condition
+      operation: create
+      spec: {zoneId: 0123456789abcdef0123456789abcdef, name: internal.example.com, type: A, content: 10.0.0.1, proxied: true}
+      calls:
+        - expect: {method: POST, path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records}
+          respond:
+            status: 400
+            body: {success: false, errors: [{code: 9003, message: Target 10.0.0.1 is not allowed for a proxied record.}]}
+      want: {error: "9003: Target 10.0.0.1 is not allowed for a proxied record."}
+
+    - name: deleting a record already gone succeeds
+      operation: delete
+      spec: {zoneId: 0123456789abcdef0123456789abcdef, name: www.example.com, type: CNAME, content: lb.example.net}
+      id: 3d4f0c2a9b8e7d6c5b4a39281706f5e4
+      calls:
+        - expect: {method: DELETE, path: /client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4}
+          respond: {status: 404, body: {success: false, errors: [{code: 81044, message: Record does not exist.}]}}
+      want: {}

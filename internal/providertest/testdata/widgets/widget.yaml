@@ -1,0 +1,47 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: widget
+spec:
+  provider: widgets
+  crd:
+    group: test.kbridge.io
+    version: v1alpha1
+    kind: Widget
+    immutable: [name]
+    schema:
+      type: object
+      required: [name, size]
+      properties:
+        name:
+          type: string
+        size:
+          type: integer
+  params:
+    widget: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /widgets/{widget}
+          absentOn: [404]
+      observe: '{"name": steps.get.body.name, "size": steps.get.body.size}'
+    create:
+      steps:
+        - name: post
+          method: POST
+          path: /widgets
+          body: '{"name": spec.name, "size": spec.size}'
+      id: steps.post.body.id
+    update:
+      steps:
+        - method: PATCH
+          path: /widgets/{widget}
+          when: '"size" in changed'
+          body: '{"size": spec.size}'
+    delete:
+      steps:
+        - method: DELETE
+          path: /widgets/{widget}
+          accept: [404]

@@ -1,0 +1,137 @@
+# Cases of the aws/s3-bucket descriptor, run by kbridge test. S3 answers in XML; the bodies
+# below are the documents S3 returns. A query without value goes out as /?versioning=, the
+# canonical form that SigV4 signs.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: s3-bucket
+spec:
+  resource: aws/s3-bucket
+  cases:
+    - name: read a versioned bucket with several tags
+      operation: read
+      spec: {name: acme-media, region: eu-west-3}
+      calls:
+        - expect: {method: HEAD, host: acme-media.s3.eu-west-3.amazonaws.com, path: /}
+          respond: {status: 200, headers: {x-amz-bucket-region: eu-west-3}}
+        - expect: {method: GET, path: '/?versioning='}
+          respond: {status: 200, body: '<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>'}
+        - expect: {method: GET, path: '/?tagging='}
+          respond:
+            status: 200
+            body: '<Tagging><TagSet><Tag><Key>team</Key><Value>sre</Value></Tag><Tag><Key>env</Key><Value>prod</Value></Tag></TagSet></Tagging>'
+      want:
+        observed: {region: eu-west-3, versioning: Enabled, tags: {team: sre, env: prod}}
+
+    - name: a bucket never versioned reads as Suspended, one tag as a map
+      operation: read
+      spec: {name: acme-media, region: eu-west-3}
+      calls:
+        - expect: {method: HEAD, path: /}
+          respond: {status: 200, headers: {x-amz-bucket-region: eu-west-3}}
+        - expect: {method: GET, path: '/?versioning='}
+          respond: {status: 200, body: '<VersioningConfiguration></VersioningConfiguration>'}
+        - expect: {method: GET, path: '/?tagging='}
+          respond: {status: 200, body: '<Tagging><TagSet><Tag><Key>team</Key><Value>sre</Value></Tag></TagSet></Tagging>'}
+      want:
+        observed: {region: eu-west-3, versioning: Suspended, tags: {team: sre}}
+
+    - name: NoSuchTagSet means no tag
+      operation: read
+      spec: {name: acme-media, region: eu-west-3}
+      calls:
+        - expect: {method: HEAD, path: /}
+          respond: {status: 200, headers: {x-amz-bucket-region: eu-west-3}}
+        - expect: {method: GET, path: '/?versioning='}
+          respond: {status: 200, body: '<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>'}
+        - expect: {method: GET, path: '/?tagging='}
+          respond: {status: 404, body: '<Error><Code>NoSuchTagSet</Code><Message>The TagSet does not exist</Message></Error>'}
+      want:
+        observed: {region: eu-west-3, versioning: Suspended, tags: {}}
+
+    - name: a missing bucket reads as absent
+      operation: read
+      spec: {name: acme-media, region: eu-west-3}
+      calls:
+        - expect: {method: HEAD, path: /}
+          respond: {status: 404}
+      want: {absent: true}
+
+    - name: create outside us-east-1 sends the location constraint
+      operation: create
+      spec: {name: acme-media, region: eu-west-3}
+      calls:
+        - expect:
+            method: PUT
+            host: acme-media.s3.eu-west-3.amazonaws.com
+            path: /
+            body: {CreateBucketConfiguration: {LocationConstraint: eu-west-3}}
+          respond: {status: 200}
+      want: {id: acme-media}
+
+    - name: create in us-east-1 sends no body
+      operation: create
+      spec: {name: acme-media, region: us-east-1}
+      calls:
+        # An empty header value means the header is absent.
+        - expect: {method: PUT, host: acme-media.s3.us-east-1.amazonaws.com, path: /, headers: {Content-Type: ""}}
+          respond: {status: 200}
+      want: {id: acme-media}
+
+    - name: sync enables versioning and replaces the tags
+      operation: sync
+      spec: {name: acme-media, region: eu-west-3, versioning: Enabled, tags: {team: sre}}
+      calls:
+        - expect: {method: HEAD, path: /}
+          respond: {status: 200, headers: {x-amz-bucket-region: eu-west-3}}
+        - expect: {method: GET, path: '/?versioning='}
+          respond: {status: 200, body: '<VersioningConfiguration/>'}
+        - expect: {method: GET, path: '/?tagging='}
+          respond: {status: 404, body: '<Error><Code>NoSuchTagSet</Code></Error>'}
+        - expect: {method: PUT, path: '/?versioning=', body: {VersioningConfiguration: {Status: Enabled}}}
+          respond: {status: 200}
+        - expect: {method: PUT, path: '/?tagging=', body: {Tagging: {TagSet: {Tag: {Key: team, Value: sre}}}}}
+          respond: {status: 200}
+        - expect: {method: HEAD, path: /}
+          respond: {status: 200, headers: {x-amz-bucket-region: eu-west-3}}
+        - expect: {method: GET, path: '/?versioning='}
+          respond: {status: 200, body: '<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>'}
+        - expect: {method: GET, path: '/?tagging='}
+          respond: {status: 200, body: '<Tagging><TagSet><Tag><Key>team</Key><Value>sre</Value></Tag></TagSet></Tagging>'}
+      want: {changed: [tags, versioning]}
+
+    - name: sync removes every tag with a delete
+      operation: sync
+      spec: {name: acme-media, region: eu-west-3, tags: {}}
+      calls:
+        - expect: {method: HEAD, path: /}
+          respond: {status: 200, headers: {x-amz-bucket-region: eu-west-3}}
+        - expect: {method: GET, path: '/?versioning='}
+          respond: {status: 200, body: '<VersioningConfiguration/>'}
+        - expect: {method: GET, path: '/?tagging='}
+          respond: {status: 200, body: '<Tagging><TagSet><Tag><Key>team</Key><Value>sre</Value></Tag></TagSet></Tagging>'}
+        - expect: {method: DELETE, path: '/?tagging='}
+          respond: {status: 204}
+        - expect: {method: HEAD, path: /}
+          respond: {status: 200, headers: {x-amz-bucket-region: eu-west-3}}
+        - expect: {method: GET, path: '/?versioning='}
+          respond: {status: 200, body: '<VersioningConfiguration/>'}
+        - expect: {method: GET, path: '/?tagging='}
+          respond: {status: 404, body: '<Error><Code>NoSuchTagSet</Code></Error>'}
+      want: {changed: [tags]}
+
+    - name: the S3 error code and message reach the condition
+      operation: create
+      spec: {name: acme-media, region: eu-west-3}
+      calls:
+        - expect: {method: PUT, path: /}
+          respond: {status: 409, body: '<Error><Code>BucketAlreadyExists</Code><Message>The requested bucket name is not available</Message></Error>'}
+      want: {error: "BucketAlreadyExists: The requested bucket name is not available"}
+
+    - name: an error without body keeps the status
+      operation: delete
+      spec: {name: acme-media, region: eu-west-3}
+      calls:
+        - expect: {method: DELETE, path: /}
+          respond: {status: 403}
+      want: {error: "403"}

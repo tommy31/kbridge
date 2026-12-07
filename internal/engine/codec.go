@@ -21,8 +21,8 @@ const maxXMLDepth = 64
 
 var xmlNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9._-]*$`)
 
-// decode parses a response body; an empty body yields nil.
-func decode(enc descriptor.Encoding, raw []byte) (any, error) {
+// Decode parses a body in the encoding of a provider; an empty body yields nil.
+func Decode(enc descriptor.Encoding, raw []byte) (any, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil
 	}
@@ -30,6 +30,14 @@ func decode(enc descriptor.Encoding, raw []byte) (any, error) {
 		return decodeXML(raw)
 	}
 	return decodeJSON(raw)
+}
+
+// Encode renders a body in the encoding of a provider.
+func Encode(enc descriptor.Encoding, v any) ([]byte, error) {
+	if enc == descriptor.EncodingXML {
+		return encodeXML(v)
+	}
+	return json.Marshal(v)
 }
 
 // decodeJSON parses one JSON value and turns integral numbers into int64, so that they

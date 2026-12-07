@@ -9,18 +9,18 @@ import (
 )
 
 func TestDecodeJSON(t *testing.T) {
-	got, err := decode(descriptor.EncodingJSON, []byte(`{"i": 3, "f": 1.5, "l": [1, {"n": 2}], "big": 1e400}`))
+	got, err := Decode(descriptor.EncodingJSON, []byte(`{"i": 3, "f": 1.5, "l": [1, {"n": 2}], "big": 1e400}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := got.(map[string]any)
 	if m["i"] != int64(3) || m["f"] != 1.5 || !reflect.DeepEqual(m["l"], []any{int64(1), map[string]any{"n": int64(2)}}) {
-		t.Fatalf("decode() = %#v", got)
+		t.Fatalf("Decode() = %#v", got)
 	}
-	if v, err := decode(descriptor.EncodingJSON, []byte("  \n")); v != nil || err != nil {
+	if v, err := Decode(descriptor.EncodingJSON, []byte("  \n")); v != nil || err != nil {
 		t.Fatalf("empty body = %v, %v", v, err)
 	}
-	if _, err := decode(descriptor.EncodingJSON, []byte("{")); err == nil {
+	if _, err := Decode(descriptor.EncodingJSON, []byte("{")); err == nil {
 		t.Fatal("invalid JSON accepted")
 	}
 }
@@ -80,9 +80,9 @@ func TestDecodeXML(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := decode(descriptor.EncodingXML, []byte(tt.in))
+			got, err := Decode(descriptor.EncodingXML, []byte(tt.in))
 			if err != nil || !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("decode() = %#v, %v", got, err)
+				t.Fatalf("Decode() = %#v, %v", got, err)
 			}
 		})
 	}
@@ -96,8 +96,8 @@ func TestDecodeXMLErrors(t *testing.T) {
 		"no root":    "<!-- nothing -->",
 		"unfinished": "<a><b>",
 	} {
-		if _, err := decode(descriptor.EncodingXML, []byte(in)); err == nil {
-			t.Fatalf("%s: decode() succeeded", name)
+		if _, err := Decode(descriptor.EncodingXML, []byte(in)); err == nil {
+			t.Fatalf("%s: Decode() succeeded", name)
 		}
 	}
 }

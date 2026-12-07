@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/md5" // #nosec G501 -- Content-MD5 is a protocol checksum, not a security control.
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -108,10 +107,7 @@ func encodeBody(ctx context.Context, enc descriptor.Encoding, e *descriptor.Expr
 	if v == nil {
 		return nil, nil
 	}
-	if enc == descriptor.EncodingXML {
-		return encodeXML(v)
-	}
-	return json.Marshal(v)
+	return Encode(enc, v)
 }
 
 // setContentHeaders declares the media type and, when the provider requires it, the body digest.

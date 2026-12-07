@@ -268,7 +268,7 @@ func (r *Reconciler) create(ctx context.Context, m managed, call engine.Call) (s
 // records the outcome. A spec change from the user, or a new value in a referenced Secret,
 // is always applied.
 func (r *Reconciler) converge(ctx context.Context, m managed, call engine.Call, obs engine.Observation, st *status) error {
-	immutable, mutable := r.split(changedFields(call.Vars.Spec, obs.State))
+	immutable, mutable := r.split(engine.ChangedFields(call.Vars.Spec, obs.State))
 	intent := m.obj.GetGeneration() != st.ObservedGeneration
 	policy := m.driftPolicy(r.resource)
 	if len(mutable) > 0 && !intent {
@@ -284,7 +284,7 @@ func (r *Reconciler) converge(ctx context.Context, m managed, call engine.Call, 
 		if obs, err = r.update(ctx, call, obs, changed); err != nil {
 			return err
 		}
-		if immutable, mutable = r.split(changedFields(call.Vars.Spec, obs.State)); fix && len(mutable) > 0 {
+		if immutable, mutable = r.split(engine.ChangedFields(call.Vars.Spec, obs.State)); fix && len(mutable) > 0 {
 			return &permanentError{reason: "UpdateIneffective", err: fmt.Errorf("still different after the update: %s", strings.Join(mutable, ", "))}
 		}
 	}

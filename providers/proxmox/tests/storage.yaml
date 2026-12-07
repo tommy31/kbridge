@@ -1,0 +1,117 @@
+# Cases of the proxmox/storage descriptor, run by kbridge test.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: storage
+spec:
+  resource: proxmox/storage
+  cases:
+    - name: a storage missing from the list reads as absent
+      operation: read
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup, iso]}
+      calls:
+        - expect: {method: GET, host: pve.example.internal:8006, path: /api2/json/storage, headers: {Authorization: test-token}}
+          respond: {status: 200, body: {data: [{storage: local, type: dir, path: /var/lib/vz, content: "iso,vztmpl"}]}}
+      want: {absent: true}
+
+    - name: content in another order is not a difference
+      operation: read
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup, iso]}
+      calls:
+        - expect: {method: GET, path: /api2/json/storage}
+          respond:
+            status: 200
+            body: {data: [{storage: local, type: dir, content: iso}, {storage: backups, type: dir, path: /srv/backups, content: "iso,backup", digest: abc}]}
+      want:
+        observed: {type: dir, path: /srv/backups, content: [backup, iso], disable: false}
+
+    - name: a disabled storage with other content
+      operation: read
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup, iso]}
+      calls:
+        - expect: {method: GET, path: /api2/json/storage}
+          respond: {status: 200, body: {data: [{storage: backups, type: dir, path: /srv/backups, content: "snippets,backup", disable: 1}]}}
+      want:
+        observed: {type: dir, path: /srv/backups, content: [backup, snippets], disable: true}
+
+    - name: read an nfs storage
+      operation: read
+      spec: {name: backups, type: nfs, server: 10.0.0.5, export: /export/pve, content: [backup]}
+      calls:
+        - expect: {method: GET, path: /api2/json/storage}
+          respond: {status: 200, body: {data: [{storage: backups, type: nfs, server: 10.0.0.5, export: /export/pve, path: /mnt/pve/backups, content: backup}]}}
+      want:
+        observed: {type: nfs, server: 10.0.0.5, export: /export/pve, path: /mnt/pve/backups, content: [backup], disable: false}
+
+    - name: create a dir storage
+      operation: create
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup, iso]}
+      calls:
+        - expect: {method: POST, path: /api2/json/storage, body: {storage: backups, type: dir, path: /srv/backups, content: "backup,iso"}}
+          respond: {status: 200, body: {data: null}}
+      want: {id: backups}
+
+    - name: create a disabled nfs storage
+      operation: create
+      spec: {name: nas, type: nfs, server: 10.0.0.5, export: /export/pve, content: [backup], disable: true}
+      calls:
+        - expect: {method: POST, path: /api2/json/storage, body: {storage: nas, type: nfs, server: 10.0.0.5, export: /export/pve, content: backup, disable: 1}}
+          respond: {status: 200, body: {data: null}}
+      want: {id: nas}
+
+    - name: update sends only the changed fields
+      operation: update
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup, snippets], disable: false}
+      changed: [content]
+      calls:
+        - expect: {method: PUT, path: /api2/json/storage/backups, body: {content: "backup,snippets"}}
+          respond: {status: 200, body: {data: null}}
+      want: {}
+
+    - name: update both fields
+      operation: update
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup, snippets], disable: false}
+      changed: [content, disable]
+      calls:
+        - expect: {method: PUT, path: /api2/json/storage/backups, body: {content: "backup,snippets", disable: 0}}
+          respond: {status: 200, body: {data: null}}
+      want: {}
+
+    - name: delete an existing storage
+      operation: delete
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup]}
+      calls:
+        - expect: {method: GET, path: /api2/json/storage}
+          respond: {status: 200, body: {data: [{storage: backups}]}}
+        - expect: {method: DELETE, path: /api2/json/storage/backups}
+          respond: {status: 200, body: {data: null}}
+      want: {}
+
+    - name: deleting a missing storage makes no delete call
+      operation: delete
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup]}
+      calls:
+        - expect: {method: GET, path: /api2/json/storage}
+          respond: {status: 200, body: {data: [{storage: local}]}}
+      want: {}
+
+    - name: parameter errors are joined in a stable order
+      operation: create
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup]}
+      calls:
+        - expect: {method: POST, path: /api2/json/storage}
+          respond:
+            status: 400
+            body:
+              data: null
+              message: "Parameter verification failed.\n"
+              errors: {type: "value 'zfs' does not have a value in the enumeration 'dir, nfs'\n", content: "invalid format\n"}
+      want: {error: "Parameter verification failed. content: invalid format; type: value 'zfs' does not have a value in the enumeration 'dir, nfs'"}
+
+    - name: an error without message keeps the status
+      operation: create
+      spec: {name: backups, type: dir, path: /srv/backups, content: [backup]}
+      calls:
+        - expect: {method: POST, path: /api2/json/storage}
+          respond: {status: 500, body: {data: null}}
+      want: {error: "500"}

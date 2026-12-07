@@ -51,6 +51,11 @@ func TestRun(t *testing.T) {
 		{"gen flag error", []string{"gen", "--nope"}, 1, "", "flag provided but not defined"},
 		{"gen invalid options", []string{"gen", "--descriptors", providers, "--service-account", ""}, 1, "", "service account are required"},
 		{"run", []string{"run", "--descriptors", providers}, 1, "", "--namespace is required"},
+		{"test", []string{"test", "--descriptors", providers}, 0, "0 failed", ""},
+		{"test selection", []string{"test", "--descriptors", providers, "--run", "^nothing$"}, 0, "0 case(s) passed, 0 failed", ""},
+		{"test bad pattern", []string{"test", "--descriptors", providers, "--run", "("}, 1, "", "--run: error parsing regexp"},
+		{"test load error", []string{"test"}, 1, "", "--descriptors is required"},
+		{"test flag error", []string{"test", "--nope"}, 1, "", "flag provided but not defined"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -81,6 +86,45 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+func TestTestCommandFailure(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"provider.yaml", "widget.yaml"} {
+		raw, err := os.ReadFile(filepath.Join("../../internal/providertest/testdata/widgets", name)) // #nosec G304 -- fixed fixture names.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil { // #nosec G703 -- fixed names in a test directory.
+			t.Fatal(err)
+		}
+	}
+	failing := `apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: widget
+spec:
+  resource: widgets/widget
+  cases:
+    - name: read the wrong widget
+      operation: read
+      spec: {name: a, size: 1}
+      id: w1
+      calls:
+        - expect: {method: GET, path: /widgets/w2}
+          respond: {status: 200, body: {name: a, size: 1}}
+      want: {observed: {name: a, size: 1}}
+`
+	if err := os.WriteFile(filepath.Join(dir, "widget-test.yaml"), []byte(failing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"test", "--descriptors", dir}, &stdout, &stderr)
+	out := stdout.String()
+	if code != 1 || !strings.Contains(out, "FAIL  widgets/widget: read the wrong widget") ||
+		!strings.Contains(out, "path /widgets/w1, want /widgets/w2") || !strings.Contains(out, "0 case(s) passed, 1 failed") {
+		t.Fatalf("run() = %d\nstdout: %s\nstderr: %s", code, out, stderr.String())
+	}
 }
 
 func TestLevelName(t *testing.T) {

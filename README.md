@@ -77,6 +77,16 @@ Loads and validates the descriptors, then lists the enabled resources.
 | `--descriptors` | yes | | Directory holding `Provider` and `Resource` descriptors. It is searched recursively. Hidden entries and `testdata` directories are skipped. |
 | `--resources` | no | all | Comma-separated `provider/resource` list to enable. |
 
+### `kbridge test`
+
+Runs the `ResourceTest` cases of the enabled resources against scripted HTTP calls, without network or cluster. Prints one line per case and exits with `1` when a case fails. See [Writing a provider](docs/writing-a-provider.md#5-test).
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--descriptors` | yes | | As for `validate`. |
+| `--resources` | no | all | As for `validate`. |
+| `--run` | no | all | Regular expression selecting cases by `provider/resource: case name`. |
+
 ### `kbridge gen`
 
 Prints the CRDs, `ClusterRole`, `Role` and bindings the enabled resources need, as YAML documents on stdout. `make manifests` writes the output for the shipped providers to `deploy/generated.yaml`; a test fails when that file is stale.
@@ -126,7 +136,7 @@ Requirements: Go 1.26 (the `go` command downloads it when `GOTOOLCHAIN=auto`). L
 make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 ```
 
-`make test` downloads the Kubernetes API server binaries for envtest and fails if it cannot. The integration tests run the shipped descriptors against fake S3, R2, Cloudflare DNS, Secrets Store and Proxmox VE APIs, and against a fake API that assigns identifiers on create. They need no cloud account and touch no cluster.
+`make test` runs the Go tests, which include the `ResourceTest` cases of every shipped descriptor. It downloads the Kubernetes API server binaries for envtest and fails if it cannot. The controller integration tests run the shipped descriptors against fake S3, R2, Cloudflare DNS, Secrets Store and Proxmox VE APIs, and against a fake API that assigns identifiers on create. They need no cloud account and touch no cluster.
 
 ### Continuous integration
 

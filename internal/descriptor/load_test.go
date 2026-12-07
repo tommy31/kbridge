@@ -380,3 +380,66 @@ func TestLoadSelection(t *testing.T) {
 		}
 	}
 }
+
+const baseTest = `apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: widget
+spec:
+  resource: acme/widget
+  config: {region: eu}
+  cases:
+    - name: read
+      operation: read
+      id: w1
+      calls:
+        - expect: {method: GET, path: /v1/widgets/w1}
+          respond: {status: 200, body: {size: 1}}
+      want: {observed: {size: 1}}
+`
+
+func TestLoadResourceTest(t *testing.T) {
+	dir := writeTree(t, map[string]string{"provider.yaml": baseProvider, "resource.yaml": baseResource, "tests/widget.yaml": baseTest})
+	set, err := Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Tests) != 1 || set.Tests[0].Spec.Cases[0].Name != "read" || !strings.HasSuffix(set.Tests[0].Source(), "widget.yaml") {
+		t.Fatalf("tests = %+v", set.Tests)
+	}
+}
+
+func TestResourceTestValidation(t *testing.T) {
+	tests := []struct{ name, old, replacement, want string }{
+		{"unknown resource", "resource: acme/widget", "resource: acme/nope", `spec.resource: unknown resource "acme/nope"`},
+		{"strict", "  config: {region: eu}\n", "  config: {region: eu}\n  extra: 1\n", "unknown field"},
+		{"name", "    - name: read\n", "    - name: ' '\n", "spec.cases[0].name: is required"},
+		{"operation", "operation: read", "operation: list", "must be read, create, update, delete or sync"},
+		{"changed outside update", "      id: w1\n", "      id: w1\n      changed: [size]\n", "changed and observed only apply to update"},
+		{"want id", "want: {observed: {size: 1}}", "want: {id: w1}", "want.id: only applies to create and sync"},
+		{"want observed", "operation: read", "operation: delete", "observed and absent only apply to read and sync"},
+		{"want changed", "want: {observed: {size: 1}}", "want: {changed: [size]}", "want.changed: only applies to sync"},
+		{"secret", "      id: w1\n", "      id: w1\n      secrets: {token: x}\n", "secrets.token: not a secretRefs field of acme/widget"},
+		{"method", "method: GET", "method: FETCH", "expect.method: must be one of"},
+		{"path", "path: /v1/widgets/w1", "path: widgets", "expect.path: must start with /"},
+		{"status", "status: 200", "status: 42", "respond.status: invalid HTTP status 42"},
+		{"duplicate", "      want: {observed: {size: 1}}\n", "      want: {observed: {size: 1}}\n    - name: read\n      operation: delete\n", `duplicate case "read"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := writeTree(t, map[string]string{"provider.yaml": baseProvider, "resource.yaml": baseResource, "widget-test.yaml": mutate(t, baseTest, tt.old, tt.replacement)})
+			_, err := Load(dir, nil)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResourceTestNeedsCases(t *testing.T) {
+	dir := writeTree(t, map[string]string{"provider.yaml": baseProvider, "resource.yaml": baseResource,
+		"widget-test.yaml": strings.Split(baseTest, "  cases:\n")[0] + "  cases: []\n"})
+	if _, err := Load(dir, nil); err == nil || !strings.Contains(err.Error(), "spec.cases: at least one case is required") {
+		t.Fatalf("error = %v", err)
+	}
+}

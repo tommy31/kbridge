@@ -89,8 +89,40 @@ Validation reports every problem as `file: field path: message`, for example `pr
 
 ## 5. Test
 
-- Expression tests: `internal/descriptor/providers_test.go` evaluates the shipped expressions against recorded responses. Add the responses of the new API there.
-- Integration tests: `internal/controller/fakes_test.go` holds fake APIs, and `controller_test.go` runs the shipped descriptors against them in envtest. A fake that follows the documented API behaviour catches most descriptor mistakes without a cloud account.
+Tests are YAML: a `ResourceTest` document next to the descriptor, under `providers/<provider>/tests/`, lists cases. Each case runs one operation of the real engine against scripted HTTP calls: the request each call must be, and the response the API gives. No Go, no cluster and no cloud account are needed, and the cases check the paths, headers, encodings and signatures as well as the expressions.
+
+```yaml
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: r2-bucket
+spec:
+  resource: cloudflare/r2-bucket
+  config: {accountId: acc-1}
+  cases:
+    - name: sync changes the storage class with a header
+      operation: sync
+      spec: {name: acme-static, storageClass: InfrequentAccess}
+      calls:
+        - expect: {method: GET, path: /client/v4/accounts/acc-1/r2/buckets/acme-static}
+          respond: {status: 200, body: {success: true, result: {jurisdiction: default, storage_class: Standard}}}
+        - expect: {method: PATCH, path: /client/v4/accounts/acc-1/r2/buckets/acme-static, headers: {cf-r2-storage-class: InfrequentAccess}}
+          respond: {status: 200, body: {success: true}}
+        - expect: {method: GET, path: /client/v4/accounts/acc-1/r2/buckets/acme-static}
+          respond: {status: 200, body: {success: true, result: {jurisdiction: default, storage_class: InfrequentAccess}}}
+      want: {changed: [storageClass]}
+```
+
+Run them:
+
+```bash
+./bin/kbridge test --descriptors providers --resources cloudflare/r2-bucket
+./bin/kbridge test --descriptors providers --run 'storage class'
+```
+
+Copy the responses from the API documentation, or better, from a real call made with a test account: the real API often differs from its documentation, as the [DNS](cloudflare-dns.md#api-behaviour-to-expect) and [R2](cloudflare-r2.md#api-behaviour-to-expect) pages show. Cover at least a create, a read of an existing and of a missing object, a sync that updates a field, a delete, and an API error. `make test` fails when a shipped descriptor has no `ResourceTest`. The [descriptor reference](descriptor-reference.md#resourcetest) lists every field.
+
+The controller behaviour common to every resource, such as drift policies, adoption and deletion, has its own tests in Go and needs nothing from a provider author.
 
 Then regenerate the manifests and run the checks:
 

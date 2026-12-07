@@ -38,7 +38,7 @@ func classify(ctx context.Context, p *descriptor.Provider, s *descriptor.Step, r
 	if slices.Contains(s.AbsentOn, status) {
 		return nil, errAbsent
 	}
-	body, decodeErr := decode(p.Spec.Encoding, raw)
+	body, decodeErr := Decode(p.Spec.Encoding, raw)
 	result := map[string]any{"status": int64(status), "headers": headerMap(resp.Header), "body": body}
 	if (status >= 200 && status < 300) || slices.Contains(s.Accept, status) {
 		if decodeErr != nil {
