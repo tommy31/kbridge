@@ -24,32 +24,43 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Writing a provider"
     summary = "Describe a new API step by step, and the pitfalls to avoid."
   [[params.docs]]
+    file = "cloudflare-r2"
+    title = "Cloudflare R2 buckets"
+    summary = "Token, ProviderConfig, bucket fields, examples and the R2 API behaviour kbridge relies on."
+  [[params.docs]]
     file = "composing-with-kro"
     title = "Composing with kro"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
 
-  # Shipped resources shown on the home page. Paths are relative to the mounted assets.
+  # Shipped resources shown on the home page, grouped by category in the order of first
+  # appearance. Paths are relative to the mounted assets.
   [[params.providers]]
     id = "s3"
-    name = "AWS S3 bucket"
+    category = "AWS"
+    name = "S3 bucket"
     descriptor = "providers/aws/s3-bucket.yaml"
     example = "examples/s3-bucket.yaml"
+    kro = "examples/kro/s3-bucket-rgd.yaml"
     auth = "AWS SigV4"
     encoding = "XML"
     calls = "HEAD and two GETs to read, one PUT per changed setting"
   [[params.providers]]
     id = "r2"
-    name = "Cloudflare R2 bucket"
+    category = "Cloudflare"
+    name = "R2 bucket"
     descriptor = "providers/cloudflare/r2-bucket.yaml"
     example = "examples/r2-bucket.yaml"
+    kro = "examples/kro/r2-bucket-rgd.yaml"
     auth = "Bearer token"
     encoding = "JSON"
     calls = "One call per operation, jurisdiction header on every request"
   [[params.providers]]
     id = "proxmox"
-    name = "Proxmox VE storage"
+    category = "Proxmox VE"
+    name = "Storage"
     descriptor = "providers/proxmox/storage.yaml"
     example = "examples/proxmox-storage.yaml"
+    kro = "examples/kro/proxmox-storage-rgd.yaml"
     auth = "API token header"
     encoding = "JSON"
     calls = "Storage list to read and before a delete, one call per write"

@@ -41,6 +41,33 @@ document.querySelectorAll('[data-tabs]').forEach((group) => {
   });
 });
 
+// A search field filters the [data-filter-text] buttons of its list; a group with no match
+// is hidden, and the empty message shows when nothing matches. When the selected item is
+// filtered out, the first match is selected, so the panel never shows a hidden item.
+document.querySelectorAll('[data-filter]').forEach((input) => {
+  const list = input.parentElement;
+  const groups = [...list.querySelectorAll('[data-filter-group]')];
+  const empty = list.querySelector('[data-filter-empty]');
+  input.addEventListener('input', () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    groups.forEach((group) => {
+      const items = [...group.querySelectorAll('[data-filter-text]')];
+      items.forEach((item) => {
+        item.hidden = !words.every((w) => item.dataset.filterText.includes(w));
+      });
+      const visible = items.filter((item) => !item.hidden).length;
+      group.hidden = visible === 0;
+      shown += visible;
+    });
+    if (empty) empty.hidden = shown > 0;
+    const items = [...list.querySelectorAll('[data-filter-text]')];
+    const selected = items.find((item) => item.getAttribute('aria-selected') === 'true');
+    const first = items.find((item) => !item.hidden);
+    if (selected && selected.hidden && first) first.click();
+  });
+});
+
 // The menu button opens the navigation on small screens.
 const toggle = document.querySelector('[data-nav-toggle]');
 if (toggle) {

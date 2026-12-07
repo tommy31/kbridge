@@ -314,6 +314,22 @@ h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: -0.01em; }
 .selector-list button span, .selector-more span { color: var(--faint); font-size: 13px; }
 .selector-list button[aria-selected="true"] { border-color: rgba(167, 139, 250, 0.6); background: linear-gradient(135deg, rgba(139, 92, 246, 0.16), rgba(34, 211, 238, 0.06)); }
 .selector-list button:hover, .selector-more:hover { border-color: var(--border-strong); }
+.selector-search {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+.selector-search::placeholder { color: var(--faint); }
+.selector-search:focus { outline: none; border-color: rgba(167, 139, 250, 0.6); }
+.selector-group { display: flex; flex-direction: column; gap: 8px; }
+.selector-group[hidden], .selector-list button[hidden] { display: none; }
+.selector-group-title { margin: 6px 0 0; color: var(--violet-2); font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.selector-empty { margin: 0; color: var(--faint); font-size: 14px; }
 .selector-more { border-style: dashed; }
 .selector-more span { color: var(--violet-2); }
 .selector-panel { min-width: 0; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }

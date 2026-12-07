@@ -225,23 +225,36 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
   <div class="section-head">
     <p class="eyebrow">Shipped providers</p>
     <h2>Three storage resources ship today.<br><span class="gradient-text">Any API can follow.</span></h2>
-    <p>Each tab shows the descriptor file from the repository and an example custom resource.</p>
+    <p>Each resource shows its descriptor from the repository, an example custom resource, and a kro graph that passes values in and reads its outputs back.</p>
   </div>
   <div class="selector" data-tabs>
+    {{- $first := index site.Params.providers 0 }}
+    {{- $categories := slice }}
+    {{- range site.Params.providers }}{{ $categories = $categories | append .category }}{{ end }}
     <div class="selector-list" role="tablist">
-      {{ range $i, $p := site.Params.providers }}
-      <button type="button" role="tab" data-tab="{{ $p.id }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}">
-        <strong>{{ $p.name }}</strong>
-        <span>{{ $p.auth }} · {{ $p.encoding }}</span>
-      </button>
+      <label class="sr-only" for="provider-search">Search the resources</label>
+      <input class="selector-search" id="provider-search" type="search" placeholder="Search: aws, bucket, json…" autocomplete="off" data-filter="providers">
+      {{ range $categories | uniq }}
+      {{ $category := . }}
+      <div class="selector-group" data-filter-group>
+        <p class="selector-group-title">{{ $category }}</p>
+        {{ range where site.Params.providers "category" $category }}
+        <button type="button" role="tab" data-tab="{{ .id }}" aria-selected="{{ if eq .id $first.id }}true{{ else }}false{{ end }}"
+          data-filter-text="{{ lower (delimit (slice .category .name .auth .encoding) " ") }}">
+          <strong>{{ .name }}</strong>
+          <span>{{ .auth }} · {{ .encoding }}</span>
+        </button>
+        {{ end }}
+      </div>
       {{ end }}
+      <p class="selector-empty" data-filter-empty hidden>No resource matches. Any API can be described: see below.</p>
       <a class="selector-more" href="{{ "/docs/writing-a-provider/" | relURL }}">
         <strong>Your API</strong>
         <span>Write a descriptor →</span>
       </a>
     </div>
-    {{ range $i, $p := site.Params.providers }}
-    <div class="selector-panel" role="tabpanel" data-panel="{{ $p.id }}"{{ if ne $i 0 }} hidden{{ end }}>
+    {{ range $p := site.Params.providers }}
+    <div class="selector-panel" role="tabpanel" data-panel="{{ $p.id }}"{{ if ne $p.id $first.id }} hidden{{ end }}>
       <dl class="facts">
         <div><dt>Authentication</dt><dd>{{ $p.auth }}</dd></div>
         <div><dt>Encoding</dt><dd>{{ $p.encoding }}</dd></div>
@@ -251,12 +264,16 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
         <div class="subtabs-bar" role="tablist">
           <button type="button" role="tab" data-tab="{{ $p.id }}-descriptor" aria-selected="true">Descriptor</button>
           <button type="button" role="tab" data-tab="{{ $p.id }}-resource" aria-selected="false">Custom resource</button>
+          <button type="button" role="tab" data-tab="{{ $p.id }}-kro" aria-selected="false">With kro</button>
         </div>
         <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-descriptor">
           {{ transform.Highlight (resources.Get $p.descriptor).Content "yaml" }}
         </div>
         <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-resource" hidden>
           {{ transform.Highlight (resources.Get $p.example).Content "yaml" }}
+        </div>
+        <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-kro" hidden>
+          {{ transform.Highlight (resources.Get $p.kro).Content "yaml" }}
         </div>
       </div>
     </div>
