@@ -31,6 +31,25 @@ func TestChangedFields(t *testing.T) {
 	}
 }
 
+func TestDriftReportNote(t *testing.T) {
+	tests := []struct {
+		report driftReport
+		want   string
+	}{
+		{driftReport{policy: descriptor.DriftReapply, reason: "DriftDetected", fields: []string{"storageClass"}},
+			"changed outside kbridge: storageClass; drift policy Reapply"},
+		{driftReport{policy: descriptor.DriftAlert, reason: "ImmutableDrift", fields: []string{"name", "region"}},
+			"changed outside kbridge: name, region; drift policy Alert"},
+		{driftReport{policy: descriptor.DriftAlert, reason: "ExternallyDeleted"},
+			"deleted outside kbridge; drift policy Alert"},
+	}
+	for _, tt := range tests {
+		if got := tt.report.note(); got != tt.want {
+			t.Errorf("note() = %q, want %q", got, tt.want)
+		}
+	}
+}
+
 func TestEqual(t *testing.T) {
 	tests := []struct {
 		a, b any

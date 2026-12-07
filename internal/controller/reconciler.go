@@ -26,9 +26,6 @@ import (
 	"kbridge/internal/engine"
 )
 
-// externalObject names the whole external object in drift reports.
-const externalObject = "(external object)"
-
 // eventRecorder is the part of the Kubernetes events API the reconciler uses.
 type eventRecorder interface {
 	Eventf(regarding runtime.Object, related runtime.Object, eventtype, reason, action, note string, args ...any)
@@ -61,11 +58,26 @@ func (e *permanentError) Error() string { return e.err.Error() }
 // Unwrap returns the wrapped error.
 func (e *permanentError) Unwrap() error { return e.err }
 
-// driftReport describes one drift to report.
+// driftReport describes one drift to report. An external deletion has no fields.
 type driftReport struct {
 	policy descriptor.DriftPolicy
 	reason string
 	fields []string
+}
+
+// changedOutside describes fields changed outside kbridge. The list follows a colon, so the
+// sentence reads the same for one field or several.
+func changedOutside(fields []string) string {
+	return "changed outside kbridge: " + strings.Join(fields, ", ")
+}
+
+// note returns the event message of the drift: what happened, then the policy applied.
+func (d driftReport) note() string {
+	what := changedOutside(d.fields)
+	if d.reason == "ExternallyDeleted" {
+		what = "deleted outside kbridge"
+	}
+	return what + "; drift policy " + string(d.policy)
 }
 
 // newObject returns an empty object of the managed kind.
@@ -179,12 +191,14 @@ func (r *Reconciler) adopt(ctx context.Context, m managed, call engine.Call) (st
 // asks to recreate the object.
 func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, m managed, st *status) bool {
 	policy := m.driftPolicy(r.resource)
-	r.reportDrift(ctx, m, driftReport{policy: policy, reason: "ExternallyDeleted", fields: []string{externalObject}})
+	r.reportDrift(ctx, m, driftReport{policy: policy, reason: "ExternallyDeleted"})
 	if policy == descriptor.DriftReapply {
 		// A recreated object starts unsynced, which also protects it from eventual consistency.
 		st.ObservedGeneration = 0
 		return true
 	}
+	// The last observed state describes an object that no longer exists.
+	st.AtProvider = nil
 	st.set(condReady, false, "ExternallyDeleted", "the external object was deleted outside kbridge")
 	st.set(condSynced, policy == descriptor.DriftIgnore, "ExternallyDeleted", "drift policy "+string(policy)+" leaves it deleted")
 	r.drift.mark(r.gvk.GroupKind(), m.key(), policy == descriptor.DriftAlert)
@@ -241,7 +255,7 @@ func (r *Reconciler) converge(ctx context.Context, m managed, call engine.Call, 
 			return err
 		}
 		if immutable, mutable = r.split(changedFields(call.Vars.Spec, obs.State)); len(mutable) > 0 {
-			return &permanentError{reason: "UpdateIneffective", err: fmt.Errorf("fields %s still differ after update", strings.Join(mutable, ", "))}
+			return &permanentError{reason: "UpdateIneffective", err: fmt.Errorf("still different after the update: %s", strings.Join(mutable, ", "))}
 		}
 	}
 	st.AtProvider = obs.State
@@ -257,13 +271,13 @@ func (r *Reconciler) syncedCondition(ctx context.Context, m managed, st *status,
 	switch {
 	case len(immutable.fields) > 0:
 		r.reportDrift(ctx, m, driftReport{policy: policy, reason: "ImmutableDrift", fields: immutable.fields})
-		st.set(condSynced, false, "ImmutableDrift", "fields "+strings.Join(immutable.fields, ", ")+" differ and cannot change after creation")
+		st.set(condSynced, false, "ImmutableDrift", changedOutside(immutable.fields)+"; immutable, kbridge cannot revert it")
 		drifted = policy != descriptor.DriftIgnore
 	case len(mutable) > 0 && policy == descriptor.DriftAlert:
-		st.set(condSynced, false, "Drifted", "fields "+strings.Join(mutable, ", ")+" differ from the external object")
+		st.set(condSynced, false, "Drifted", changedOutside(mutable)+"; drift policy Alert")
 		drifted = true
 	case len(mutable) > 0:
-		st.set(condSynced, true, "DriftIgnored", "fields "+strings.Join(mutable, ", ")+" differ; drift policy Ignore")
+		st.set(condSynced, true, "DriftIgnored", changedOutside(mutable)+"; drift policy Ignore")
 	default:
 		st.set(condSynced, true, "Synced", "")
 	}
@@ -304,9 +318,7 @@ func (r *Reconciler) reportDrift(ctx context.Context, m managed, d driftReport) 
 	}
 	gk := r.gvk.GroupKind()
 	r.drift.detected.WithLabelValues(gk.Group, gk.Kind, string(d.policy)).Inc()
-	fields := strings.Join(d.fields, ", ")
-	r.events.Eventf(m.obj, nil, corev1.EventTypeWarning, d.reason, "DetectDrift",
-		"%s differ from the spec; drift policy %s", fields, d.policy)
+	r.events.Eventf(m.obj, nil, corev1.EventTypeWarning, d.reason, "DetectDrift", "%s", d.note())
 	slog.WarnContext(ctx, "drift detected", "group", gk.Group, "kind", gk.Kind, "namespace", m.obj.GetNamespace(),
 		"name", m.obj.GetName(), "reason", d.reason, "fields", d.fields, "policy", string(d.policy))
 }

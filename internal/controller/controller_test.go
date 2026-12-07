@@ -380,16 +380,23 @@ func metricValue(t *testing.T, name string, labels map[string]string) float64 {
 // hasEvent reports whether an event with reason was recorded for the named object.
 func hasEvent(t *testing.T, name, reason string) bool {
 	t.Helper()
+	return len(eventNotes(t, name, reason)) > 0
+}
+
+// eventNotes returns the messages of the events with reason recorded for the named object.
+func eventNotes(t *testing.T, name, reason string) []string {
+	t.Helper()
 	var events eventsv1.EventList
 	if err := suiteClient.List(context.Background(), &events, client.InNamespace(testNamespace)); err != nil {
 		t.Fatal(err)
 	}
+	var notes []string
 	for _, e := range events.Items {
 		if e.Regarding.Name == name && e.Reason == reason {
-			return true
+			notes = append(notes, e.Note)
 		}
 	}
-	return false
+	return notes
 }
 
 func TestS3BucketLifecycle(t *testing.T) {
@@ -462,6 +469,9 @@ func TestS3DriftAlert(t *testing.T) {
 	cloud.s3.mutate("kb-alert", func(b *s3Bucket) { b.tags = map[string]string{"team": "rogue"} })
 	poke(t, obj)
 	waitCondition(t, obj, "False", "Drifted")
+	waitFor(t, "drift event", func() bool {
+		return slices.Contains(eventNotes(t, "alert", "DriftDetected"), "changed outside kbridge: tags; drift policy Alert")
+	})
 	if b, _ := cloud.s3.bucket("kb-alert"); b.tags["team"] != "rogue" {
 		t.Fatal("the Alert policy reverted the drift")
 	}
@@ -479,6 +489,12 @@ func TestS3DriftAlert(t *testing.T) {
 	if _, ok := cloud.s3.bucket("kb-alert"); ok {
 		t.Fatal("the Alert policy recreated the bucket")
 	}
+	if _, found, _ := unstructured.NestedMap(fetch(t, obj).Object, "status", "atProvider"); found {
+		t.Fatal("status.atProvider still describes the deleted bucket")
+	}
+	waitFor(t, "external deletion event", func() bool {
+		return slices.Contains(eventNotes(t, "alert", "ExternallyDeleted"), "deleted outside kbridge; drift policy Alert")
+	})
 	deleteAndWait(t, obj)
 }
 
