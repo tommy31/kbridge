@@ -159,11 +159,13 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
     <p class="eyebrow">How it works</p>
     <h2>From YAML to a running controller<br><span class="gradient-text">in three steps.</span></h2>
   </div>
-  <div class="grid grid-3 steps">
+  <div class="steps">
     <article class="card step">
-      <span class="step-num">1</span>
-      <h3>Describe</h3>
-      <p>A Provider says how to reach the API. A Resource maps a kind to its read, create, update and delete calls.</p>
+      <div class="step-text">
+        <span class="step-num">1</span>
+        <h3>Describe</h3>
+        <p>A Provider says how to reach the API. A Resource maps a kind to its read, create, update and delete calls.</p>
+      </div>
 <pre class="snippet">read:
   steps:
     - name: get
@@ -172,16 +174,20 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
       absentOn: [404]</pre>
     </article>
     <article class="card step">
-      <span class="step-num">2</span>
-      <h3>Generate</h3>
-      <p>kbridge gen prints the CRDs, with immutable fields enforced by the API server, and the minimal RBAC.</p>
+      <div class="step-text">
+        <span class="step-num">2</span>
+        <h3>Generate</h3>
+        <p>kbridge gen prints the CRDs, with immutable fields enforced by the API server, and the minimal RBAC.</p>
+      </div>
 <pre class="snippet"><span class="t-p">$</span> kbridge gen --descriptors providers \
     --namespace kbridge &gt; generated.yaml</pre>
     </article>
     <article class="card step">
-      <span class="step-num">3</span>
-      <h3>Reconcile</h3>
-      <p>kbridge run reads each external object, creates it when absent, converges the fields that differ and reports drift.</p>
+      <div class="step-text">
+        <span class="step-num">3</span>
+        <h3>Reconcile</h3>
+        <p>kbridge run reads each external object, creates it when absent, converges the fields that differ and reports drift.</p>
+      </div>
 <pre class="snippet"><span class="t-p">$</span> kbridge run --descriptors /providers \
     --namespace kbridge</pre>
     </article>

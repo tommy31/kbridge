@@ -280,6 +280,10 @@ h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: -0.01em; }
 
 /* How it works */
 
+/* Steps stack vertically: text on the left, its command or descriptor on the right. */
+.steps { display: grid; gap: 18px; max-width: 960px; margin: 0 auto; }
+.step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 28px; align-items: center; }
+.step .snippet { margin: 0; }
 .step-num {
   display: inline-grid;
   place-items: center;
@@ -499,7 +503,7 @@ pre code { padding: 0; background: none; font-size: inherit; }
   }
   .nav-open .nav-links { display: flex; }
   .nav-actions { margin: 10px 0 0; }
-  .grid-3, .split, .selector { grid-template-columns: 1fr; }
+  .grid-3, .split, .selector, .step { grid-template-columns: 1fr; }
   .window-body { grid-template-columns: 1fr; }
   .pane + .pane { border-left: 0; border-top: 1px solid var(--border); }
   .flow { grid-template-columns: 1fr; gap: 16px; }

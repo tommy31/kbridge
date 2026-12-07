@@ -25,33 +25,47 @@ milestones:
     status: now
     text: |
       A provider author describes test cases in YAML next to the descriptor: the spec, the HTTP calls expected and the responses to give, and the result to reach. `kbridge test` runs them through the real engine, so they check paths, headers, encodings and signatures as well as the expressions. Writing a provider then needs no Go at all.
-  - title: "v0.4: Cloudflare zones and rules"
+  - title: "v0.4: Cloudflare zones and rulesets"
     status: next
     text: |
       Zone settings, such as the SSL mode, Always Use HTTPS and the minimum TLS version. A zone has them from the start, so kbridge learns to manage resources that it configures but never creates or deletes.
 
-      Cache rules decide what Cloudflare caches and for how long, by host or path, with their edge and browser TTLs. Redirect rules follow the same model.
-  - title: "v0.5: easy to install"
+      Cache rules, redirect rules, WAF custom rules and rate limiting rules, all through the rulesets API. kbridge manages each rule on its own, by its identifier, and never rewrites a whole ruleset: rules added in the dashboard or by another tool stay untouched.
+  - title: "v0.5: observable"
     status: later
     text: |
-      A Helm chart for kbridge, with the image, the pull secret, the enabled resources and the Pod Identity or IRSA role as values. The S3 descriptor runs against AWS on an EKS cluster installed with it.
+      Metrics that answer the questions of an operator: how many resources are ready and synced, by kind; how many syncs fail, and why, such as `CredentialsError`, `SecretError` or `APIError`; how often an API rate limits kbridge.
 
-      Descriptors load from a ConfigMap, so adding one no longer means rebuilding the image. The `ProviderConfig` sets the API address, so a self-hosted API such as Proxmox VE needs no rebuild either, and its descriptor runs against a real cluster.
-  - title: "v0.6: composable"
+      Prometheus alerting rules ship as a `PrometheusRule`: drift left unfixed, syncs failing for several minutes, invalid credentials, a rising API error rate. A Grafana dashboard shows the same, and a `ServiceMonitor` lets the Prometheus Operator scrape kbridge.
+  - title: "v0.6: easy to install"
+    status: later
+    text: |
+      A Helm chart for kbridge, with the image, the pull secret, the enabled resources, the Pod Identity or IRSA role, and the `ServiceMonitor` and alerting rules as values. The S3 descriptor runs against AWS on an EKS cluster installed with it.
+
+      Descriptors load from a ConfigMap, so adding one no longer means rebuilding the image. The `ProviderConfig` sets the API address, so a self-hosted API such as Proxmox VE needs no rebuild either.
+  - title: "v0.7: Proxmox VE cluster"
+    status: later
+    text: |
+      The storage descriptor runs against a real Proxmox VE cluster. Cluster objects follow: SDN zones, VNets and subnets, applied once kbridge has changed them; backup jobs; resource pools; HA groups.
+  - title: "v0.8: richer engine"
+    status: later
+    text: |
+      Sensitive values that an API returns, such as a tunnel token, a new access key or a secret of AWS Secrets Manager, go to a Kubernetes Secret that kbridge keeps up to date. Steps can wait for an asynchronous task to finish, as Proxmox VE requires for guests. Reads by list follow pagination, and OAuth2 client credentials join the authentication types.
+  - title: "v0.9: Cloudflare Zero Trust and Workers"
+    status: later
+    text: |
+      Cloudflare Tunnels, with their token in a Secret for `cloudflared`, and the Access applications and policies that protect what they expose. Workers KV namespaces, and the routes and custom domains that send traffic to a Worker.
+
+      The Worker code and its bindings stay with Wrangler and the CI that builds them. kbridge exposes the IDs that the bindings need.
+  - title: "v0.10: Proxmox VE guests"
+    status: later
+    text: Virtual machines and LXC containers cloned from a template, with their CPU, memory, disks and network, started and stopped as the spec says.
+  - title: "v0.11: composable"
     status: later
     text: |
       Descriptors declare their outputs: the API values to expose, such as identifiers, endpoints or dates, each with its type. They sit in the status apart from the fields that drift detection compares, so exposing a value never makes it drift. The generated CRD types them, and `status.atProvider` takes the schema of the spec, so that kro can type-check the expressions that read them.
 
-      The kro example runs on a real cluster.
-  - title: "v0.7: Cloudflare Workers and KV"
-    status: later
-    text: |
-      Workers KV namespaces, and the routes and custom domains that send traffic to a Worker. Cron triggers follow, configured like the zone settings.
-
-      The Worker code and its bindings stay with Wrangler and the CI that builds them. kbridge exposes the namespace ID that a KV binding needs.
-  - title: "v0.8: richer APIs"
-    status: later
-    text: Sensitive values that an API returns, such as a new access key or a secret of AWS Secrets Manager, go to a Kubernetes Secret that kbridge keeps up to date. Reads by list follow pagination, and OAuth2 client credentials join the authentication types.
+      The kro examples run on a real cluster.
   - title: "v1.0: stable API"
     status: later
     text: The descriptor format is frozen. The CRDs move to `v1`, with an upgrade path from `v1alpha1` and compatibility guarantees.
