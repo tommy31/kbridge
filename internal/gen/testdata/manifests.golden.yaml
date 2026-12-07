@@ -244,12 +244,16 @@ spec:
               forProvider:
                 properties:
                   comment:
-                    maxLength: 100
+                    maxLength: 500
+                    minLength: 1
+                    pattern: ^[^\p{Cc}]+$
                     type: string
                   content:
+                    maxLength: 4096
                     minLength: 1
                     type: string
                   name:
+                    maxLength: 255
                     pattern: ^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$
                     type: string
                   priority:
@@ -263,8 +267,8 @@ spec:
                     minimum: 1
                     type: integer
                     x-kubernetes-validations:
-                    - message: ttl is 1 (automatic) or between 60 and 86400
-                      rule: self == 1 || self >= 60
+                    - message: ttl is 1 (automatic) or between 30 and 86400
+                      rule: self == 1 || self >= 30
                   type:
                     enum:
                     - A
@@ -287,12 +291,25 @@ spec:
                 - message: only A, AAAA and CNAME records can be proxied
                   rule: '!has(self.proxied) || !self.proxied || self.type in ["A",
                     "AAAA", "CNAME"]'
-                - message: a proxied record has an automatic TTL; leave ttl out or
-                    set it to 1
-                  rule: '!has(self.proxied) || !self.proxied || !has(self.ttl) ||
-                    self.ttl == 1'
+                - message: a TTL other than 1 (automatic) needs proxied set to false
+                  rule: '!has(self.ttl) || self.ttl == 1 || (has(self.proxied) &&
+                    !self.proxied)'
                 - message: an MX record needs priority
                   rule: self.type != 'MX' || has(self.priority)
+                - message: only MX records have a priority
+                  rule: '!has(self.priority) || self.type == "MX"'
+                - message: the content of an A record is an IPv4 address
+                  rule: self.type != 'A' || (isIP(self.content) && ip(self.content).family()
+                    == 4)
+                - message: the content of an AAAA record is an IPv6 address in canonical
+                    form, such as 2001:db8::1
+                  rule: self.type != 'AAAA' || (isIP(self.content) && ip(self.content).family()
+                    == 6 && ip.isCanonical(self.content))
+                - message: the content of a CNAME, MX or NS record is a lowercase
+                    host name without a final dot
+                  rule: '!(self.type in ["CNAME", "MX", "NS"]) || self.content.matches("^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")'
+                - message: a CNAME record cannot point to itself
+                  rule: self.type != 'CNAME' || self.content != self.name
                 - message: zoneId is immutable
                   rule: has(oldSelf.zoneId) == has(self.zoneId) && (!has(self.zoneId)
                     || self.zoneId == oldSelf.zoneId)

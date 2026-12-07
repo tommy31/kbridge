@@ -14,13 +14,23 @@ The `cloudflare/dns-record` descriptor manages DNS records of a Cloudflare zone 
 | `zoneId` | yes | no | ID of the zone, 32 hexadecimal characters. |
 | `name` | yes | yes | Full lowercase name, such as `www.example.com` or `*.example.com`. Cloudflare answers with the full name, so a short name such as `www` would always look different. |
 | `type` | yes | no | `A`, `AAAA`, `CNAME`, `TXT`, `MX` or `NS`. |
-| `content` | yes | yes | Address, target or text of the record. |
-| `ttl` | no | yes | `1` for automatic, or 60 to 86400 seconds. A proxied record always has an automatic TTL: the API server refuses another value. |
+| `content` | yes | yes | Address, target or text of the record, in the form Cloudflare answers with: an IPv4 address for `A`, a canonical IPv6 address such as `2001:db8::1` for `AAAA`, a lowercase host name without a final dot for `CNAME`, `MX` and `NS`. A `CNAME` cannot point to its own name. |
+| `ttl` | no | yes | `1` for automatic, or 60 to 86400 seconds (30 on Enterprise zones). A value other than `1` needs `proxied: false`. |
 | `proxied` | no | yes | Proxy the traffic through Cloudflare. Only for `A`, `AAAA` and `CNAME`. |
-| `priority` | for `MX` | yes | 0 to 65535. |
-| `comment` | no | yes | Up to 100 characters. |
+| `priority` | for `MX` | yes | 0 to 65535. Only for `MX`. |
+| `comment` | no | yes | 1 to 100 characters on Free zones, 500 on paid zones, without control characters such as a new line. |
 
 A field left out is not managed: kbridge neither sets it nor reports a change made to it elsewhere.
+
+The API server refuses a spec in any other form, because Cloudflare would answer with the normal form and the record would always look different.
+
+## Proxy
+
+Only `A`, `AAAA` and `CNAME` records can be proxied, wildcard records included. A proxied record always has an automatic TTL: Cloudflare replaces any other value with `1` without an error. kbridge therefore accepts a TTL other than `1` only when `proxied` is `false`, which also lets it revert a proxy turned on in the dashboard: that change sets the TTL to automatic, and kbridge restores both fields. Turning the proxy off keeps the automatic TTL until the spec sets one.
+
+Cloudflare refuses to proxy a private address, such as `10.0.0.1`, with error 9003. The resource then reports the error in `Synced`.
+
+Not managed: tags (paid plans), the `ipv4_only` and `ipv6_only` settings of proxied records (Enterprise), and the per-record CNAME flattening (paid plans). Cloudflare refuses them on a Free zone.
 
 ## Identifiers
 
@@ -37,6 +47,20 @@ When someone deletes the record and the drift policy is `Reapply`, kbridge creat
 |---|---|
 | [`cloudflare-dns-record.yaml`](examples/cloudflare-dns-record.yaml) | A proxied CNAME with a comment. |
 | [`kro/ingress-dns-rgd.yaml`](examples/kro/ingress-dns-rgd.yaml) and [`kro/ingress-dns.yaml`](examples/kro/ingress-dns.yaml) | An `IngressDNS` type that watches an existing Ingress and keeps a record on its host. |
+
+## API behaviour to expect
+
+Seen on the real API, on a Free zone:
+
+| Situation | Cloudflare answer | What kbridge does |
+|---|---|---|
+| A TTL sent with a proxied record | HTTP 200, TTL set to `1` | Not reachable: the API server refuses the spec. |
+| Proxy turned on in the dashboard | TTL set to `1` | Under `Reapply`, restores `proxied` and `ttl` at the next sync. |
+| Comment removed in the dashboard | `"comment": null` | Under `Reapply`, sets the comment again. |
+| Proxy on a private address | HTTP 400, error 9003 | `Synced=False` with `APIError` and the Cloudflare message. |
+| Proxy on a `TXT`, `MX` or `NS` record | HTTP 400, error 9004 | Not reachable: the API server refuses the spec. |
+| Comment over the plan limit | HTTP 400, error 9313 | `Synced=False` with `APIError`. |
+| Record ID unknown | HTTP 404, error 81044 | The record counts as absent: kbridge creates it again under `Reapply`, or ends the deletion. |
 
 ## Following an Ingress with kro
 

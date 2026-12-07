@@ -12,13 +12,26 @@ spec:
     schema:
       type: object
       required: [zoneId, name, type, content]
+      # Cloudflare answers with normalized values: a spec in another form would always look different.
       x-kubernetes-validations:
         - rule: '!has(self.proxied) || !self.proxied || self.type in ["A", "AAAA", "CNAME"]'
           message: only A, AAAA and CNAME records can be proxied
-        - rule: '!has(self.proxied) || !self.proxied || !has(self.ttl) || self.ttl == 1'
-          message: a proxied record has an automatic TTL; leave ttl out or set it to 1
+        # A proxied record always has an automatic TTL, and Cloudflare ignores another value without
+        # an error. Requiring proxied false also catches a proxy turned on in the dashboard.
+        - rule: '!has(self.ttl) || self.ttl == 1 || (has(self.proxied) && !self.proxied)'
+          message: a TTL other than 1 (automatic) needs proxied set to false
         - rule: self.type != 'MX' || has(self.priority)
           message: an MX record needs priority
+        - rule: '!has(self.priority) || self.type == "MX"'
+          message: only MX records have a priority
+        - rule: self.type != 'A' || (isIP(self.content) && ip(self.content).family() == 4)
+          message: the content of an A record is an IPv4 address
+        - rule: self.type != 'AAAA' || (isIP(self.content) && ip(self.content).family() == 6 && ip.isCanonical(self.content))
+          message: the content of an AAAA record is an IPv6 address in canonical form, such as 2001:db8::1
+        - rule: '!(self.type in ["CNAME", "MX", "NS"]) || self.content.matches("^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")'
+          message: the content of a CNAME, MX or NS record is a lowercase host name without a final dot
+        - rule: self.type != 'CNAME' || self.content != self.name
+          message: a CNAME record cannot point to itself
       properties:
         zoneId:
           type: string
@@ -26,6 +39,7 @@ spec:
         # Cloudflare answers with the full lowercase name, so the spec holds it in that form.
         name:
           type: string
+          maxLength: 255
           pattern: '^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$'
         type:
           type: string
@@ -33,23 +47,28 @@ spec:
         content:
           type: string
           minLength: 1
-        # 1 means automatic. Other values go from 60 to 86400 seconds.
+          maxLength: 4096
+        # 1 means automatic. Other values go from 60 to 86400 seconds, from 30 on Enterprise zones.
         ttl:
           type: integer
           minimum: 1
           maximum: 86400
           x-kubernetes-validations:
-            - rule: self == 1 || self >= 60
-              message: ttl is 1 (automatic) or between 60 and 86400
+            - rule: self == 1 || self >= 30
+              message: ttl is 1 (automatic) or between 30 and 86400
         proxied:
           type: boolean
         priority:
           type: integer
           minimum: 0
           maximum: 65535
+        # Up to 100 characters on Free zones and 500 on paid ones. Cloudflare stores an empty comment
+        # as none, which would always look different.
         comment:
           type: string
-          maxLength: 100
+          minLength: 1
+          maxLength: 500
+          pattern: '^[^\p{Cc}]+$'
   params:
     zone: spec.zoneId
     record: id

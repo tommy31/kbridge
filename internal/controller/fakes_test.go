@@ -595,7 +595,8 @@ func pveError(w http.ResponseWriter, status int, fields map[string]string) {
 const dnsZone = "0123456789abcdef0123456789abcdef"
 
 // fakeDNS emulates the Cloudflare DNS records API of one zone. Like Cloudflare, it assigns
-// record identifiers, lowercases names and gives proxied records an automatic TTL.
+// record identifiers, normalizes names and targets, stores an empty comment as none and gives
+// proxied records an automatic TTL, as the real API does.
 type fakeDNS struct {
 	mu      sync.Mutex
 	records map[string]map[string]any
@@ -659,6 +660,13 @@ func (f *fakeDNS) create(w http.ResponseWriter, r *http.Request) {
 // normalizeRecord applies the defaults and normal forms Cloudflare applies.
 func normalizeRecord(rec map[string]any) {
 	rec["name"] = strings.ToLower(rec["name"].(string))
+	if rec["type"] != "TXT" {
+		rec["content"] = strings.TrimSuffix(strings.ToLower(rec["content"].(string)), ".")
+	}
+	// The API returns "comment": null for a record without one.
+	if c, _ := rec["comment"].(string); c == "" {
+		rec["comment"] = nil
+	}
 	if rec["proxied"] == nil {
 		rec["proxied"] = false
 	}

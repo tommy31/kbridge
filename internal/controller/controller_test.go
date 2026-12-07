@@ -607,6 +607,17 @@ func TestDNSRecord(t *testing.T) {
 	poke(t, obj)
 	waitFor(t, "proxy restored", func() bool { rec, _ := cloud.dns.record(id); return rec["proxied"] == true })
 
+	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "web", "spec", "forProvider", "comment")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "comment set", func() bool { rec, _ := cloud.dns.record(id); return rec["comment"] == "web" })
+	// Cloudflare returns "comment": null once the comment is removed: the null must count as drift.
+	cloud.dns.mutate(id, func(rec map[string]any) { rec["comment"] = nil })
+	poke(t, obj)
+	waitFor(t, "comment restored", func() bool { rec, _ := cloud.dns.record(id); return rec["comment"] == "web" })
+
 	cloud.dns.remove(id)
 	poke(t, obj)
 	waitFor(t, "record recreated", func() bool {
@@ -619,6 +630,46 @@ func TestDNSRecord(t *testing.T) {
 	deleteAndWait(t, obj)
 	if _, ok := cloud.dns.record(id); ok {
 		t.Fatal("the record survived the deletion of its resource")
+	}
+}
+
+func TestDNSRecordValidation(t *testing.T) {
+	requireEnv(t)
+	tests := []struct {
+		name   string
+		fields map[string]any
+		want   string
+	}{
+		{"proxied TXT", map[string]any{"type": "TXT", "content": "x", "proxied": true}, "only A, AAAA and CNAME records can be proxied"},
+		{"TTL with proxy unset", map[string]any{"ttl": int64(300)}, "needs proxied set to false"},
+		{"TTL on proxied", map[string]any{"ttl": int64(300), "proxied": true}, "needs proxied set to false"},
+		{"TTL below 30", map[string]any{"ttl": int64(20), "proxied": false}, "between 30 and 86400"},
+		{"MX without priority", map[string]any{"type": "MX", "content": "mail.example.net"}, "needs priority"},
+		{"priority on A", map[string]any{"priority": int64(5)}, "only MX records have a priority"},
+		{"IPv6 in A", map[string]any{"content": "2001:db8::1"}, "IPv4 address"},
+		{"non-canonical AAAA", map[string]any{"type": "AAAA", "content": "2001:DB8:0::1"}, "canonical form"},
+		{"CNAME with a final dot", map[string]any{"type": "CNAME", "content": "lb.example.net."}, "lowercase host name"},
+		{"uppercase CNAME", map[string]any{"type": "CNAME", "content": "LB.example.net"}, "lowercase host name"},
+		{"CNAME to itself", map[string]any{"type": "CNAME", "content": "www.example.com"}, "cannot point to itself"},
+		{"empty comment", map[string]any{"comment": ""}, "spec.forProvider.comment"},
+		{"comment with a new line", map[string]any{"comment": "a\nb"}, "spec.forProvider.comment"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fp := map[string]any{"zoneId": dnsZone, "name": "www.example.com", "type": "A", "content": "192.0.2.1"}
+			maps.Copy(fp, tt.fields)
+			obj := managedObject(dnsGVK, "invalid", "cloudflare", fp, nil)
+			err := suiteClient.Create(context.Background(), obj, client.DryRunAll)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("create error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+	valid := managedObject(dnsGVK, "valid", "cloudflare", map[string]any{
+		"zoneId": dnsZone, "name": "www.example.com", "type": "AAAA", "content": "2001:db8::1", "ttl": int64(300), "proxied": false,
+	}, nil)
+	if err := suiteClient.Create(context.Background(), valid, client.DryRunAll); err != nil {
+		t.Fatalf("a valid record was refused: %v", err)
 	}
 }
 
