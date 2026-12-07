@@ -4,7 +4,7 @@ kbridge is a single, generic Kubernetes controller that manages objects in exter
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The Cloudflare R2 bucket descriptor has run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet.
+Status: early development. The Cloudflare R2 bucket and DNS record descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet.
 
 ## How it works
 
@@ -25,10 +25,11 @@ make build
 Output:
 
 ```text
-aws/s3-bucket         Bucket.s3.aws.kbridge.io/v1alpha1
-cloudflare/r2-bucket  Bucket.r2.cloudflare.kbridge.io/v1alpha1
-proxmox/storage       Storage.storage.proxmox.kbridge.io/v1alpha1
-3 resource(s) valid
+aws/s3-bucket          Bucket.s3.aws.kbridge.io/v1alpha1
+cloudflare/dns-record  Record.dns.cloudflare.kbridge.io/v1alpha1
+cloudflare/r2-bucket   Bucket.r2.cloudflare.kbridge.io/v1alpha1
+proxmox/storage        Storage.storage.proxmox.kbridge.io/v1alpha1
+4 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file:
@@ -111,6 +112,7 @@ Runs the controllers until it receives SIGINT or SIGTERM. At startup it checks t
 - [Operating kbridge](docs/operating.md): `ProviderConfig`, credentials, managed resource fields, status, drift, adoption, deletion, metrics.
 - [Descriptor reference](docs/descriptor-reference.md): every field of `Provider` and `Resource` descriptors, and the expression variables.
 - [Writing a provider](docs/writing-a-provider.md): how to describe a new API, with the pitfalls to avoid.
+- [Cloudflare DNS records](docs/cloudflare-dns.md): zone, record fields, identifiers, and an Ingress followed with kro.
 - [Cloudflare R2 buckets](docs/cloudflare-r2.md): token, `ProviderConfig`, bucket fields, examples, and the R2 API behaviour kbridge relies on.
 - [Composing with kro](docs/composing-with-kro.md): group kbridge resources into one API, pass outputs between them and order their creation.
 

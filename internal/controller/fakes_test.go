@@ -591,11 +591,110 @@ func pveError(w http.ResponseWriter, status int, fields map[string]string) {
 	writeJSON(w, status, body)
 }
 
+// dnsZone is the zone identifier the DNS fake serves.
+const dnsZone = "0123456789abcdef0123456789abcdef"
+
+// fakeDNS emulates the Cloudflare DNS records API of one zone. Like Cloudflare, it assigns
+// record identifiers, lowercases names and gives proxied records an automatic TTL.
+type fakeDNS struct {
+	mu      sync.Mutex
+	records map[string]map[string]any
+	next    int
+}
+
+// ServeHTTP routes /client/v4/zones/<zone>/dns_records requests.
+func (f *fakeDNS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Header.Get("Authorization") != "Bearer cf-token" {
+		cfError(w, http.StatusForbidden, 10000, "Authentication error")
+		return
+	}
+	prefix := "/client/v4/zones/" + dnsZone + "/dns_records"
+	if !strings.HasPrefix(r.URL.Path, prefix) {
+		cfError(w, http.StatusNotFound, 7003, "Could not route to "+r.URL.Path)
+		return
+	}
+	id := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, prefix), "/")
+	rec := f.records[id]
+	switch {
+	case r.Method == http.MethodPost && id == "":
+		f.create(w, r)
+	case rec == nil:
+		cfError(w, http.StatusNotFound, 81044, "Record does not exist.")
+	case r.Method == http.MethodGet:
+		cfResult(w, rec)
+	case r.Method == http.MethodPatch:
+		var in map[string]any
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			cfError(w, http.StatusBadRequest, 9207, "invalid body")
+			return
+		}
+		maps.Copy(rec, in)
+		normalizeRecord(rec)
+		cfResult(w, rec)
+	case r.Method == http.MethodDelete:
+		delete(f.records, id)
+		cfResult(w, map[string]any{"id": id})
+	default:
+		cfError(w, http.StatusBadRequest, 9000, "invalid request")
+	}
+}
+
+// create implements Create DNS Record.
+func (f *fakeDNS) create(w http.ResponseWriter, r *http.Request) {
+	var rec map[string]any
+	if json.NewDecoder(r.Body).Decode(&rec) != nil || rec["name"] == nil || rec["type"] == nil || rec["content"] == nil {
+		cfError(w, http.StatusBadRequest, 9207, "invalid body")
+		return
+	}
+	f.next++
+	rec["id"] = fmt.Sprintf("%032x", f.next)
+	rec["proxiable"] = true
+	normalizeRecord(rec)
+	f.records[rec["id"].(string)] = rec
+	cfResult(w, rec)
+}
+
+// normalizeRecord applies the defaults and normal forms Cloudflare applies.
+func normalizeRecord(rec map[string]any) {
+	rec["name"] = strings.ToLower(rec["name"].(string))
+	if rec["proxied"] == nil {
+		rec["proxied"] = false
+	}
+	if rec["proxied"] == true || rec["ttl"] == nil {
+		rec["ttl"] = 1
+	}
+}
+
+// record returns a copy of a record.
+func (f *fakeDNS) record(id string) (map[string]any, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec, ok := f.records[id]
+	return maps.Clone(rec), ok
+}
+
+// mutate changes a record as someone outside kbridge would.
+func (f *fakeDNS) mutate(id string, change func(map[string]any)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change(f.records[id])
+}
+
+// remove deletes a record as someone outside kbridge would.
+func (f *fakeDNS) remove(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.records, id)
+}
+
 // fakeCloud serves the fakes on one TLS server and routes every client to it, whatever
 // the host, so that the shipped descriptors run unchanged.
 type fakeCloud struct {
 	s3      *fakeS3
 	r2      *fakeR2
+	dns     *fakeDNS
 	pve     *fakeProxmox
 	widgets *fakeWidgets
 	srv     *httptest.Server
@@ -606,6 +705,7 @@ func newFakeCloud() *fakeCloud {
 	fc := &fakeCloud{
 		s3:      &fakeS3{buckets: map[string]*s3Bucket{}},
 		r2:      &fakeR2{buckets: map[string]*r2Bucket{}, recreateBlocked: map[string]bool{}},
+		dns:     &fakeDNS{records: map[string]map[string]any{}},
 		pve:     &fakeProxmox{storages: map[string]*pveStorage{}},
 		widgets: &fakeWidgets{widgets: map[string]*widget{}},
 	}
@@ -617,6 +717,8 @@ func newFakeCloud() *fakeCloud {
 			fc.widgets.ServeHTTP(w, r)
 		case r.Host == "pve.example.internal:8006":
 			fc.pve.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.Path, "/client/v4/zones/"):
+			fc.dns.ServeHTTP(w, r)
 		default:
 			fc.r2.ServeHTTP(w, r)
 		}

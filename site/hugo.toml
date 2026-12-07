@@ -24,6 +24,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Writing a provider"
     summary = "Describe a new API step by step, and the pitfalls to avoid."
   [[params.docs]]
+    file = "cloudflare-dns"
+    title = "Cloudflare DNS records"
+    summary = "Zone, record fields, identifiers, and an Ingress followed with kro."
+  [[params.docs]]
     file = "cloudflare-r2"
     title = "Cloudflare R2 buckets"
     summary = "Token, ProviderConfig, bucket fields, examples and the R2 API behaviour kbridge relies on."
@@ -54,6 +58,16 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "Bearer token"
     encoding = "JSON"
     calls = "One call per operation, jurisdiction header on every request"
+  [[params.providers]]
+    id = "dns"
+    category = "Cloudflare"
+    name = "DNS record"
+    descriptor = "providers/cloudflare/dns-record.yaml"
+    example = "examples/cloudflare-dns-record.yaml"
+    kro = "examples/kro/ingress-dns-rgd.yaml"
+    auth = "Bearer token"
+    encoding = "JSON"
+    calls = "One call per operation; Cloudflare assigns the record ID"
   [[params.providers]]
     id = "proxmox"
     category = "Proxmox VE"

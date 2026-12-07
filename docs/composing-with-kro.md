@@ -36,6 +36,7 @@ Each shipped resource has a short graph that passes instance values into the kbr
 |---|---|---|---|
 | S3 bucket | [`s3-bucket-rgd.yaml`](examples/kro/s3-bucket-rgd.yaml) | `app`, `region` | bucket name, region |
 | R2 bucket | [`r2-bucket-rgd.yaml`](examples/kro/r2-bucket-rgd.yaml) | `site`, `jurisdiction` | bucket name, jurisdiction |
+| DNS record | [`ingress-dns-rgd.yaml`](examples/kro/ingress-dns-rgd.yaml) | an existing Ingress: host, load balancer, `dns.kbridge.io/proxied` annotation | record name, record ID |
 | Proxmox VE storage | [`proxmox-storage-rgd.yaml`](examples/kro/proxmox-storage-rgd.yaml) | `storage`, `path` | storage name, path |
 
 The test suite checks the kbridge templates of every example against the generated CRDs.

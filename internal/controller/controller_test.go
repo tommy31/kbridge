@@ -48,6 +48,7 @@ var (
 	cloud       *fakeCloud
 	s3GVK       = schema.GroupVersionKind{Group: "s3.aws.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
 	r2GVK       = schema.GroupVersionKind{Group: "r2.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
+	dnsGVK      = schema.GroupVersionKind{Group: "dns.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Record"}
 	pveGVK      = schema.GroupVersionKind{Group: "storage.proxmox.kbridge.io", Version: "v1alpha1", Kind: "Storage"}
 	widgetGVK   = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "Widget"}
 )
@@ -577,6 +578,50 @@ func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
 	deleteAndWait(t, obj)
 }
 
+// TestDNSRecord covers a record whose identifier Cloudflare assigns: create, rename as for a
+// changed Ingress host, drift on the proxy, external deletion and deletion.
+func TestDNSRecord(t *testing.T) {
+	requireEnv(t)
+	obj := managedObject(dnsGVK, "www", "cloudflare", map[string]any{
+		"zoneId": dnsZone, "name": "www.example.com", "type": "CNAME", "content": "lb-1.example.net", "proxied": true,
+	}, nil)
+	create(t, obj)
+	waitSynced(t, obj)
+	id := fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
+	if rec, ok := cloud.dns.record(id); !ok || rec["proxied"] != true || fmt.Sprint(rec["ttl"]) != "1" {
+		t.Fatalf("record %s = %v, exists %v", id, rec, ok)
+	}
+
+	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "app.example.com", "spec", "forProvider", "name")
+		_ = unstructured.SetNestedField(o.Object, "lb-2.example.net", "spec", "forProvider", "content")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "record renamed", func() bool {
+		rec, _ := cloud.dns.record(id)
+		return rec["name"] == "app.example.com" && rec["content"] == "lb-2.example.net"
+	})
+
+	cloud.dns.mutate(id, func(rec map[string]any) { rec["proxied"] = false; rec["ttl"] = float64(300) })
+	poke(t, obj)
+	waitFor(t, "proxy restored", func() bool { rec, _ := cloud.dns.record(id); return rec["proxied"] == true })
+
+	cloud.dns.remove(id)
+	poke(t, obj)
+	waitFor(t, "record recreated", func() bool {
+		next := fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
+		_, ok := cloud.dns.record(next)
+		return next != id && ok
+	})
+	waitSynced(t, obj)
+	id = fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
+	deleteAndWait(t, obj)
+	if _, ok := cloud.dns.record(id); ok {
+		t.Fatal("the record survived the deletion of its resource")
+	}
+}
+
 func TestProxmoxStorage(t *testing.T) {
 	requireEnv(t)
 	obj := managedObject(pveGVK, "backups", "proxmox", map[string]any{
@@ -739,18 +784,24 @@ func TestDocExamples(t *testing.T) {
 	}
 }
 
-// kroSamples gives a value to each expression of the kro example that kro resolves before
-// it creates a kbridge resource.
-var kroSamples = map[string]string{
-	"${schema.metadata.name}":      "acme",
-	"${schema.metadata.namespace}": "web",
-	"${schema.spec.prefix}":        "acme-web",
-	"${schema.spec.region}":        "eu-west-3",
-	"${schema.spec.jurisdiction}":  "eu",
-	"${schema.spec.app}":           "acme",
-	"${schema.spec.site}":          "acme",
-	"${schema.spec.storage}":       "kb-backups",
-	"${schema.spec.path}":          "/srv/kb-backups",
+// kroSamples gives a value to each expression of the kro examples that kro resolves before
+// it creates a kbridge resource. A field made of one expression takes the sample with its type.
+var kroSamples = map[string]any{
+	"${schema.metadata.name}":       "acme",
+	"${schema.metadata.namespace}":  "web",
+	"${schema.spec.prefix}":         "acme-web",
+	"${schema.spec.region}":         "eu-west-3",
+	"${schema.spec.jurisdiction}":   "eu",
+	"${schema.spec.app}":            "acme",
+	"${schema.spec.site}":           "acme",
+	"${schema.spec.storage}":        "kb-backups",
+	"${schema.spec.path}":           "/srv/kb-backups",
+	"${schema.spec.zoneId}":         dnsZone,
+	"${schema.spec.ingress}":        "web",
+	"${ingress.spec.rules[0].host}": "www.example.com",
+	`${has(ingress.status.loadBalancer.ingress[0].hostname) ? "CNAME" : "A"}`:                                                                                                                   "CNAME",
+	"${has(ingress.status.loadBalancer.ingress[0].hostname) ? ingress.status.loadBalancer.ingress[0].hostname : ingress.status.loadBalancer.ingress[0].ip}":                                     "lb-1.example.net",
+	`${has(ingress.metadata.annotations) && "dns.kbridge.io/proxied" in ingress.metadata.annotations ? ingress.metadata.annotations["dns.kbridge.io/proxied"] == "true" : schema.spec.proxied}`: true,
 }
 
 // TestKroExample checks that the kbridge templates of the kro example, with their expressions
@@ -820,8 +871,11 @@ func substituteKro(t *testing.T, v any) any {
 			v[i] = substituteKro(t, e)
 		}
 	case string:
+		if sample, ok := kroSamples[v]; ok {
+			return sample
+		}
 		for expr, sample := range kroSamples {
-			v = strings.ReplaceAll(v, expr, sample)
+			v = strings.ReplaceAll(v, expr, fmt.Sprint(sample))
 		}
 		if strings.Contains(v, "${") {
 			t.Fatalf("no sample value for %q", v)

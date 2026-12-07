@@ -1,0 +1,16 @@
+# A proxied CNAME in the zone given by its ID. Cloudflare assigns the record identifier, which
+# kbridge stores in the kbridge.io/external-name annotation.
+apiVersion: dns.cloudflare.kbridge.io/v1alpha1
+kind: Record
+metadata:
+  name: www
+  namespace: web
+spec:
+  providerConfigRef: cloudflare-prod
+  forProvider:
+    zoneId: 0123456789abcdef0123456789abcdef
+    name: www.example.com
+    type: CNAME
+    content: acme-web.pages.dev
+    proxied: true
+    comment: managed by kbridge

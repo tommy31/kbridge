@@ -1,0 +1,50 @@
+# An IngressDNS API: it watches an Ingress that something else deploys, such as Helm or Argo CD,
+# and keeps a Cloudflare record on its host pointing at its load balancer. kro reads the Ingress
+# through externalRef and never changes it; when the host, the address or the
+# dns.kbridge.io/proxied annotation changes, kro updates the Record and kbridge updates Cloudflare.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: ingress-dns
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: IngressDNS
+    spec:
+      ingress: string | required=true description="Name of the Ingress to watch, in the instance namespace"
+      zoneId: string | required=true pattern="^[0-9a-f]{32}$" description="Cloudflare zone of the host"
+      proxied: boolean | default=true description="Proxy through Cloudflare unless the Ingress annotation says otherwise"
+    status:
+      host: ${record.spec.forProvider.name}
+      recordId: ${record.metadata.annotations["kbridge.io/external-name"]}
+  resources:
+    - id: ingress
+      # Wait for an address: a new Ingress has none until its controller assigns it.
+      readyWhen:
+        - ${has(ingress.status.loadBalancer.ingress) && size(ingress.status.loadBalancer.ingress) > 0}
+      externalRef:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          name: ${schema.spec.ingress}
+          namespace: ${schema.metadata.namespace}
+    - id: record
+      readyWhen:
+        - ${record.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: dns.cloudflare.kbridge.io/v1alpha1
+        kind: Record
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: cloudflare-prod
+          forProvider:
+            zoneId: ${schema.spec.zoneId}
+            name: ${ingress.spec.rules[0].host}
+            # A load balancer named by a host name gets a CNAME, one with an IP address an A record.
+            type: '${has(ingress.status.loadBalancer.ingress[0].hostname) ? "CNAME" : "A"}'
+            content: '${has(ingress.status.loadBalancer.ingress[0].hostname) ? ingress.status.loadBalancer.ingress[0].hostname : ingress.status.loadBalancer.ingress[0].ip}'
+            # Annotations are strings: "false" on the Ingress turns the proxy off.
+            proxied: '${has(ingress.metadata.annotations) && "dns.kbridge.io/proxied" in ingress.metadata.annotations ? ingress.metadata.annotations["dns.kbridge.io/proxied"] == "true" : schema.spec.proxied}'
+            comment: managed by kbridge for ingress ${schema.spec.ingress}

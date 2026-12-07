@@ -1,0 +1,107 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: dns-record
+spec:
+  provider: cloudflare
+  crd:
+    group: dns.cloudflare.kbridge.io
+    version: v1alpha1
+    kind: Record
+    immutable: [zoneId, type]
+    schema:
+      type: object
+      required: [zoneId, name, type, content]
+      x-kubernetes-validations:
+        - rule: '!has(self.proxied) || !self.proxied || self.type in ["A", "AAAA", "CNAME"]'
+          message: only A, AAAA and CNAME records can be proxied
+        - rule: '!has(self.proxied) || !self.proxied || !has(self.ttl) || self.ttl == 1'
+          message: a proxied record has an automatic TTL; leave ttl out or set it to 1
+        - rule: self.type != 'MX' || has(self.priority)
+          message: an MX record needs priority
+      properties:
+        zoneId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        # Cloudflare answers with the full lowercase name, so the spec holds it in that form.
+        name:
+          type: string
+          pattern: '^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$'
+        type:
+          type: string
+          enum: [A, AAAA, CNAME, TXT, MX, NS]
+        content:
+          type: string
+          minLength: 1
+        # 1 means automatic. Other values go from 60 to 86400 seconds.
+        ttl:
+          type: integer
+          minimum: 1
+          maximum: 86400
+          x-kubernetes-validations:
+            - rule: self == 1 || self >= 60
+              message: ttl is 1 (automatic) or between 60 and 86400
+        proxied:
+          type: boolean
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        comment:
+          type: string
+          maxLength: 100
+  params:
+    zone: spec.zoneId
+    record: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /zones/{zone}/dns_records/{record}
+          absentOn: [404]
+      observe: >-
+        {
+          "name": steps.get.body.result.name,
+          "type": steps.get.body.result.type,
+          "content": steps.get.body.result.content,
+          "ttl": steps.get.body.result.ttl,
+          "proxied": steps.get.body.result.proxied,
+          ?"priority": steps.get.body.result.?priority,
+          ?"comment": steps.get.body.result.?comment
+        }
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /zones/{zone}/dns_records
+          body: >-
+            {
+              "type": spec.type,
+              "name": spec.name,
+              "content": spec.content,
+              ?"ttl": spec.?ttl,
+              ?"proxied": spec.?proxied,
+              ?"priority": spec.?priority,
+              ?"comment": spec.?comment
+            }
+      # Cloudflare assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.result.id
+    update:
+      steps:
+        - method: PATCH
+          path: /zones/{zone}/dns_records/{record}
+          body: >-
+            {
+              "name": spec.name,
+              "content": spec.content,
+              ?"ttl": spec.?ttl,
+              ?"proxied": spec.?proxied,
+              ?"priority": spec.?priority,
+              ?"comment": spec.?comment
+            }
+    delete:
+      steps:
+        - method: DELETE
+          path: /zones/{zone}/dns_records/{record}
+          accept: [404]

@@ -195,6 +195,135 @@ metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: cloudflare
+  name: records.dns.cloudflare.kbridge.io
+spec:
+  group: dns.cloudflare.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Record
+    listKind: RecordList
+    plural: records
+    singular: record
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  comment:
+                    maxLength: 100
+                    type: string
+                  content:
+                    minLength: 1
+                    type: string
+                  name:
+                    pattern: ^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$
+                    type: string
+                  priority:
+                    maximum: 65535
+                    minimum: 0
+                    type: integer
+                  proxied:
+                    type: boolean
+                  ttl:
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                    x-kubernetes-validations:
+                    - message: ttl is 1 (automatic) or between 60 and 86400
+                      rule: self == 1 || self >= 60
+                  type:
+                    enum:
+                    - A
+                    - AAAA
+                    - CNAME
+                    - TXT
+                    - MX
+                    - NS
+                    type: string
+                  zoneId:
+                    pattern: ^[0-9a-f]{32}$
+                    type: string
+                required:
+                - zoneId
+                - name
+                - type
+                - content
+                type: object
+                x-kubernetes-validations:
+                - message: only A, AAAA and CNAME records can be proxied
+                  rule: '!has(self.proxied) || !self.proxied || self.type in ["A",
+                    "AAAA", "CNAME"]'
+                - message: a proxied record has an automatic TTL; leave ttl out or
+                    set it to 1
+                  rule: '!has(self.proxied) || !self.proxied || !has(self.ttl) ||
+                    self.ttl == 1'
+                - message: an MX record needs priority
+                  rule: self.type != 'MX' || has(self.priority)
+                - message: zoneId is immutable
+                  rule: has(oldSelf.zoneId) == has(self.zoneId) && (!has(self.zoneId)
+                    || self.zoneId == oldSelf.zoneId)
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: cloudflare
   name: buckets.r2.cloudflare.kbridge.io
 spec:
   group: r2.cloudflare.kbridge.io
@@ -438,6 +567,30 @@ metadata:
   name: kbridge
 rules:
 - apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records/finalizers
+  verbs:
+  - update
+- apiGroups:
   - r2.cloudflare.kbridge.io
   resources:
   - buckets
@@ -529,6 +682,7 @@ rules:
   resourceNames:
   - providerconfigs.kbridge.io
   - buckets.s3.aws.kbridge.io
+  - records.dns.cloudflare.kbridge.io
   - buckets.r2.cloudflare.kbridge.io
   - storages.storage.proxmox.kbridge.io
   resources:

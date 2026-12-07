@@ -1,0 +1,9 @@
+# Publishes the host of the Ingress web, deployed separately, through Cloudflare.
+apiVersion: kro.run/v1alpha1
+kind: IngressDNS
+metadata:
+  name: web
+  namespace: web
+spec:
+  ingress: web
+  zoneId: 0123456789abcdef0123456789abcdef
