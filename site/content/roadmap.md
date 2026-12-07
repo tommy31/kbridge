@@ -12,24 +12,26 @@ milestones:
     status: done
     when: December 2026
     text: The Cloudflare R2 descriptor ran against the real API through three release candidates. The descriptor needed no change, and the five controller bugs the run found were fixed before the v0.1.0 tag.
-  - title: "v0.2: easy to install"
+  - title: "v0.2: Cloudflare DNS and zones"
     status: next
+    text: |
+      DNS records of every common type, with the proxy toggle, the TTL and a comment.
+
+      Zone settings follow, such as the SSL mode, Always Use HTTPS and the minimum TLS version. A zone has them from the start, so kbridge learns to manage resources that it configures but never creates or deletes.
+
+      Cache rules decide what Cloudflare caches and for how long, by host or path, with their edge and browser TTLs. Redirect rules follow the same model.
+  - title: "v0.3: easy to install"
+    status: later
     text: |
       A Helm chart for kbridge, with the image, the pull secret, the enabled resources and the Pod Identity or IRSA role as values. The S3 descriptor runs against AWS on an EKS cluster installed with it.
 
       Descriptors load from a ConfigMap, so adding one no longer means rebuilding the image. The `ProviderConfig` sets the API address, so a self-hosted API such as Proxmox VE needs no rebuild either, and its descriptor runs against a real cluster.
-  - title: "v0.3: composable"
+  - title: "v0.4: composable"
     status: later
     text: |
       Descriptors declare their outputs: the API values to expose, such as identifiers, endpoints or dates, each with its type. They sit in the status apart from the fields that drift detection compares, so exposing a value never makes it drift. The generated CRD types them, and `status.atProvider` takes the schema of the spec, so that kro can type-check the expressions that read them.
 
       The kro example runs on a real cluster.
-  - title: "v0.4: Cloudflare DNS and zones"
-    status: later
-    text: |
-      DNS records of every common type, with the proxy toggle, the TTL and a comment.
-
-      Zone settings follow, such as the SSL mode, Always Use HTTPS and the minimum TLS version, then redirect and cache rules. A zone has them from the start, so kbridge learns to manage resources that it configures but never creates or deletes.
   - title: "v0.5: Cloudflare Workers and KV"
     status: later
     text: |
