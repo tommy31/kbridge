@@ -192,12 +192,14 @@ func (r *Reconciler) adopt(ctx context.Context, m managed, call engine.Call) (st
 func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, m managed, st *status) bool {
 	policy := m.driftPolicy(r.resource)
 	r.reportDrift(ctx, m, driftReport{policy: policy, reason: "ExternallyDeleted"})
+	// The last observed state describes an object that no longer exists. A recreate in the
+	// same sync sets both again before the status is written, so dependents see no gap; a
+	// rejected one leaves them telling the truth.
+	st.AtProvider = nil
+	st.set(condReady, false, "ExternallyDeleted", "the external object was deleted outside kbridge")
 	if policy == descriptor.DriftReapply {
 		return true
 	}
-	// The last observed state describes an object that no longer exists.
-	st.AtProvider = nil
-	st.set(condReady, false, "ExternallyDeleted", "the external object was deleted outside kbridge")
 	st.set(condSynced, policy == descriptor.DriftIgnore, "ExternallyDeleted", "drift policy "+string(policy)+" leaves it deleted")
 	r.drift.mark(r.gvk.GroupKind(), m.key(), policy == descriptor.DriftAlert)
 	return false

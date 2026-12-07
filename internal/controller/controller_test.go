@@ -560,6 +560,13 @@ func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
 	cloud.r2.deleteOutside("default/kb-reborn")
 	poke(t, obj)
 	waitCondition(t, obj, "False", "APIError")
+	cur := fetch(t, obj)
+	if !conditionIs(cur, condReady, "False", "ExternallyDeleted") {
+		t.Fatal("Ready does not report the deleted bucket while its recreation is refused")
+	}
+	if _, found, _ := unstructured.NestedMap(cur.Object, "status", "atProvider"); found {
+		t.Fatal("status.atProvider still describes the deleted bucket")
+	}
 
 	cloud.r2.unblock("default/kb-reborn")
 	poke(t, obj)

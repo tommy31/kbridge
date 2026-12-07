@@ -89,7 +89,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | `status.observedGeneration` | Last spec generation applied to the external object. |
 | `status.lastSyncTime` | End of the last sync. |
 
-`Ready` is `True` (reason `Available`) once the external object exists and has been read. It turns `False` with `ExternallyDeleted` when the object disappears and the policy does not recreate it.
+`Ready` is `True` (reason `Available`) once the external object exists and has been read. It turns `False` with `ExternallyDeleted` when the object disappears and is not recreated in the same sync: either the policy does not recreate it, or the provider refused the new create. `status.atProvider` is then cleared.
 
 `Synced` tells whether the last sync succeeded and the external object matches the spec:
 
