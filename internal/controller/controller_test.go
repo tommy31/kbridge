@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -50,6 +51,7 @@ var (
 	r2GVK       = schema.GroupVersionKind{Group: "r2.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
 	dnsGVK      = schema.GroupVersionKind{Group: "dns.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Record"}
 	pveGVK      = schema.GroupVersionKind{Group: "storage.proxmox.kbridge.io", Version: "v1alpha1", Kind: "Storage"}
+	storeGVK    = schema.GroupVersionKind{Group: "secretsstore.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "StoreSecret"}
 	widgetGVK   = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "Widget"}
 )
 
@@ -673,6 +675,106 @@ func TestDNSRecordValidation(t *testing.T) {
 	}
 }
 
+// apiKeySecret builds the Secret a StoreSecret reads, with or without the export annotation.
+func apiKeySecret(value string, export bool) *corev1.Secret {
+	s := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "api-key", Namespace: testNamespace}, StringData: map[string]string{"key": value}}
+	if export {
+		s.Annotations = map[string]string{api.AnnotationAllowExport: "true"}
+	}
+	return s
+}
+
+func TestStoreSecret(t *testing.T) {
+	requireEnv(t)
+	ctx := context.Background()
+	secret := apiKeySecret("s3cr3t-1", false)
+	if err := suiteClient.Create(ctx, secret); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = suiteClient.Delete(ctx, secret) })
+	obj := managedObject(storeGVK, "api-key", "cloudflare", map[string]any{
+		"storeId": storeID, "name": "API_KEY", "scopes": []any{"workers", "ai_gateway"}, "comment": "kbridge test",
+		"valueSecretRef": map[string]any{"name": "api-key", "key": "key"},
+	}, nil)
+	create(t, obj)
+
+	// The owner of the Secret has not allowed its export yet.
+	waitCondition(t, obj, "False", "SecretError")
+	if fields, _, _ := cloud.secrets.byName("API_KEY"); fields != nil {
+		t.Fatal("kbridge created the secret without the export annotation")
+	}
+	setSecret(t, apiKeySecret("s3cr3t-1", true))
+	poke(t, obj)
+	waitSynced(t, obj)
+	fields, value, patches := cloud.secrets.byName("API_KEY")
+	if value != "s3cr3t-1" || fields["comment"] != "kbridge test" {
+		t.Fatalf("fake secret = %v, value %q", fields, value)
+	}
+	raw, err := json.Marshal(fetch(t, obj).Object)
+	if err != nil || strings.Contains(string(raw), "s3cr3t") {
+		t.Fatalf("the resource holds the secret value: %s", raw)
+	}
+
+	// Cloudflare sorts scopes: the order alone must not cause an update.
+	poke(t, obj)
+	waitSynced(t, obj)
+	if _, _, after := cloud.secrets.byName("API_KEY"); after != patches {
+		t.Fatalf("scope order alone caused %d update(s)", after-patches)
+	}
+
+	setSecret(t, apiKeySecret("s3cr3t-2", true))
+	poke(t, obj)
+	waitFor(t, "new value sent", func() bool { _, v, _ := cloud.secrets.byName("API_KEY"); return v == "s3cr3t-2" })
+	waitSynced(t, obj)
+
+	deleteAndWait(t, obj)
+	if fields, _, _ := cloud.secrets.byName("API_KEY"); fields != nil {
+		t.Fatal("the secret survived the deletion of its resource")
+	}
+}
+
+func TestStoreSecretReferenceErrors(t *testing.T) {
+	requireEnv(t)
+	ctx := context.Background()
+	exported := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "exported", Namespace: testNamespace,
+		Annotations: map[string]string{api.AnnotationAllowExport: "true"}}, StringData: map[string]string{"key": "x"}}
+	if err := suiteClient.Create(ctx, exported); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = suiteClient.Delete(ctx, exported) })
+	tests := []struct{ name, secret, key, want string }{
+		{"missing secret", "nope", "key", "secret web/nope not found"},
+		{"missing key", "exported", "other", `secret web/exported has no key "other"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			obj := managedObject(storeGVK, "ref-"+tt.secret, "cloudflare", map[string]any{
+				"storeId": storeID, "name": "REF_" + tt.secret, "scopes": []any{"workers"},
+				"valueSecretRef": map[string]any{"name": tt.secret, "key": tt.key},
+			}, nil)
+			create(t, obj)
+			waitState(t, obj, tt.want, func(cur *unstructured.Unstructured) bool {
+				return conditionIs(cur, condSynced, "False", "SecretError") && strings.Contains(fmt.Sprint(cur.Object["status"]), tt.want)
+			})
+		})
+	}
+}
+
+// setSecret replaces the data and annotations of an existing Secret.
+func setSecret(t *testing.T, want *corev1.Secret) {
+	t.Helper()
+	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		var cur corev1.Secret
+		if err := suiteClient.Get(context.Background(), client.ObjectKeyFromObject(want), &cur); err != nil {
+			return err
+		}
+		cur.Annotations, cur.StringData = want.Annotations, want.StringData
+		return suiteClient.Update(context.Background(), &cur)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestProxmoxStorage(t *testing.T) {
 	requireEnv(t)
 	obj := managedObject(pveGVK, "backups", "proxmox", map[string]any{
@@ -849,6 +951,10 @@ var kroSamples = map[string]any{
 	"${schema.spec.path}":           "/srv/kb-backups",
 	"${schema.spec.zoneId}":         dnsZone,
 	"${schema.spec.ingress}":        "web",
+	"${schema.spec.storeId}":        storeID,
+	"${schema.spec.name}":           "API_KEY",
+	"${schema.spec.secret}":         "api-key",
+	"${schema.spec.key}":            "value",
 	"${ingress.spec.rules[0].host}": "www.example.com",
 	`${has(ingress.status.loadBalancer.ingress[0].hostname) ? "CNAME" : "A"}`:                                                                                                                   "CNAME",
 	"${has(ingress.status.loadBalancer.ingress[0].hostname) ? ingress.status.loadBalancer.ingress[0].hostname : ingress.status.loadBalancer.ingress[0].ip}":                                     "lb-1.example.net",

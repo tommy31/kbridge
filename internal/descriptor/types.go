@@ -114,8 +114,11 @@ type ResourceSpec struct {
 	Params     map[string]*Expr `json:"params,omitempty"`
 	Headers    map[string]*Expr `json:"headers,omitempty"`
 	AuthParams map[string]*Expr `json:"authParams,omitempty"`
-	Drift      Drift            `json:"drift"`
-	Operations Operations       `json:"operations"`
+	// SecretRefs lists forProvider fields that name a key of a Kubernetes Secret. The
+	// controller reads the value and exposes it as secrets.<field> to create and update steps.
+	SecretRefs []string   `json:"secretRefs,omitempty"`
+	Drift      Drift      `json:"drift"`
+	Operations Operations `json:"operations"`
 }
 
 // CRD describes the custom resource generated for a Resource.

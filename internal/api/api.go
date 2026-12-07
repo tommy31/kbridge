@@ -31,6 +31,9 @@ const (
 	// AnnotationCreatePending records that a create call started. It lets the controller
 	// recognise an object it created when a crash prevented recording the external name.
 	AnnotationCreatePending = "kbridge.io/external-create-pending"
+	// AnnotationAllowExport, set to "true" on a Secret, lets kbridge send its values to an API.
+	// The owner of the Secret opts in: creating a managed resource is not enough to export it.
+	AnnotationAllowExport = "kbridge.io/allow-export"
 )
 
 // Deletion policies of a managed resource.

@@ -88,6 +88,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | `status.atProvider` | External object state as the descriptor's `observe` expression projects it. |
 | `status.observedGeneration` | Last spec generation applied to the external object. |
 | `status.lastSyncTime` | End of the last sync. |
+| `status.secretVersions` | For a kind with write-only values, the version of each referenced Secret last sent. Never the value. |
 
 `Ready` is `True` (reason `Available`) once the external object exists and has been read. It turns `False` with `ExternallyDeleted` when the object disappears and is not recreated in the same sync: either the policy does not recreate it, or the provider refused the new create. `status.atProvider` is then cleared.
 
@@ -104,6 +105,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | False | `CreatePending` | A previous create may have succeeded, and the object cannot be found without its identifier. See [Interrupted creates](#interrupted-creates). |
 | False | `ProviderConfigError` | The `ProviderConfig` is missing, belongs to another provider, or does not allow the namespace. |
 | False | `CredentialsError` | The Secret is missing or lacks a key, or the credential source does not fit the provider. |
+| False | `SecretError` | A Secret referenced by the spec, such as `valueSecretRef`, is missing, lacks the key, or lacks the annotation `kbridge.io/allow-export: "true"`. |
 | False | `UpdateIneffective` | The update calls succeeded but the fields still differ: the descriptor's update or observe expression is wrong. |
 | False | `APIError` | The provider API refused a request. The message holds the status and the provider's error. |
 | False | `ReconcileError` | Any other failure, such as a network error. |
@@ -186,7 +188,8 @@ Alert on `kbridge_resources_drifted > 0` and on `increase(kbridge_drift_detected
 
 ## Security model
 
-- Credentials live only in Secrets of the controller namespace. The controller can `get` Secrets there, and only there.
+- Credentials live only in Secrets of the controller namespace.
+- When an enabled kind has write-only values (`secretRefs`, such as the Cloudflare Secrets Store secret), the controller can `get` Secrets in every namespace. It reads only the Secret a resource names, in the namespace of that resource, without a cache, and sends a value only if the Secret carries `kbridge.io/allow-export: "true"`. The annotation lets the owner of a Secret decide: someone allowed to create a resource but not to read the Secret cannot export it. Without such a kind, the controller can `get` Secrets of its own namespace only.
 - `allowedNamespaces` decides which application namespaces may spend a `ProviderConfig`'s credentials.
 - Requests go over HTTPS, only to hosts that the provider's `allowedHosts` patterns match. Redirects are never followed, and responses are capped at 4 MiB.
 - Logs, events and conditions never contain secret values or field values.

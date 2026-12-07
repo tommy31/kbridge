@@ -61,6 +61,11 @@ func clusterRules(set *descriptor.Set) []rbacv1.PolicyRule {
 			rbacv1.PolicyRule{APIGroups: []string{group}, Resources: suffixed(plurals, "/finalizers"), Verbs: []string{"update"}},
 		)
 	}
+	if slices.ContainsFunc(set.Resources, func(r *descriptor.Resource) bool { return len(r.Spec.SecretRefs) > 0 }) {
+		// Values referenced by secretRefs live in the namespace of each resource. get only: the
+		// controller reads one Secret by name, without a cache, and checks its export annotation.
+		rules = append(rules, rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"get"}})
+	}
 	return append(rules,
 		rbacv1.PolicyRule{APIGroups: []string{api.Group}, Resources: []string{api.ProviderConfigPlural}, Verbs: []string{"get", "list", "watch"}},
 		rbacv1.PolicyRule{APIGroups: []string{"events.k8s.io"}, Resources: []string{"events"}, Verbs: []string{"create", "patch"}},

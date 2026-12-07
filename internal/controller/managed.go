@@ -34,6 +34,9 @@ type statusFields struct {
 	ObservedGeneration int64              `json:"observedGeneration,omitempty"`
 	AtProvider         map[string]any     `json:"atProvider,omitempty"`
 	LastSyncTime       *metav1.Time       `json:"lastSyncTime,omitempty"`
+	// SecretVersions holds, per secretRefs field, the version of the Secret whose value was
+	// last sent. Values never go to the status.
+	SecretVersions map[string]string `json:"secretVersions,omitempty"`
 }
 
 // status holds the stored status and the generation it is computed for; the converter
@@ -42,6 +45,8 @@ type status struct {
 	statusFields
 
 	generation int64
+	// rotated lists the secretRefs fields whose Secret changed since the last send.
+	rotated []string
 }
 
 // set records a condition at the generation the status was loaded for.

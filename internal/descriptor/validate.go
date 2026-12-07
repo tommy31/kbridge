@@ -80,8 +80,10 @@ func (r *Resource) validate(env *cel.Env, providers map[string]*Provider) proble
 	p.headers(env, "spec.headers", s.Headers)
 	r.checkAuthParams(env, &p)
 	p.drift("spec.drift", &s.Drift)
-	p.operations(env, "spec.operations", &s.Operations, mutableFields(s.CRD))
+	r.checkSecretRefs(&p)
+	p.operations(env, "spec.operations", &s.Operations, append(mutableFields(s.CRD), s.SecretRefs...))
 	r.checkPlaceholders(&p)
+	r.checkSecretUse(&p)
 	return p
 }
 
@@ -395,6 +397,56 @@ func (r *Resource) checkPlaceholders(p *problems) {
 					p.add(at, "unknown placeholder {%s}", name)
 				}
 			}
+		}
+	}
+}
+
+// checkSecretRefs checks the fields that reference Secrets. kbridge adds them to the schema,
+// so the descriptor must not declare them.
+func (r *Resource) checkSecretRefs(p *problems) {
+	for i, name := range r.Spec.SecretRefs {
+		at := fmt.Sprintf("spec.secretRefs[%d]", i)
+		if !identifierRe.MatchString(name) {
+			p.add(at, "must be an identifier")
+		}
+		if _, ok := r.Spec.CRD.Schema.Properties[name]; ok {
+			p.add(at, "%q is added by kbridge; remove it from the schema", name)
+		}
+		if slices.Index(r.Spec.SecretRefs, name) != i {
+			p.add(at, "duplicate field %q", name)
+		}
+	}
+}
+
+// checkSecretUse keeps secret values out of everything but create and update steps: a read,
+// an identifier, a param or a header shared by every call could copy them into the status,
+// a URL or a request to another endpoint.
+func (r *Resource) checkSecretUse(p *problems) {
+	check := func(path string, e *Expr) {
+		if e != nil && e.uses("secrets") {
+			p.add(path, "secrets is only available in create and update steps")
+		}
+	}
+	checkMap := func(path string, m map[string]*Expr) {
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			check(path+"."+k, m[k])
+		}
+	}
+	s := r.Spec
+	checkMap("spec.params", s.Params)
+	checkMap("spec.headers", s.Headers)
+	checkMap("spec.authParams", s.AuthParams)
+	check("spec.operations.read.observe", s.Operations.Read.Observe)
+	check("spec.operations.create.id", s.Operations.Create.ID)
+	for _, op := range r.stepLists() {
+		if op.name == "create" || op.name == "update" {
+			continue
+		}
+		for i, st := range op.steps {
+			at := fmt.Sprintf("spec.operations.%s.steps[%d]", op.name, i)
+			check(at+".when", st.When)
+			check(at+".body", st.Body)
+			checkMap(at+".headers", st.Headers)
 		}
 	}
 }

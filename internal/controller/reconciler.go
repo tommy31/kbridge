@@ -132,35 +132,55 @@ func (r *Reconciler) sync(ctx context.Context, m managed, st *status) error {
 	if err != nil {
 		return err
 	}
+	var versions map[string]string
+	if call.Vars.Secrets, versions, err = r.secretInputs(ctx, m, call.Vars.Spec); err != nil {
+		return err
+	}
+	st.rotated = rotatedRefs(st.SecretVersions, versions)
 	obs, err := r.observe(ctx, call)
 	if err != nil {
 		return err
 	}
+	if proceed, err := r.ensure(ctx, m, &call, &obs, st); !proceed || err != nil {
+		return err
+	}
+	if err := r.converge(ctx, m, call, obs, st); err != nil {
+		return err
+	}
+	st.SecretVersions = versions
+	return nil
+}
+
+// ensure makes the external object exist: it adopts, recreates or creates it as the state
+// of the resource requires. proceed is false when the drift policy leaves it deleted.
+func (r *Reconciler) ensure(ctx context.Context, m managed, call *engine.Call, obs *engine.Observation, st *status) (proceed bool, err error) {
 	id := call.Vars.ID
 	switch {
 	case obs.Exists && id == "":
-		if call.Vars.ID, err = r.adopt(ctx, m, call); err != nil {
-			return err
+		if call.Vars.ID, err = r.adopt(ctx, m, *call); err != nil {
+			return false, err
 		}
 	case !obs.Exists && id == "" && m.createPending() && r.resource.ReadNeedsID():
 		// Creating again could duplicate an object whose create response was lost.
-		return &permanentError{reason: "CreatePending", err: fmt.Errorf(
+		return false, &permanentError{reason: "CreatePending", err: fmt.Errorf(
 			"a previous create may have succeeded, and the object cannot be looked up without its identifier; "+
 				"set %s to its identifier, or remove %s to create it again", api.AnnotationExternalName, api.AnnotationCreatePending)}
 	case !obs.Exists && id != "" && st.ObservedGeneration == 0:
 		// The object was created but never synced: an eventually consistent API may not show it yet.
-		return fmt.Errorf("external object %q not found; it may not be visible yet", id)
+		return false, fmt.Errorf("external object %q not found; it may not be visible yet", id)
 	case !obs.Exists && id != "":
 		if !r.recreateAfterExternalDeletion(ctx, m, st) {
-			return nil
+			return false, nil
 		}
 		fallthrough
 	case !obs.Exists:
-		if obs, err = r.createAndRead(ctx, m, &call, st); err != nil {
-			return err
+		if *obs, err = r.createAndRead(ctx, m, call, st); err != nil {
+			return false, err
 		}
+		// The create sent the current values.
+		st.rotated = nil
 	}
-	return r.converge(ctx, m, call, obs, st)
+	return true, nil
 }
 
 // observe reads the external object. An object whose lookup needs the external name cannot
@@ -245,7 +265,8 @@ func (r *Reconciler) create(ctx context.Context, m managed, call engine.Call) (s
 }
 
 // converge applies the spec to the external object according to the drift policy and
-// records the outcome. A spec change from the user is always applied.
+// records the outcome. A spec change from the user, or a new value in a referenced Secret,
+// is always applied.
 func (r *Reconciler) converge(ctx context.Context, m managed, call engine.Call, obs engine.Observation, st *status) error {
 	immutable, mutable := r.split(changedFields(call.Vars.Spec, obs.State))
 	intent := m.obj.GetGeneration() != st.ObservedGeneration
@@ -253,12 +274,17 @@ func (r *Reconciler) converge(ctx context.Context, m managed, call engine.Call, 
 	if len(mutable) > 0 && !intent {
 		r.reportDrift(ctx, m, driftReport{policy: policy, reason: "DriftDetected", fields: mutable})
 	}
-	if len(mutable) > 0 && (intent || policy == descriptor.DriftReapply) {
+	fix := len(mutable) > 0 && (intent || policy == descriptor.DriftReapply)
+	if fix || len(st.rotated) > 0 {
+		changed := st.rotated
+		if fix {
+			changed = slices.Concat(changed, mutable)
+		}
 		var err error
-		if obs, err = r.update(ctx, call, obs, mutable); err != nil {
+		if obs, err = r.update(ctx, call, obs, changed); err != nil {
 			return err
 		}
-		if immutable, mutable = r.split(changedFields(call.Vars.Spec, obs.State)); len(mutable) > 0 {
+		if immutable, mutable = r.split(changedFields(call.Vars.Spec, obs.State)); fix && len(mutable) > 0 {
 			return &permanentError{reason: "UpdateIneffective", err: fmt.Errorf("still different after the update: %s", strings.Join(mutable, ", "))}
 		}
 	}

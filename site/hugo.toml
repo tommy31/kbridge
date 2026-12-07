@@ -32,6 +32,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Cloudflare R2 buckets"
     summary = "Token, ProviderConfig, bucket fields, examples and the R2 API behaviour kbridge relies on."
   [[params.docs]]
+    file = "cloudflare-secrets-store"
+    title = "Cloudflare Secrets Store"
+    summary = "Secrets for Workers, with the value read from a Kubernetes Secret, and a kro type that publishes one."
+  [[params.docs]]
     file = "composing-with-kro"
     title = "Composing with kro"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
@@ -68,6 +72,16 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "Bearer token"
     encoding = "JSON"
     calls = "One call per operation; Cloudflare assigns the record ID"
+  [[params.providers]]
+    id = "secrets-store"
+    category = "Cloudflare"
+    name = "Secrets Store secret"
+    descriptor = "providers/cloudflare/secrets-store-secret.yaml"
+    example = "examples/cloudflare-store-secret.yaml"
+    kro = "examples/kro/worker-secret-rgd.yaml"
+    auth = "Bearer token"
+    encoding = "JSON"
+    calls = "One call per operation; the value comes from a Kubernetes Secret and is never read back"
   [[params.providers]]
     id = "proxmox"
     category = "Proxmox VE"

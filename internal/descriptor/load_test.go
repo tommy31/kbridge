@@ -166,6 +166,12 @@ func TestLoadValidVariants(t *testing.T) {
 		{"endpoint override", baseProvider, mutate(t, baseResource, "  provider: acme\n", "  provider: acme\n  endpoint: https://{label}.acme.test\n")},
 		{"explicit drift", baseProvider, mutate(t, baseResource, "  operations:\n", "  drift:\n    interval: 1m\n    policy: Alert\n  operations:\n")},
 		{"no update when immutable", baseProvider, mutate(t, mutate(t, baseResource, updateBlock, ""), "immutable: [name]", "immutable: [name, size]")},
+		{
+			"secrets in create and update bodies", baseProvider,
+			mutate(t, mutate(t, mutate(t, baseResource, "  params:\n", "  secretRefs: [tokenRef]\n  params:\n"),
+				`body: '{"name": spec.name, "size": spec.size}'`, `body: '{"name": spec.name, "size": spec.size, "token": secrets.tokenRef}'`),
+				`body: '{"size": spec.size}'`, `body: '{"size": spec.size, "token": secrets.tokenRef}'`),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -258,6 +264,14 @@ func TestResourceValidation(t *testing.T) {
 		{"endpoint id", "  provider: acme\n", "  provider: acme\n  endpoint: https://{id}.acme.test\n", "placeholder {id} must be a param"},
 		{"endpoint param", "  provider: acme\n", "  provider: acme\n  endpoint: https://{zone}.acme.test\n", "placeholder {zone} must be a param"},
 		{"step header", "          accept: [404]\n", "          accept: [404]\n          headers:\n            Host: '\"x\"'\n", "is reserved for the engine"},
+		{"secretRef not identifier", "  params:\n", "  secretRefs: [token-ref]\n  params:\n", "spec.secretRefs[0]: must be an identifier"},
+		{"secretRef in schema", "  params:\n", "  secretRefs: [size]\n  params:\n", `"size" is added by kbridge`},
+		{"secretRef duplicate", "  params:\n", "  secretRefs: [tokenRef, tokenRef]\n  params:\n", `duplicate field "tokenRef"`},
+		{"secrets in observe", `observe: '{"size": steps.get.body.size}'`, `observe: '{"size": secrets.tokenRef}'`, "read.observe: secrets is only available in create and update steps"},
+		{"secrets in id", "id: string(steps.post.body.id)", "id: secrets.tokenRef", "create.id: secrets is only available"},
+		{"secrets in param", "label: spec.name", "label: secrets.tokenRef", "spec.params.label: secrets is only available"},
+		{"secrets in header", "X-Trace: meta.uid", "X-Trace: secrets.tokenRef", "spec.headers.X-Trace: secrets is only available"},
+		{"secrets in delete", "          accept: [404]\n", "          accept: [404]\n          when: 'secrets.tokenRef != \"\"'\n", "delete.steps[0].when: secrets is only available"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

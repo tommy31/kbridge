@@ -93,6 +93,12 @@ func resourceCRD(r *descriptor.Resource) *apiextv1.CustomResourceDefinition {
 	plural := api.Plural(c.Kind)
 	forProvider := *c.Schema.DeepCopy()
 	forProvider.XValidations = append(forProvider.XValidations, immutableRules(c.Immutable)...)
+	for _, name := range r.Spec.SecretRefs {
+		if forProvider.Properties == nil {
+			forProvider.Properties = map[string]apiextv1.JSONSchemaProps{}
+		}
+		forProvider.Properties[name] = secretKeyRef()
+	}
 	return crd(crdSpec{
 		group: c.Group, version: c.Version, kind: c.Kind, plural: plural,
 		scope:   apiextv1.NamespaceScoped,
@@ -116,6 +122,17 @@ func managedSchema(forProvider apiextv1.JSONSchemaProps) apiextv1.JSONSchemaProp
 		}),
 		"status": {Type: "object", XPreserveUnknownFields: ptr(true)},
 	})
+}
+
+// secretKeyRef is the schema of a field that names a key of a Secret in the namespace of the resource.
+func secretKeyRef() apiextv1.JSONSchemaProps {
+	ref := object([]string{"name", "key"}, map[string]apiextv1.JSONSchemaProps{
+		"name": {Type: "string", MinLength: ptr[int64](1), Description: "Name of the Secret, in the namespace of this resource."},
+		"key":  {Type: "string", MinLength: ptr[int64](1), Description: "Key of the value in the Secret."},
+	})
+	ref.Description = "Secret key whose value kbridge sends to the API. The Secret must carry the annotation " +
+		api.AnnotationAllowExport + `: "true".`
+	return ref
 }
 
 // immutableRules forbids changing, adding or removing each field after creation.

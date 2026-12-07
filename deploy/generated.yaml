@@ -451,6 +451,133 @@ kind: CustomResourceDefinition
 metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: cloudflare
+  name: storesecrets.secretsstore.cloudflare.kbridge.io
+spec:
+  group: secretsstore.cloudflare.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: StoreSecret
+    listKind: StoreSecretList
+    plural: storesecrets
+    singular: storesecret
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  comment:
+                    type: string
+                  name:
+                    maxLength: 255
+                    pattern: ^[A-Za-z0-9_-]+$
+                    type: string
+                  scopes:
+                    items:
+                      enum:
+                      - workers
+                      - ai_gateway
+                      - dex
+                      - access
+                      - containers
+                      - websearch
+                      - agents
+                      type: string
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  storeId:
+                    pattern: ^[0-9a-f]{32}$
+                    type: string
+                  valueSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                required:
+                - storeId
+                - name
+                - scopes
+                - valueSecretRef
+                type: object
+                x-kubernetes-validations:
+                - message: storeId is immutable
+                  rule: has(oldSelf.storeId) == has(self.storeId) && (!has(self.storeId)
+                    || self.storeId == oldSelf.storeId)
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: proxmox
   name: storages.storage.proxmox.kbridge.io
 spec:
@@ -656,6 +783,30 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - secretsstore.cloudflare.kbridge.io
+  resources:
+  - storesecrets
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - secretsstore.cloudflare.kbridge.io
+  resources:
+  - storesecrets/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - secretsstore.cloudflare.kbridge.io
+  resources:
+  - storesecrets/finalizers
+  verbs:
+  - update
+- apiGroups:
   - storage.proxmox.kbridge.io
   resources:
   - storages
@@ -680,6 +831,12 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+- apiGroups:
   - kbridge.io
   resources:
   - providerconfigs
@@ -701,6 +858,7 @@ rules:
   - buckets.s3.aws.kbridge.io
   - records.dns.cloudflare.kbridge.io
   - buckets.r2.cloudflare.kbridge.io
+  - storesecrets.secretsstore.cloudflare.kbridge.io
   - storages.storage.proxmox.kbridge.io
   resources:
   - customresourcedefinitions

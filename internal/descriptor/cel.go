@@ -47,6 +47,8 @@ type Vars struct {
 	Observed map[string]any
 	Changed  []string
 	Response map[string]any
+	// Secrets holds the values of the secretRefs fields; only create and update steps read it.
+	Secrets map[string]any
 }
 
 // activation exposes vars to CEL with every variable defined, so expressions never hit a missing variable.
@@ -60,6 +62,7 @@ func (v Vars) activation() map[string]any {
 		"observed": nonNil(v.Observed),
 		"changed":  append([]string{}, v.Changed...),
 		"response": nonNil(v.Response),
+		"secrets":  nonNil(v.Secrets),
 	}
 }
 
@@ -83,6 +86,7 @@ func newEnv() (*cel.Env, error) {
 		cel.Variable("observed", dynMap),
 		cel.Variable("changed", cel.ListType(cel.StringType)),
 		cel.Variable("response", dynMap),
+		cel.Variable("secrets", cel.MapType(cel.StringType, cel.StringType)),
 		cel.OptionalTypes(),
 		ext.Strings(),
 		ext.Lists(),

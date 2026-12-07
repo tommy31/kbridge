@@ -697,12 +697,145 @@ func (f *fakeDNS) remove(id string) {
 	delete(f.records, id)
 }
 
+// storeID is the Secrets Store of the fake Cloudflare account.
+const storeID = "fedcba9876543210fedcba9876543210"
+
+// storeSecret is a secret of the fake Secrets Store. The value is kept apart from the
+// returned fields: like Cloudflare, the fake never returns it.
+type storeSecret struct {
+	fields map[string]any
+	value  string
+}
+
+// fakeSecretsStore emulates the Cloudflare Secrets Store API of one store: bulk create,
+// unique names, sorted scopes, a value that no response holds and a name PATCH cannot change.
+type fakeSecretsStore struct {
+	mu      sync.Mutex
+	secrets map[string]*storeSecret
+	next    int
+	patches int
+}
+
+// ServeHTTP routes /client/v4/accounts/acc-1/secrets_store/stores/<store>/secrets requests.
+func (f *fakeSecretsStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Header.Get("Authorization") != "Bearer cf-token" {
+		cfError(w, http.StatusForbidden, 10000, "Authentication error")
+		return
+	}
+	prefix := "/client/v4/accounts/acc-1/secrets_store/stores/" + storeID + "/secrets"
+	if !strings.HasPrefix(r.URL.Path, prefix) {
+		cfError(w, http.StatusNotFound, 1001, "store_not_found")
+		return
+	}
+	id := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, prefix), "/")
+	s := f.secrets[id]
+	switch {
+	case r.Method == http.MethodPost && id == "":
+		f.create(w, r)
+	case s == nil:
+		cfError(w, http.StatusNotFound, 1001, "secret_not_found")
+	case r.Method == http.MethodGet:
+		cfResult(w, s.fields)
+	case r.Method == http.MethodPatch:
+		f.patch(w, r, s)
+	case r.Method == http.MethodDelete:
+		delete(f.secrets, id)
+		cfResult(w, nil)
+	default:
+		cfError(w, http.StatusBadRequest, 1001, "invalid request")
+	}
+}
+
+// create implements the bulk Create Secrets call for a list of one secret.
+func (f *fakeSecretsStore) create(w http.ResponseWriter, r *http.Request) {
+	var in []map[string]any
+	if json.NewDecoder(r.Body).Decode(&in) != nil || len(in) != 1 {
+		cfError(w, http.StatusBadRequest, 1001, "invalid_json_body")
+		return
+	}
+	value, _ := in[0]["value"].(string)
+	if value == "" {
+		cfError(w, http.StatusBadRequest, 1001, "secret_value_empty")
+		return
+	}
+	for _, s := range f.secrets {
+		if s.fields["name"] == in[0]["name"] {
+			cfError(w, http.StatusBadRequest, 1003, fmt.Sprintf("secret_name_already_exists: %v", in[0]["name"]))
+			return
+		}
+	}
+	f.next++
+	id := fmt.Sprintf("%032x", f.next)
+	fields := map[string]any{"id": id, "store_id": storeID, "name": in[0]["name"], "comment": in[0]["comment"], "status": "pending"}
+	fields["scopes"] = sortedScopes(in[0]["scopes"])
+	f.secrets[id] = &storeSecret{fields: fields, value: value}
+	cfResult(w, []any{fields})
+}
+
+// patch implements Patch Secret: value, scopes and comment only.
+func (f *fakeSecretsStore) patch(w http.ResponseWriter, r *http.Request, s *storeSecret) {
+	var in map[string]any
+	if json.NewDecoder(r.Body).Decode(&in) != nil {
+		cfError(w, http.StatusBadRequest, 1001, "invalid_json_body")
+		return
+	}
+	if _, ok := in["name"]; ok {
+		cfError(w, http.StatusBadRequest, 1001, "unknown_field")
+		return
+	}
+	f.patches++
+	if v, ok := in["value"].(string); ok {
+		s.value = v
+	}
+	if scopes, ok := in["scopes"]; ok {
+		s.fields["scopes"] = sortedScopes(scopes)
+	}
+	if c, ok := in["comment"]; ok {
+		s.fields["comment"] = c
+	}
+	cfResult(w, s.fields)
+}
+
+// sortedScopes returns scopes in the sorted order Cloudflare answers with.
+func sortedScopes(v any) []any {
+	var out []string
+	for _, s := range v.([]any) {
+		out = append(out, s.(string))
+	}
+	slices.Sort(out)
+	return toAny(out)
+}
+
+// toAny converts a string slice for a JSON answer.
+func toAny(in []string) []any {
+	out := make([]any, len(in))
+	for i, s := range in {
+		out[i] = s
+	}
+	return out
+}
+
+// byName returns the fields and value of the secret with name, and the number of patches so far.
+func (f *fakeSecretsStore) byName(name string) (fields map[string]any, value string, patches int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, s := range f.secrets {
+		if s.fields["name"] == name {
+			return maps.Clone(s.fields), s.value, f.patches
+		}
+	}
+	return nil, "", f.patches
+}
+
 // fakeCloud serves the fakes on one TLS server and routes every client to it, whatever
 // the host, so that the shipped descriptors run unchanged.
 type fakeCloud struct {
 	s3      *fakeS3
 	r2      *fakeR2
 	dns     *fakeDNS
+	secrets *fakeSecretsStore
 	pve     *fakeProxmox
 	widgets *fakeWidgets
 	srv     *httptest.Server
@@ -714,6 +847,7 @@ func newFakeCloud() *fakeCloud {
 		s3:      &fakeS3{buckets: map[string]*s3Bucket{}},
 		r2:      &fakeR2{buckets: map[string]*r2Bucket{}, recreateBlocked: map[string]bool{}},
 		dns:     &fakeDNS{records: map[string]map[string]any{}},
+		secrets: &fakeSecretsStore{secrets: map[string]*storeSecret{}},
 		pve:     &fakeProxmox{storages: map[string]*pveStorage{}},
 		widgets: &fakeWidgets{widgets: map[string]*widget{}},
 	}
@@ -727,6 +861,8 @@ func newFakeCloud() *fakeCloud {
 			fc.pve.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, "/client/v4/zones/"):
 			fc.dns.ServeHTTP(w, r)
+		case strings.Contains(r.URL.Path, "/secrets_store/"):
+			fc.secrets.ServeHTTP(w, r)
 		default:
 			fc.r2.ServeHTTP(w, r)
 		}

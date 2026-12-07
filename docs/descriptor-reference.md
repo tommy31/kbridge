@@ -53,6 +53,7 @@ spec:
 | `spec.params` | no | Map of placeholder name to expression. Names are identifiers other than `id`. |
 | `spec.headers` | no | Map of header name to string expression, sent with every request of the resource. |
 | `spec.authParams` | with `awsSigV4` | `service` and `region` expressions for request signing. |
+| `spec.secretRefs` | no | `forProvider` fields that name a key of a Kubernetes Secret, for write-only values such as a password. kbridge adds each field to the schema as `{name, key}`: do not declare it. See [Write-only values](#write-only-values). |
 | `spec.drift.interval` | no | Time between syncs, at least `30s`. Default `10m`. |
 | `spec.drift.policy` | no | Default drift policy of the kind: `Reapply`, `Alert` or `Ignore`. Default `Reapply`. A resource can override it. |
 | `spec.operations.read` | yes | `steps` and `observe`. |
@@ -104,6 +105,25 @@ Endpoint and path placeholders take their value from `params`, or from `id` in p
 - endpoint values must be lowercase DNS labels, so that a spec value cannot redirect requests to another host;
 - path values are percent-encoded, and empty, `.` and `..` values are rejected.
 
+### Write-only values
+
+Some APIs take a value they never return, such as the value of a Cloudflare Secrets Store secret. Such a value must not sit in the spec, where anyone who reads the resource would see it. `secretRefs` lists the `forProvider` fields that point to it instead:
+
+```yaml
+spec:
+  secretRefs: [valueSecretRef]
+  operations:
+    create:
+      steps:
+        - method: POST
+          path: /secrets
+          body: '{"name": spec.name, "value": secrets.valueSecretRef}'
+```
+
+The resource then sets `valueSecretRef: {name: api-key, key: value}`. On every sync, the controller reads that key from the Secret `api-key` of the namespace of the resource, and only if the Secret carries the annotation `kbridge.io/allow-export: "true"`. It records the version of the Secret in `status.secretVersions`, never the value, and calls `update` with the field in `changed` when the version differs. The read does not use a cache, so a new value is sent at the next sync, after at most the drift interval.
+
+kbridge cannot see a change of the value made outside it, since the API does not return the value. Deleting the resource does not read the Secret.
+
 ## Expressions
 
 Expressions use [CEL](https://cel.dev). They are type-checked at load time, and their evaluation cost is bounded.
@@ -118,6 +138,7 @@ Expressions use [CEL](https://cel.dev). They are type-checked at load time, and 
 | `changed` | list(string) | `update` | Mutable fields to converge. |
 | `observed` | map | `update` | Observed state before the update. |
 | `response` | map | provider `errorMessage` | Failed response: `status`, `headers`, `body`. |
+| `secrets` | map(string) | `create` and `update` steps | Value of each `secretRefs` field set in the spec. Validation refuses it anywhere else, so that a value never reaches the status, a URL or another call. |
 
 Extensions: optional values (`spec.?field.orValue(x)`, `?"key": spec.?field` in map literals), the string and list libraries, two-variable comprehensions (`transformList`, `transformMap`, `transformMapEntry`), and `toList(x)`. `toList` returns lists unchanged, `[]` for `null`, and wraps any other value in a list.
 

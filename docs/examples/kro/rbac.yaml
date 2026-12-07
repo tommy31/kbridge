@@ -12,13 +12,13 @@ rules:
   # controller fails with "cache sync timeout". Take the plural from the CRD kro creates:
   # kubectl get crd | grep kro.run (IngressDNS gives ingressdns).
   - apiGroups: [kro.run]
-    resources: [appbuckets, staticsites, backuptargets, webstorages, ingressdns]
+    resources: [appbuckets, staticsites, backuptargets, webstorages, ingressdns, workersecrets]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [kro.run]
-    resources: [appbuckets/status, staticsites/status, backuptargets/status, webstorages/status, ingressdns/status]
+    resources: [appbuckets/status, staticsites/status, backuptargets/status, webstorages/status, ingressdns/status, workersecrets/status]
     verbs: [get, update, patch]
-  - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, storage.proxmox.kbridge.io]
-    resources: [buckets, buckets/status, records, records/status, storages, storages/status]
+  - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, secretsstore.cloudflare.kbridge.io, storage.proxmox.kbridge.io]
+    resources: [buckets, buckets/status, records, records/status, storesecrets, storesecrets/status, storages, storages/status]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [""]
     resources: [configmaps]

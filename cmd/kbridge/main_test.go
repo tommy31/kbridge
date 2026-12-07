@@ -43,7 +43,7 @@ func TestRun(t *testing.T) {
 		{"missing directory flag", []string{"validate"}, 1, "", "--descriptors is required"},
 		{"unknown flag", []string{"validate", "--nope"}, 1, "", "flag provided but not defined"},
 		{"positional argument", []string{"validate", "--descriptors", providers, "--resources", "aws/s3-bucket", "cloudflare/r2-bucket"}, 1, "", "separate list items with commas"},
-		{"all resources", []string{"validate", "--descriptors", providers}, 0, "4 resource(s) valid", ""},
+		{"all resources", []string{"validate", "--descriptors", providers}, 0, "5 resource(s) valid", ""},
 		{"selected resource", []string{"validate", "--descriptors", providers, "--resources", " cloudflare/r2-bucket , "}, 0, "1 resource(s) valid", ""},
 		{"load error", []string{"validate", "--descriptors", providers, "--resources", "aws/nope"}, 1, "", `"aws/nope" not found`},
 		{"gen", []string{"gen", "--descriptors", providers, "--namespace", "infra"}, 0, "namespace: infra", ""},
