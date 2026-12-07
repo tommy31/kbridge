@@ -11,11 +11,11 @@ milestones:
   - title: "v0.1: proven on a real API"
     status: now
     when: December 2026
-    text: The S3 descriptor runs against AWS on an EKS cluster, starting with the v0.1.0-RC1 release candidate. What that run turns up is fixed before the v0.1.0 tag.
+    text: The Cloudflare R2 descriptor runs against the real API, starting with the v0.1.0-RC1 release candidate. What that run turns up is fixed before the v0.1.0 tag.
   - title: "v0.2: easy to install"
     status: next
     text: |
-      A Helm chart for kbridge, with the image, the pull secret, the enabled resources and the Pod Identity or IRSA role as values.
+      A Helm chart for kbridge, with the image, the pull secret, the enabled resources and the Pod Identity or IRSA role as values. The S3 descriptor runs against AWS on an EKS cluster installed with it.
 
       Descriptors load from a ConfigMap, so adding one no longer means rebuilding the image. The `ProviderConfig` sets the API address, so a self-hosted API such as Proxmox VE needs no rebuild either, and its descriptor runs against a real cluster.
   - title: "v0.3: composable"
@@ -27,7 +27,7 @@ milestones:
   - title: "v0.4: Cloudflare DNS and zones"
     status: later
     text: |
-      DNS records of every common type, with the proxy toggle, the TTL and a comment. The R2 descriptor runs against the real API.
+      DNS records of every common type, with the proxy toggle, the TTL and a comment.
 
       Zone settings follow, such as the SSL mode, Always Use HTTPS and the minimum TLS version, then redirect and cache rules. A zone has them from the start, so kbridge learns to manage resources that it configures but never creates or deletes.
   - title: "v0.5: Cloudflare Workers and KV"
