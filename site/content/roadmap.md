@@ -9,9 +9,9 @@ milestones:
     status: done
     text: A single controller runs every resource kind that a descriptor describes, with drift policies, adoption and deletion. Adding a resource kind needs no Go code.
   - title: "v0.1: proven on a real API"
-    status: now
+    status: done
     when: December 2026
-    text: The Cloudflare R2 descriptor runs against the real API, starting with the v0.1.0-RC1 release candidate. What that run turns up is fixed before the v0.1.0 tag.
+    text: The Cloudflare R2 descriptor ran against the real API through three release candidates. The descriptor needed no change, and the five controller bugs the run found were fixed before the v0.1.0 tag.
   - title: "v0.2: easy to install"
     status: next
     text: |

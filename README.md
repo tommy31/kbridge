@@ -4,7 +4,7 @@ kbridge is a single, generic Kubernetes controller that manages objects in exter
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The shipped descriptors (AWS S3 bucket, Cloudflare R2 bucket, Proxmox VE storage) pass the integration tests against API fakes; they have not run against the real APIs yet.
+Status: early development. The Cloudflare R2 bucket descriptor has run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet.
 
 ## How it works
 
