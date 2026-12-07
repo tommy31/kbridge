@@ -747,13 +747,36 @@ var kroSamples = map[string]string{
 	"${schema.spec.prefix}":        "acme-web",
 	"${schema.spec.region}":        "eu-west-3",
 	"${schema.spec.jurisdiction}":  "eu",
+	"${schema.spec.app}":           "acme",
+	"${schema.spec.site}":          "acme",
+	"${schema.spec.storage}":       "kb-backups",
+	"${schema.spec.path}":          "/srv/kb-backups",
 }
 
 // TestKroExample checks that the kbridge templates of the kro example, with their expressions
 // replaced by sample values, are valid resources of the generated CRDs.
-func TestKroExample(t *testing.T) {
+// TestKroExamples dry-runs the kbridge templates of every ResourceGraphDefinition example
+// against the generated CRDs.
+func TestKroExamples(t *testing.T) {
 	requireEnv(t)
-	raw, err := os.ReadFile("../../docs/examples/kro/web-storage-rgd.yaml")
+	files, err := filepath.Glob("../../docs/examples/kro/*-rgd.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("kro examples %v: %v", files, err)
+	}
+	for _, f := range files {
+		t.Run(filepath.Base(f), func(t *testing.T) {
+			if checked := checkKroTemplates(t, f); checked == 0 {
+				t.Fatal("the example holds no kbridge template")
+			}
+		})
+	}
+}
+
+// checkKroTemplates substitutes sample values into the kbridge templates of an RGD file,
+// dry-runs them and returns how many it checked.
+func checkKroTemplates(t *testing.T, file string) int {
+	t.Helper()
+	raw, err := os.ReadFile(file) // #nosec G304 -- paths come from a glob over docs/examples/kro.
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -780,9 +803,7 @@ func TestKroExample(t *testing.T) {
 		}
 		checked++
 	}
-	if checked != 2 {
-		t.Fatalf("checked %d kbridge templates, want 2", checked)
-	}
+	return checked
 }
 
 // substituteKro replaces the kro expressions of a template with their sample values, and fails

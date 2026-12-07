@@ -1,0 +1,43 @@
+# A BackupTarget API: the storage name and directory given to the instance create a Proxmox VE
+# storage for backups; the storage name and the path Proxmox VE reports go to a ConfigMap.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: backup-target
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: BackupTarget
+    spec:
+      storage: string | required=true pattern="^[a-z][a-z0-9-]{1,30}$" description="Proxmox VE storage name"
+      path: string | required=true pattern="^/" description="Directory on every node"
+    status:
+      storageName: ${storage.metadata.annotations["kbridge.io/external-name"]}
+      path: ${storage.status.atProvider.path}
+  resources:
+    - id: storage
+      readyWhen:
+        - ${storage.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: storage.proxmox.kbridge.io/v1alpha1
+        kind: Storage
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: proxmox-lab
+          forProvider:
+            name: ${schema.spec.storage}
+            type: dir
+            path: ${schema.spec.path}
+            content: [backup]
+    - id: config
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-storage
+          namespace: ${schema.metadata.namespace}
+        data:
+          BACKUP_STORAGE: ${storage.metadata.annotations["kbridge.io/external-name"]}
+          BACKUP_PATH: ${storage.status.atProvider.path}

@@ -73,7 +73,7 @@ Every generated CRD has the same top-level shape. Only `forProvider` depends on 
 | `spec.driftPolicy` | no | descriptor's policy, `Reapply` for the shipped ones | `Reapply`, `Alert` or `Ignore`. See [Drift](#drift). |
 | `spec.deletionPolicy` | no | `Delete` | `Delete` removes the external object with the resource; `Orphan` keeps it. |
 
-Examples: [`s3-bucket.yaml`](examples/s3-bucket.yaml), [`r2-bucket.yaml`](examples/r2-bucket.yaml), [`proxmox-storage.yaml`](examples/proxmox-storage.yaml).
+Examples: [`s3-bucket.yaml`](examples/s3-bucket.yaml), [`r2-bucket.yaml`](examples/r2-bucket.yaml) and the other R2 examples of [Cloudflare R2 buckets](cloudflare-r2.md#examples), [`proxmox-storage.yaml`](examples/proxmox-storage.yaml).
 
 ```bash
 kubectl -n web get buckets.s3.aws.kbridge.io

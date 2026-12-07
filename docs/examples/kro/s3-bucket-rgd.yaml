@@ -1,0 +1,44 @@
+# An AppBucket API: the app name and region given to the instance become the bucket name, its
+# region and a tag; the bucket name and region kbridge reports go to a ConfigMap for the app.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: app-bucket
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: AppBucket
+    spec:
+      app: string | required=true pattern="^[a-z0-9][a-z0-9-]{1,40}[a-z0-9]$" description="Application name"
+      region: string | default="eu-west-3" description="AWS region of the bucket"
+    status:
+      bucketName: ${bucket.metadata.annotations["kbridge.io/external-name"]}
+      bucketRegion: ${bucket.status.atProvider.region}
+  resources:
+    - id: bucket
+      readyWhen:
+        - ${bucket.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: s3.aws.kbridge.io/v1alpha1
+        kind: Bucket
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: aws-prod
+          forProvider:
+            name: ${schema.spec.app}-assets
+            region: ${schema.spec.region}
+            versioning: Enabled
+            tags:
+              app: ${schema.spec.app}
+    - id: config
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-bucket
+          namespace: ${schema.metadata.namespace}
+        data:
+          BUCKET_NAME: ${bucket.metadata.annotations["kbridge.io/external-name"]}
+          BUCKET_REGION: ${bucket.status.atProvider.region}

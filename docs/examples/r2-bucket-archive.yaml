@@ -1,0 +1,15 @@
+# Archive bucket kept in the EU: new objects default to Infrequent Access, and a storage class
+# changed in the dashboard is set back. The bucket survives the deletion of the resource.
+apiVersion: r2.cloudflare.kbridge.io/v1alpha1
+kind: Bucket
+metadata:
+  name: archive
+  namespace: web
+spec:
+  providerConfigRef: cloudflare-prod
+  deletionPolicy: Orphan
+  forProvider:
+    name: acme-web-archive
+    jurisdiction: eu
+    locationHint: weur
+    storageClass: InfrequentAccess

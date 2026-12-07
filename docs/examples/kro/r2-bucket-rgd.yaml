@@ -1,0 +1,42 @@
+# A StaticSite API: the site name and jurisdiction given to the instance configure an R2 bucket;
+# the bucket name and the jurisdiction Cloudflare reports go to a ConfigMap for the site.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: static-site
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: StaticSite
+    spec:
+      site: string | required=true pattern="^[a-z0-9][a-z0-9-]{1,40}[a-z0-9]$" description="Site name"
+      jurisdiction: string | default="eu" enum="default,eu,us" description="R2 jurisdiction of the bucket"
+    status:
+      bucketName: ${bucket.metadata.annotations["kbridge.io/external-name"]}
+      jurisdiction: ${bucket.status.atProvider.jurisdiction}
+  resources:
+    - id: bucket
+      readyWhen:
+        - ${bucket.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: r2.cloudflare.kbridge.io/v1alpha1
+        kind: Bucket
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: cloudflare-prod
+          forProvider:
+            name: ${schema.spec.site}-static
+            jurisdiction: ${schema.spec.jurisdiction}
+            storageClass: Standard
+    - id: config
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-bucket
+          namespace: ${schema.metadata.namespace}
+        data:
+          R2_BUCKET: ${bucket.metadata.annotations["kbridge.io/external-name"]}
+          R2_JURISDICTION: ${bucket.status.atProvider.jurisdiction}

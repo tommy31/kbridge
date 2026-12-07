@@ -28,6 +28,18 @@ The `observedGeneration` check makes a condition count only once kbridge has pro
 
 Under the `Alert` drift policy, drift sets `Synced` to `False` and keeps it there until someone fixes the external object or the spec. A `readyWhen` on `Synced` then blocks every dependent resource for that time: use `Ready` alone when dependents only need the object to exist.
 
+## One example per resource
+
+Each shipped resource has a short graph that passes instance values into the kbridge resource, then reads its external name and `status.atProvider` back into a ConfigMap and the instance status:
+
+| Resource | Example | Values in | Values out |
+|---|---|---|---|
+| S3 bucket | [`s3-bucket-rgd.yaml`](examples/kro/s3-bucket-rgd.yaml) | `app`, `region` | bucket name, region |
+| R2 bucket | [`r2-bucket-rgd.yaml`](examples/kro/r2-bucket-rgd.yaml) | `site`, `jurisdiction` | bucket name, jurisdiction |
+| Proxmox VE storage | [`proxmox-storage-rgd.yaml`](examples/kro/proxmox-storage-rgd.yaml) | `storage`, `path` | storage name, path |
+
+The test suite checks the kbridge templates of every example against the generated CRDs.
+
 ## Example: a WebStorage API
 
 [`web-storage-rgd.yaml`](examples/kro/web-storage-rgd.yaml) defines a `WebStorage` kind with three resources:
