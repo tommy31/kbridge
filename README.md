@@ -128,13 +128,13 @@ make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 
 `.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags:
 
-1. `check`: formatting, then `make vet lint cover test-worker`.
-2. `image`: builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance. Pull requests stop there; `main` and tags publish it to `ghcr.io/tommy31/kbridge`.
+1. `check`, on every run: formatting, then `make vet lint cover test-worker`.
+2. `image`, on `v*` tags only: builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance and publishes it to `ghcr.io/tommy31/kbridge`. Pull requests and `main` build no image.
 
-| Event | Image tags |
+| Tag | Image tags |
 |---|---|
-| push to `main` | `main`, `sha-<commit>` |
-| tag `v1.2.3` | `1.2.3`, `1.2`, `sha-<commit>` |
+| `v1.2.3` | `1.2.3`, `1.2`, `latest`, `sha-<commit>` |
+| `v1.2.3-RC1.<commit>` (pre-release) | `1.2.3-RC1.<commit>`, `sha-<commit>` |
 
 To release a version, tag a commit of `main`:
 
