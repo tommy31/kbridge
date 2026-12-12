@@ -1,5 +1,4 @@
-# An AppBucket API: the app name and region given to the instance become the bucket name, its
-# region and a tag; the bucket name and region kbridge reports go to a ConfigMap for the app.
+# This AppBucket API names, places and tags an S3 bucket after the app, and publishes its name and region in a ConfigMap.
 apiVersion: kro.run/v1alpha1
 kind: ResourceGraphDefinition
 metadata:

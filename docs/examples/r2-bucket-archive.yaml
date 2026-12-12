@@ -1,5 +1,4 @@
-# Archive bucket kept in the EU: new objects default to Infrequent Access, and a storage class
-# changed in the dashboard is set back. The bucket survives the deletion of the resource.
+# This EU archive bucket defaults to Infrequent Access, reverts a storage class changed in the dashboard and outlives the resource.
 apiVersion: r2.cloudflare.kbridge.io/v1alpha1
 kind: Bucket
 metadata:

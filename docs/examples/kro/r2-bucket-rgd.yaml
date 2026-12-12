@@ -1,5 +1,4 @@
-# A StaticSite API: the site name and jurisdiction given to the instance configure an R2 bucket;
-# the bucket name and the jurisdiction Cloudflare reports go to a ConfigMap for the site.
+# This StaticSite API configures an R2 bucket and publishes its name and jurisdiction in a ConfigMap for the site.
 apiVersion: kro.run/v1alpha1
 kind: ResourceGraphDefinition
 metadata:

@@ -1,12 +1,4 @@
-/**
- * HTTP Basic authentication in front of the site's static assets.
- *
- * Secrets (Settings > Variables and Secrets, type "Secret"):
- *   SITE_PASSWORD  password. Required.
- *   SITE_USER      user name. Optional, "kbridge" by default.
- *
- * Without SITE_PASSWORD every request is refused: a closed site beats an open one.
- */
+/** HTTP Basic authentication protects the static assets of the site with the SITE_USER and SITE_PASSWORD secrets. */
 
 const REALM = "kbridge";
 const DEFAULT_USER = "kbridge";
@@ -56,6 +48,7 @@ function unauthorized() {
 export default {
   /** Serves the assets to authenticated requests only. */
   async fetch(request, env) {
+    // A closed site beats an open one.
     if (!env.SITE_PASSWORD) {
       return new Response("Incomplete configuration: the SITE_PASSWORD secret is missing.\n", {
         status: 503,

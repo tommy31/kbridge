@@ -1,6 +1,4 @@
-# Cases of the aws/s3-bucket descriptor, run by kbridge test. S3 answers in XML; the bodies
-# below are the documents S3 returns. A query without value goes out as /?versioning=, the
-# canonical form that SigV4 signs.
+# S3 answers in XML, and a query without value goes out as /?versioning=, the canonical form that SigV4 signs.
 apiVersion: kbridge.io/v1alpha1
 kind: ResourceTest
 metadata:

@@ -1,5 +1,4 @@
-# Cloudflare API token from the Secret kbridge/cloudflare-token (key token). The R2 bucket
-# descriptor reads the account identifier from values.accountId.
+# The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
 apiVersion: kbridge.io/v1alpha1
 kind: ProviderConfig
 metadata:

@@ -1,5 +1,4 @@
-# A WebStorage API built with kro from kbridge resources: an S3 bucket and an R2 bucket created
-# in parallel, then a ConfigMap filled with their outputs once both are ready.
+# This WebStorage API creates an S3 bucket and an R2 bucket in parallel, then fills a ConfigMap with their outputs.
 apiVersion: kro.run/v1alpha1
 kind: ResourceGraphDefinition
 metadata:
@@ -36,8 +35,7 @@ spec:
             region: ${schema.spec.region}
             versioning: Enabled
     - id: static
-      # Under the Alert policy, drift sets Synced to False: waiting on Synced would block the
-      # ConfigMap until someone fixes the bucket, so only existence counts here.
+      # Under the Alert policy, drift sets Synced to False, which would block the ConfigMap, so only existence counts here.
       readyWhen:
         - ${static.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
       template:

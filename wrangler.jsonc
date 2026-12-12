@@ -1,16 +1,16 @@
 {
-  // Must match the Worker name connected in the Cloudflare dashboard.
+  // The name must match the Worker connected in the Cloudflare dashboard.
   "name": "kbridge",
   "compatibility_date": "2026-12-05",
-  // Builds the site before every deploy, locally and in Workers Builds alike.
+  // This command builds the site before every deploy, locally and in Workers Builds alike.
   "build": {
     "command": "hugo --source site --minify --gc"
   },
-  // Basic authentication in front of every asset: see site/worker/index.mjs.
+  // The Worker authenticates every request before it serves an asset.
   "main": "site/worker/index.mjs",
   "assets": {
     "directory": "./site/public",
-    // Lets the Worker serve the files once the request is authenticated.
+    // The binding lets the Worker serve the files once the request is authenticated.
     "binding": "ASSETS",
     // Without it, assets would be served before the Worker and bypass authentication.
     "run_worker_first": true,
@@ -19,9 +19,7 @@
   },
   "workers_dev": true,
   "preview_urls": true,
-  // Required by "wrangler preview", the non-production branch deploy command of Workers
-  // Builds. Empty: previews inherit the top-level settings. Their SITE_PASSWORD secret is
-  // set once in the Preview base config of the dashboard.
+  // "wrangler preview" requires this block, even empty; the SITE_PASSWORD of previews is set in the Preview base config of the dashboard.
   "previews": {},
   "observability": {
     "enabled": true

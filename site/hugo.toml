@@ -5,12 +5,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
 
 [params]
   description = "One Kubernetes controller for any HTTP API. Describe a resource in YAML; kbridge creates it, keeps it in sync and catches drift."
-  # Repository hosting kbridge. Links to source files and "Edit this page" point there.
+  # Links to source files and "Edit this page" point to this repository.
   repo = "https://github.com/tommy31/kbridge"
   branch = "main"
 
-  # Documentation pages after the overview (README.md), in sidebar order.
-  # file is the name of the page in docs/, without .md.
+  # The sidebar lists these pages in order after the overview (README.md); file is the name of the page in docs/, without .md.
   [[params.docs]]
     file = "operating"
     title = "Operating kbridge"
@@ -40,8 +39,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Composing with kro"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
 
-  # Shipped resources shown on the home page, grouped by category in the order of first
-  # appearance. Paths are relative to the mounted assets.
+  # The home page shows these resources, grouped by category in order of first appearance; paths are relative to the mounted assets.
   [[params.providers]]
     id = "s3"
     category = "AWS"
@@ -104,8 +102,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
 [module]
   [module.hugoVersion]
     min = "0.158.0"
-  # The documentation is the repository's own Markdown: README.md becomes the docs
-  # overview and docs/*.md the other pages, so the site never holds a second copy.
+  # The documentation is the repository's own Markdown, so that the site never holds a second copy.
   [[module.mounts]]
     source = "../README.md"
     target = "content/docs/_index.md"
@@ -113,7 +110,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     source = "../docs"
     target = "content/docs"
     files = ["! examples/**"]
-  # Pages of the site itself, such as the roadmap.
+  # This mount holds the pages of the site itself, such as the roadmap.
   [[module.mounts]]
     source = "content"
     target = "content"

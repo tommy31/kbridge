@@ -1,4 +1,3 @@
-{{- /* Returns the path of a page's source file relative to the repository root, the parent
-of the site directory: for example README.md or docs/operating.md. */ -}}
+{{- /* The repository root is the parent of the site directory, hence paths such as docs/operating.md. */ -}}
 {{- $root := printf "%s/" (path.Dir hugo.WorkingDir) -}}
 {{- return strings.TrimPrefix $root .File.Filename -}}

@@ -1,5 +1,4 @@
-# Smallest R2 bucket: default jurisdiction, Cloudflare's default location and storage class,
-# drift reverted (Reapply) and bucket deleted with the resource (Delete).
+# This smallest R2 bucket takes every default: drift is reverted (Reapply) and the bucket is deleted with the resource (Delete).
 apiVersion: r2.cloudflare.kbridge.io/v1alpha1
 kind: Bucket
 metadata:

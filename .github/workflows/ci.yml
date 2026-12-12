@@ -34,8 +34,7 @@ jobs:
       # make fmt rewrites files: a diff afterwards means unformatted code was committed.
       - name: Formatting
         run: make fmt && git diff --exit-code
-      # Lint, tests with the race detector against envtest, coverage threshold and the
-      # site Worker tests. A stale deploy/generated.yaml fails the tests.
+      # A stale deploy/generated.yaml fails the tests.
       - name: Checks
         run: make vet lint cover test-worker
 
@@ -53,8 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # A v1.2.3 tag gives 1.2.3, 1.2 and latest; a pre-release such as v1.2.3-RC1 gives 1.2.3-RC1.
-      # Both also give sha-<commit>.
+      # A v1.2.3 tag gives 1.2.3, 1.2, latest and sha-<commit>; a pre-release such as v1.2.3-RC1 gives 1.2.3-RC1 and sha-<commit>.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:

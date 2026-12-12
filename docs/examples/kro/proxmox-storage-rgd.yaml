@@ -1,5 +1,4 @@
-# A BackupTarget API: the storage name and directory given to the instance create a Proxmox VE
-# storage for backups; the storage name and the path Proxmox VE reports go to a ConfigMap.
+# This BackupTarget API creates a Proxmox VE storage for backups and publishes its name and path in a ConfigMap.
 apiVersion: kro.run/v1alpha1
 kind: ResourceGraphDefinition
 metadata:

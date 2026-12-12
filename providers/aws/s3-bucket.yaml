@@ -47,7 +47,7 @@ spec:
         - name: tags
           method: GET
           path: /?tagging
-          # NoSuchTagSet: the bucket exists but has no tag.
+          # NoSuchTagSet means that the bucket exists but has no tag.
           accept: [404]
       observe: >-
         {

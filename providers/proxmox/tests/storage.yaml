@@ -1,4 +1,3 @@
-# Cases of the proxmox/storage descriptor, run by kbridge test.
 apiVersion: kbridge.io/v1alpha1
 kind: ResourceTest
 metadata:

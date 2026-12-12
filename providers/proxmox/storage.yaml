@@ -25,7 +25,7 @@ spec:
         type:
           type: string
           enum: [dir, nfs]
-        # Directory on each node for dir, mount point for nfs (default /mnt/pve/<name>).
+        # The path is a directory on each node for dir, and a mount point for nfs (default /mnt/pve/<name>).
         path:
           type: string
           pattern: '^/'
@@ -47,14 +47,12 @@ spec:
     storage: spec.name
   operations:
     read:
-      # Proxmox answers 500, not 404, for a missing storage, which a real failure would
-      # also produce. The list tells them apart: a missing name means the storage is gone.
+      # Proxmox answers 500 for a missing storage as for a real failure, so the list tells them apart.
       steps:
         - name: list
           method: GET
           path: /storage
-      # Proxmox returns content in any order: observe lists it in spec order, followed by
-      # the types the spec lacks, so that only a different set counts as drift.
+      # Proxmox returns content in any order, so observe lists it in spec order, lest order alone count as drift.
       observe: >-
         steps.list.body.data.filter(s, s.storage == spec.name).map(s, dyn({
           "type": s.type,

@@ -1,5 +1,4 @@
-# A proxied CNAME in the zone given by its ID. Cloudflare assigns the record identifier, which
-# kbridge stores in the kbridge.io/external-name annotation.
+# Cloudflare assigns the identifier of this proxied CNAME, which kbridge stores in the kbridge.io/external-name annotation.
 apiVersion: dns.cloudflare.kbridge.io/v1alpha1
 kind: Record
 metadata:

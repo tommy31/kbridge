@@ -1,5 +1,4 @@
-# Cases of the cloudflare/r2-bucket descriptor, run by kbridge test. Responses follow what
-# the real API answered.
+# The responses are those of the real API.
 apiVersion: kbridge.io/v1alpha1
 kind: ResourceTest
 metadata:
