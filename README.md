@@ -138,6 +138,10 @@ make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 
 `make test` runs the Go tests, which include the `ResourceTest` cases of every shipped descriptor. It downloads the Kubernetes API server binaries for envtest and fails if it cannot. The controller integration tests run the shipped descriptors against fake S3, R2, Cloudflare DNS, Secrets Store and Proxmox VE APIs, and against a fake API that assigns identifiers on create. They need no cloud account and touch no cluster.
 
+### Site
+
+`sh site/build.sh` builds the site into `site/public`. On Linux, such as in Workers Builds, it downloads the Hugo version pinned in the script and checks its checksum, so no build setting of the Cloudflare dashboard decides the version; elsewhere it uses the `hugo` of your `PATH`, which must satisfy `module.hugoVersion` in `site/hugo.toml`. To change the version, edit `HUGO_VERSION` and the two checksums of the script, which `hugo_<version>_checksums.txt` of the Hugo release gives.
+
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags:
