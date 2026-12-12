@@ -1,0 +1,99 @@
+# This LabNetwork API builds an isolated VLAN on a UniFi gateway: a zone, a network in it, and two firewall policies.
+# Each resource names the one before it through its observed state, so that kro creates them in order and deletes them in reverse.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: lab-network
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: LabNetwork
+    spec:
+      name: string | required=true description="Name of the zone and of the network on the gateway"
+      vlanId: integer | required=true minimum=2 maximum=4009 description="VLAN of the network"
+      gateway: string | required=true description="IPv4 address of the gateway on the network, such as 10.99.0.1; the network is its /24"
+      dhcpStart: string | required=true description="First address the DHCP server leases"
+      dhcpStop: string | required=true description="Last address the DHCP server leases"
+    status:
+      zoneId: ${zone.metadata.annotations["kbridge.io/external-name"]}
+      networkId: ${network.metadata.annotations["kbridge.io/external-name"]}
+  resources:
+    - id: zone
+      readyWhen:
+        - ${zone.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Zone
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: unifi-home
+          forProvider:
+            name: ${schema.spec.name}
+    - id: network
+      readyWhen:
+        - ${network.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: network.unifi.kbridge.io/v1alpha1
+        kind: Network
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: unifi-home
+          forProvider:
+            name: ${schema.spec.name}
+            vlanId: ${schema.spec.vlanId}
+            zone: ${zone.status.atProvider.name}
+            hostIpAddress: ${schema.spec.gateway}
+            prefixLength: 24
+            dhcp:
+              mode: SERVER
+              ipAddressRange:
+                start: ${schema.spec.dhcpStart}
+                stop: ${schema.spec.dhcpStop}
+    - id: internet
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Policy
+        metadata:
+          name: ${schema.metadata.name}-internet
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: unifi-home
+          forProvider:
+            name: Allow ${schema.spec.name} to the internet
+            action: ALLOW
+            allowReturnTraffic: true
+            ipVersion: IPV4
+            protocol: ALL
+            source:
+              zone: ${zone.status.atProvider.name}
+              networks:
+                - ${network.status.atProvider.name}
+            destination:
+              zone: External
+    - id: internal
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Policy
+        metadata:
+          name: ${schema.metadata.name}-internal
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: unifi-home
+          # A change made on the gateway in an emergency stays until someone settles it in Git.
+          driftPolicy: Alert
+          forProvider:
+            name: Block ${schema.spec.name} to Internal
+            action: BLOCK
+            ipVersion: IPV4
+            protocol: ALL
+            loggingEnabled: true
+            source:
+              zone: ${zone.status.atProvider.name}
+              networks:
+                - ${network.status.atProvider.name}
+            destination:
+              zone: Internal

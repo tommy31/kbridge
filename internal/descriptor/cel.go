@@ -93,7 +93,25 @@ func newEnv() (*cel.Env, error) {
 		ext.TwoVarComprehensions(),
 		cel.Function("toList", cel.Overload("toList_dyn",
 			[]*cel.Type{cel.DynType}, cel.ListType(cel.DynType), cel.UnaryBinding(toList))),
+		cel.Function("merge", cel.Overload("merge_map_map",
+			[]*cel.Type{dynMap, dynMap}, dynMap, cel.BinaryBinding(merge))),
 	)
+}
+
+// merge lets an update send back the fields of an object that the spec does not manage, with those it manages on top.
+func merge(base, patch ref.Val) ref.Val {
+	out := map[ref.Val]ref.Val{}
+	for _, m := range []ref.Val{base, patch} {
+		mapper, ok := m.(traits.Mapper)
+		if !ok {
+			return types.NewErr("merge: got %s, want a map", m.Type().TypeName())
+		}
+		for it := mapper.Iterator(); it.HasNext() == types.True; {
+			k := it.Next()
+			out[k] = mapper.Get(k)
+		}
+	}
+	return types.NewRefValMap(types.DefaultTypeAdapter, out)
 }
 
 // toList lets an expression iterate over an XML element, which decodes as a single value when it is not repeated.

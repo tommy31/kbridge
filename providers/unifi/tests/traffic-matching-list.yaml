@@ -1,0 +1,122 @@
+# The read responses have the form the real API of UniFi Network 11.1.61 returns for IPv4 lists; the other types follow its specification.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: traffic-matching-list
+spec:
+  resource: unifi/traffic-matching-list
+  endpoint: https://unifi.example.internal/proxy/network/integration/v1
+  config: {siteId: 88f7af54-98f8-306a-a1c7-c9349722b1f6}
+  cases:
+    - name: create an IPv4 list with an address, a subnet and a range
+      operation: create
+      spec: {name: Lab, type: IPV4_ADDRESSES, items: [10.99.0.10, 10.99.0.0/24, 10.99.1.10-10.99.1.20]}
+      calls:
+        - expect:
+            method: POST
+            host: unifi.example.internal
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists
+            headers: {X-API-KEY: test-token}
+            body:
+              type: IPV4_ADDRESSES
+              name: Lab
+              items:
+                - {type: IP_ADDRESS, value: 10.99.0.10}
+                - {type: SUBNET, value: 10.99.0.0/24}
+                - {type: IP_ADDRESS_RANGE, start: 10.99.1.10, stop: 10.99.1.20}
+          respond:
+            status: 201
+            body: {type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: Lab, items: [{type: IP_ADDRESS, value: 10.99.0.10}, {type: SUBNET, value: 10.99.0.0/24}, {type: IP_ADDRESS_RANGE, start: 10.99.1.10, stop: 10.99.1.20}]}
+      want: {id: bf46122b-2055-4a99-a270-0cf018556b50}
+
+    - name: create a port list sends numbers
+      operation: create
+      spec: {name: Web, type: PORTS, items: ["443", "8000-8100"]}
+      calls:
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists
+            body: {type: PORTS, name: Web, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}
+          respond:
+            status: 201
+            body: {type: PORTS, id: bf46122b-2055-4a99-a270-0cf018556b50, name: Web, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}
+      want: {id: bf46122b-2055-4a99-a270-0cf018556b50}
+
+    - name: read lists the items in spec order
+      operation: read
+      spec: {name: VPN external, type: IPV4_ADDRESSES, items: [192.168.12.0/24, 192.168.11.0/24]}
+      id: bf46122b-2055-4a99-a270-0cf018556b50
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50}
+          respond:
+            status: 200
+            body: {type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: VPN external, items: [{type: SUBNET, value: 192.168.11.0/24}, {type: SUBNET, value: 192.168.12.0/24}]}
+      want:
+        observed: {name: VPN external, type: IPV4_ADDRESSES, items: [192.168.12.0/24, 192.168.11.0/24]}
+
+    - name: read a port list as strings
+      operation: read
+      spec: {name: Web, type: PORTS, items: ["443", "8000-8100"]}
+      id: bf46122b-2055-4a99-a270-0cf018556b50
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50}
+          respond:
+            status: 200
+            body: {type: PORTS, id: bf46122b-2055-4a99-a270-0cf018556b50, name: Web, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}
+      want:
+        observed: {name: Web, type: PORTS, items: ["443", "8000-8100"]}
+
+    - name: a deleted list reads as absent
+      operation: read
+      spec: {name: Lab, type: IPV4_ADDRESSES, items: [10.99.0.0/24]}
+      id: bf46122b-2055-4a99-a270-0cf018556b50
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50}
+          respond:
+            status: 404
+            body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}
+      want: {absent: true}
+
+    - name: sync removes an item added in the UniFi interface
+      operation: sync
+      spec: {name: Lab, type: IPV4_ADDRESSES, items: [10.99.0.0/24]}
+      id: bf46122b-2055-4a99-a270-0cf018556b50
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50}
+          respond:
+            status: 200
+            body: {type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: Lab, items: [{type: SUBNET, value: 10.99.0.0/24}, {type: SUBNET, value: 10.98.0.0/24}]}
+        - expect:
+            method: PUT
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50
+            body: {type: IPV4_ADDRESSES, name: Lab, items: [{type: SUBNET, value: 10.99.0.0/24}]}
+          respond:
+            status: 200
+            body: {type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: Lab, items: [{type: SUBNET, value: 10.99.0.0/24}]}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50}
+          respond:
+            status: 200
+            body: {type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: Lab, items: [{type: SUBNET, value: 10.99.0.0/24}]}
+      want:
+        changed: [items]
+        observed: {name: Lab, type: IPV4_ADDRESSES, items: [10.99.0.0/24]}
+
+    - name: an API error carries its code and message
+      operation: create
+      spec: {name: Lab, type: IPV4_ADDRESSES, items: [10.99.0.0/24]}
+      calls:
+        - expect: {method: POST, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists}
+          respond:
+            status: 400
+            body: {statusCode: 400, statusName: BAD_REQUEST, code: api.request.argument-invalid, message: Invalid request}
+      want: {error: "api.request.argument-invalid: Invalid request"}
+
+    - name: delete accepts a list already gone
+      operation: delete
+      spec: {name: Lab, type: IPV4_ADDRESSES, items: [10.99.0.0/24]}
+      id: bf46122b-2055-4a99-a270-0cf018556b50
+      calls:
+        - expect: {method: DELETE, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50}
+          respond:
+            status: 404
+            body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}
