@@ -40,6 +40,7 @@ spec:
 - A decision on the certificate, as [Self-hosted APIs](operating.md#self-hosted-apis) explains: a new cluster has a self-signed one, which kbridge refuses.
 - A storage for guest disks, such as `local-lvm`.
 - For a cloud image, a storage that accepts the `import` content, and the image on it. The web interface downloads one under *Storage > Import > Download from URL*.
+- For a clone, a template on the same node, without a cloud-init drive.
 - An API token with the privileges that [Creating the API token](#creating-the-api-token) lists.
 
 ## Creating the API token
@@ -48,7 +49,7 @@ Create a dedicated user and its token on a node. The role lets kbridge create, c
 
 ```bash
 pveum user add kbridge@pve --comment "kbridge controller"
-pveum role add KbridgeGuests --privs "VM.Allocate,VM.Audit,VM.PowerMgmt,VM.Config.CDROM,VM.Config.CPU,VM.Config.Cloudinit,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,Datastore.AllocateSpace,Datastore.Audit,SDN.Use"
+pveum role add KbridgeGuests --privs "VM.Allocate,VM.Audit,VM.Clone,VM.PowerMgmt,VM.Config.CDROM,VM.Config.CPU,VM.Config.Cloudinit,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,Datastore.AllocateSpace,Datastore.Audit,SDN.Use"
 pveum acl modify /vms --users kbridge@pve --roles KbridgeGuests
 pveum acl modify /storage --users kbridge@pve --roles KbridgeGuests
 pveum acl modify /sdn/zones/localnetwork --users kbridge@pve --roles KbridgeGuests
@@ -71,6 +72,7 @@ pveum user token add kbridge@pve kbridge --privsep 0
 | `diskSize` | yes | grows only | Size of the boot disk in GiB. |
 | `image` | no | no | Volume the boot disk starts as a copy of, such as `local:import/noble-server-cloudimg-amd64.qcow2`. Without it the disk is empty. |
 | `iso` | no | yes | ISO volume in a CD drive, such as `local:iso/debian-13.iso`, which the guest boots from while its disk is empty. |
+| `clone` | no | no | Guest ID of a template the guest starts as a full copy of. It keeps the devices of the template, gets a cloud-init drive on `ide2`, and excludes `image` and `iso`. |
 | `bridge` | yes | yes | Bridge of the network device, such as `vmbr0`. |
 | `vlan` | no | yes | VLAN tag of the network device, 1 to 4094. |
 | `ciUser` | no | yes | User that cloud-init configures. |
@@ -87,12 +89,12 @@ A field left out is not managed: kbridge neither sets it nor reports a change ma
 
 `status.atProvider` also gives `macAddress`, the MAC address Proxmox VE assigned to the network device, for a DHCP reservation or a DNS record.
 
-Every guest gets a VirtIO SCSI controller, one VirtIO network device, a serial console, the Linux guest type and a cloud-init drive. Not managed: more disks or network devices, IPv6 cloud-init addresses, UEFI, PCI passthrough, templates, clones, snapshots, migration and LXC containers.
+A guest created without `clone` gets a VirtIO SCSI controller, one VirtIO network device, a serial console, the Linux guest type and a cloud-init drive. Not managed: more disks or network devices, IPv6 cloud-init addresses, UEFI, PCI passthrough, linked clones, templates, snapshots, migration and LXC containers.
 
 ## Behaviour to know
 
 - **Tasks.** Proxmox VE runs each guest operation as a task. kbridge waits for the task, up to 15 minutes, before the next call, and a failed task fails the sync with its exit status. See [Asynchronous work](descriptor-reference.md#asynchronous-work).
-- **Disk.** A disk imported from an image has the size of the image, so kbridge grows it to `diskSize` before the first boot. The API server refuses a smaller `diskSize` later.
+- **Disk.** A disk imported from an image or copied from a template has the size of its source, so kbridge grows it to `diskSize` before the first boot, and a `diskSize` below that size fails. The API server refuses a smaller `diskSize` later.
 - **Cloud-init.** Proxmox VE regenerates the cloud-init drive when the guest starts, so a changed value reaches the guest at its next start, and only if the image runs cloud-init.
 - **CPU and memory.** Proxmox VE applies a change that the guest cannot take while it runs at its next stop and start.
 - **Stopping.** `state: stopped` asks the guest to shut down, and powers it off after 2 minutes. Deleting the resource powers the guest off, then destroys it with its disks and removes it from backup and HA jobs. Use `deletionPolicy: Orphan` to keep a guest.

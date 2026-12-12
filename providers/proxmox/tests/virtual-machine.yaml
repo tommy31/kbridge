@@ -74,6 +74,52 @@ spec:
           respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
       want: {id: "201"}
 
+    - name: clone a template, write the guest settings, grow the disk and start
+      operation: create
+      spec:
+        vmid: 9101
+        node: pve
+        name: lab-cp-0
+        cores: 2
+        memory: 2048
+        storage: local-lvm
+        diskSize: 100
+        clone: 9013
+        bridge: vmbr0
+        vlan: 99
+        ipConfig: {address: 10.99.0.11/24, gateway: 10.99.0.1}
+        nameserver: 1.1.1.1
+        tags: [talos, lab]
+        state: running
+      calls:
+        - expect:
+            method: POST
+            path: /api2/json/nodes/pve/qemu/9013/clone
+            body: {newid: 9101, name: lab-cp-0, full: 1, storage: local-lvm}
+          respond: {status: 200, body: {data: "UPID:pve:00011A2B:02B3C4D5:675B2C3D:qmclone:9013:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve/tasks/UPID:pve:00011A2B:02B3C4D5:675B2C3D:qmclone:9013:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+        - expect:
+            method: PUT
+            path: /api2/json/nodes/pve/qemu/9101/config
+            body:
+              ide2: local-lvm:cloudinit
+              cores: 2
+              memory: 2048
+              net0: virtio,bridge=vmbr0,tag=99
+              ipconfig0: ip=10.99.0.11/24,gw=10.99.0.1
+              nameserver: 1.1.1.1
+              tags: talos;lab
+          respond: {status: 200, body: {data: null}}
+        - expect: {method: PUT, path: /api2/json/nodes/pve/qemu/9101/resize, body: {disk: scsi0, size: 100G}}
+          respond: {status: 200, body: {data: "UPID:pve:00011A40:02B3C4E0:675B2C40:resize:9101:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve/tasks/UPID:pve:00011A40:02B3C4E0:675B2C40:resize:9101:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+        - expect: {method: POST, path: /api2/json/nodes/pve/qemu/9101/status/start}
+          respond: {status: 200, body: {data: "UPID:pve:00011A50:02B3C4F0:675B2C41:qmstart:9101:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve/tasks/UPID:pve:00011A50:02B3C4F0:675B2C41:qmstart:9101:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+      want: {id: "9101"}
     - name: create an empty disk with an ISO, left stopped
       operation: create
       spec: {vmid: 202, node: pve1, storage: local-lvm, diskSize: 20, iso: "local:iso/debian-13.iso", bridge: vmbr0}

@@ -16,6 +16,8 @@ spec:
       x-kubernetes-validations:
         - rule: '!has(self.ipConfig) || !has(self.ipConfig.gateway) || self.ipConfig.address != "dhcp"'
           message: ipConfig.gateway needs a static ipConfig.address
+        - rule: '!has(self.clone) || (!has(self.image) && !has(self.iso))'
+          message: clone excludes image and iso
       properties:
         vmid:
           type: integer
@@ -60,6 +62,11 @@ spec:
         iso:
           type: string
           pattern: '^[A-Za-z][A-Za-z0-9._-]*:[^,\s]+$'
+        # The guest starts as a full copy of this template, whose disk sets the smallest diskSize.
+        clone:
+          type: integer
+          minimum: 100
+          maximum: 999999999
         bridge:
           type: string
           pattern: '^[a-zA-Z][a-zA-Z0-9_]{0,14}$'
@@ -118,6 +125,7 @@ spec:
   params:
     node: spec.node
     vmid: string(spec.vmid)
+    template: string(spec.?clone.orValue(0))
   operations:
     read:
       steps:
@@ -171,9 +179,52 @@ spec:
         )[?0].orValue(null)
     create:
       steps:
+        # A full copy keeps no link to the template, which can then change or go away.
+        - name: clone
+          method: POST
+          path: /nodes/{node}/qemu/{template}/clone
+          when: has(spec.clone)
+          body: '{"newid": spec.vmid, ?"name": spec.?name, "full": 1, "storage": spec.storage}'
+          # Proxmox runs guest operations as tasks, whose exit status tells whether they worked.
+          wait: &task
+            when: type(response.body.?data.orValue(null)) == string
+            params:
+              task: string(response.body.data)
+            path: /nodes/{node}/tasks/{task}/status
+            done: response.body.data.status == "stopped"
+            failed: >-
+              response.body.data.status == "stopped"
+              && !(string(response.body.data.?exitstatus.orValue("")) == "OK"
+                || string(response.body.data.?exitstatus.orValue("")).startsWith("WARNINGS"))
+            message: '"task failed: " + string(response.body.data.?exitstatus.orValue("no exit status"))'
+            interval: 2s
+            timeout: 15m
+        # The copy keeps the devices of the template and gets the cloud-init drive that carries its settings.
+        - method: PUT
+          path: /nodes/{node}/qemu/{vmid}/config
+          when: has(spec.clone)
+          body: >-
+            {
+              "ide2": spec.storage + ":cloudinit",
+              ?"cores": spec.?cores,
+              ?"sockets": spec.?sockets,
+              ?"memory": spec.?memory,
+              ?"cpu": spec.?cpu,
+              "net0": "virtio,bridge=" + spec.bridge + (has(spec.vlan) ? ",tag=" + string(spec.vlan) : ""),
+              ?"ciuser": spec.?ciUser,
+              ?"cipassword": secrets.?ciPasswordSecretRef,
+              ?"sshkeys": spec.?sshKeys.optMap(k, urlEncode(k.join("\n"))),
+              ?"ipconfig0": spec.?ipConfig.optMap(c, "ip=" + c.address + (has(c.gateway) ? ",gw=" + c.gateway : "")),
+              ?"nameserver": spec.?nameserver,
+              ?"searchdomain": spec.?searchDomain,
+              ?"agent": spec.?agent.optMap(a, a ? "1" : "0"),
+              ?"onboot": spec.?onboot.optMap(o, o ? 1 : 0),
+              ?"tags": spec.?tags.optMap(t, t.join(";"))
+            }
         - name: create
           method: POST
           path: /nodes/{node}/qemu
+          when: '!has(spec.clone)'
           # The serial console is what cloud images print to, and the cloud-init drive carries the settings to the guest.
           body: >-
             {
@@ -203,24 +254,11 @@ spec:
               ?"onboot": spec.?onboot.optMap(o, o ? 1 : 0),
               ?"tags": spec.?tags.optMap(t, t.join(";"))
             }
-          # Proxmox runs guest operations as tasks, whose exit status tells whether they worked.
-          wait: &task
-            when: type(response.body.?data.orValue(null)) == string
-            params:
-              task: string(response.body.data)
-            path: /nodes/{node}/tasks/{task}/status
-            done: response.body.data.status == "stopped"
-            failed: >-
-              response.body.data.status == "stopped"
-              && !(string(response.body.data.?exitstatus.orValue("")) == "OK"
-                || string(response.body.data.?exitstatus.orValue("")).startsWith("WARNINGS"))
-            message: '"task failed: " + string(response.body.data.?exitstatus.orValue("no exit status"))'
-            interval: 2s
-            timeout: 15m
-        # An imported disk has the size of its image, so it grows to the requested size before the first boot.
+          wait: *task
+        # An imported or copied disk has the size of its source, so it grows to the requested size before the first boot.
         - method: PUT
           path: /nodes/{node}/qemu/{vmid}/resize
-          when: has(spec.image)
+          when: has(spec.image) || has(spec.clone)
           body: '{"disk": "scsi0", "size": string(spec.diskSize) + "G"}'
           wait: *task
         - method: POST
