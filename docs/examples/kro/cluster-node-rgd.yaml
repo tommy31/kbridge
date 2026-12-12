@@ -1,0 +1,55 @@
+# This ClusterNode API creates a Proxmox VE virtual machine from a cloud image and publishes its addresses in a ConfigMap.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: cluster-node
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: ClusterNode
+    spec:
+      vmid: integer | required=true minimum=100 description="Proxmox VE guest ID"
+      node: string | required=true description="Proxmox VE node that runs the guest"
+      address: string | required=true description="IPv4 address of the guest, without its prefix length"
+    status:
+      macAddress: ${vm.status.atProvider.macAddress}
+      state: ${vm.status.atProvider.state}
+  resources:
+    - id: vm
+      readyWhen:
+        - ${vm.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: compute.proxmox.kbridge.io/v1alpha1
+        kind: VirtualMachine
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: proxmox-lab
+          forProvider:
+            vmid: ${schema.spec.vmid}
+            node: ${schema.spec.node}
+            name: ${schema.metadata.name}
+            cores: 4
+            memory: 8192
+            cpu: host
+            storage: local-lvm
+            diskSize: 40
+            image: local:import/noble-server-cloudimg-amd64.qcow2
+            bridge: vmbr0
+            ipConfig:
+              address: ${schema.spec.address}/24
+              gateway: 192.168.2.1
+            agent: true
+            onboot: true
+            state: running
+    - id: config
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-node
+          namespace: ${schema.metadata.namespace}
+        data:
+          NODE_ADDRESS: ${schema.spec.address}
+          NODE_MAC_ADDRESS: ${vm.status.atProvider.macAddress}

@@ -59,6 +59,9 @@ func renderURL(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.
 		if name == "id" {
 			return vars.ID, nil
 		}
+		if v, ok := c.pathValues[name]; ok {
+			return v, nil
+		}
 		v, err := r.Spec.Params[name].EvalString(ctx, vars)
 		if err != nil {
 			return "", fmt.Errorf("param %s: %w", name, err)

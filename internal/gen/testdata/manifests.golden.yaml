@@ -717,6 +717,211 @@ kind: CustomResourceDefinition
 metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: proxmox
+  name: virtualmachines.compute.proxmox.kbridge.io
+spec:
+  group: compute.proxmox.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: VirtualMachine
+    listKind: VirtualMachineList
+    plural: virtualmachines
+    singular: virtualmachine
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  agent:
+                    type: boolean
+                  bridge:
+                    pattern: ^[a-zA-Z][a-zA-Z0-9_]{0,14}$
+                    type: string
+                  ciPasswordSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  ciUser:
+                    minLength: 1
+                    pattern: ^[^,\s]+$
+                    type: string
+                  cores:
+                    minimum: 1
+                    type: integer
+                  cpu:
+                    pattern: ^[A-Za-z0-9._-]+$
+                    type: string
+                  diskSize:
+                    minimum: 1
+                    type: integer
+                    x-kubernetes-validations:
+                    - message: a disk cannot shrink
+                      rule: self >= oldSelf
+                  image:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*:[^,\s]+$
+                    type: string
+                  ipConfig:
+                    properties:
+                      address:
+                        pattern: ^(dhcp|([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2})$
+                        type: string
+                      gateway:
+                        pattern: ^([0-9]{1,3}\.){3}[0-9]{1,3}$
+                        type: string
+                    required:
+                    - address
+                    type: object
+                  iso:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*:[^,\s]+$
+                    type: string
+                  memory:
+                    minimum: 16
+                    type: integer
+                  name:
+                    maxLength: 253
+                    pattern: ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$
+                    type: string
+                  nameserver:
+                    minLength: 1
+                    pattern: ^[0-9a-fA-F.:]+( [0-9a-fA-F.:]+)*$
+                    type: string
+                  node:
+                    pattern: ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$
+                    type: string
+                  onboot:
+                    type: boolean
+                  searchDomain:
+                    minLength: 1
+                    pattern: ^[^,\s]+$
+                    type: string
+                  sockets:
+                    minimum: 1
+                    type: integer
+                  sshKeys:
+                    items:
+                      minLength: 1
+                      pattern: ^[^\r\n]+$
+                      type: string
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  state:
+                    enum:
+                    - running
+                    - stopped
+                    type: string
+                  storage:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9]$
+                    type: string
+                  tags:
+                    items:
+                      pattern: ^[a-z0-9_][a-z0-9_.+-]*$
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
+                  vlan:
+                    maximum: 4094
+                    minimum: 1
+                    type: integer
+                  vmid:
+                    maximum: 999999999
+                    minimum: 100
+                    type: integer
+                required:
+                - vmid
+                - node
+                - storage
+                - diskSize
+                - bridge
+                type: object
+                x-kubernetes-validations:
+                - message: ipConfig.gateway needs a static ipConfig.address
+                  rule: '!has(self.ipConfig) || !has(self.ipConfig.gateway) || self.ipConfig.address
+                    != "dhcp"'
+                - message: vmid is immutable
+                  rule: has(oldSelf.vmid) == has(self.vmid) && (!has(self.vmid) ||
+                    self.vmid == oldSelf.vmid)
+                - message: node is immutable
+                  rule: has(oldSelf.node) == has(self.node) && (!has(self.node) ||
+                    self.node == oldSelf.node)
+                - message: storage is immutable
+                  rule: has(oldSelf.storage) == has(self.storage) && (!has(self.storage)
+                    || self.storage == oldSelf.storage)
+                - message: image is immutable
+                  rule: has(oldSelf.image) == has(self.image) && (!has(self.image)
+                    || self.image == oldSelf.image)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: unifi
   name: records.dns.unifi.kbridge.io
 spec:
@@ -847,6 +1052,30 @@ metadata:
     app.kubernetes.io/part-of: kbridge
   name: kbridge
 rules:
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines/finalizers
+  verbs:
+  - update
 - apiGroups:
   - dns.cloudflare.kbridge.io
   resources:
@@ -1021,6 +1250,7 @@ rules:
   - buckets.r2.cloudflare.kbridge.io
   - storesecrets.secretsstore.cloudflare.kbridge.io
   - storages.storage.proxmox.kbridge.io
+  - virtualmachines.compute.proxmox.kbridge.io
   - records.dns.unifi.kbridge.io
   resources:
   - customresourcedefinitions

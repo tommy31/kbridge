@@ -1,0 +1,296 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: virtual-machine
+spec:
+  provider: proxmox
+  crd:
+    group: compute.proxmox.kbridge.io
+    version: v1alpha1
+    kind: VirtualMachine
+    # Proxmox moves a guest or its disk with dedicated operations, which this descriptor does not run.
+    immutable: [vmid, node, storage, image]
+    schema:
+      type: object
+      required: [vmid, node, storage, diskSize, bridge]
+      x-kubernetes-validations:
+        - rule: '!has(self.ipConfig) || !has(self.ipConfig.gateway) || self.ipConfig.address != "dhcp"'
+          message: ipConfig.gateway needs a static ipConfig.address
+      properties:
+        vmid:
+          type: integer
+          minimum: 100
+          maximum: 999999999
+        node:
+          type: string
+          pattern: '^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$'
+        name:
+          type: string
+          maxLength: 253
+          pattern: '^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$'
+        cores:
+          type: integer
+          minimum: 1
+        sockets:
+          type: integer
+          minimum: 1
+        # The memory is in MiB.
+        memory:
+          type: integer
+          minimum: 16
+        cpu:
+          type: string
+          pattern: '^[A-Za-z0-9._-]+$'
+        # The storage holds the boot disk and the cloud-init drive.
+        storage:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9]$'
+        # The size is in GiB, and Proxmox cannot shrink a disk.
+        diskSize:
+          type: integer
+          minimum: 1
+          x-kubernetes-validations:
+            - rule: self >= oldSelf
+              message: a disk cannot shrink
+        # The boot disk starts as a copy of this volume, such as local:import/noble-server-cloudimg-amd64.qcow2.
+        image:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9._-]*:[^,\s]+$'
+        # The ISO volume, such as local:iso/debian-13.iso, sits in a CD drive the guest boots from while its disk is empty.
+        iso:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9._-]*:[^,\s]+$'
+        bridge:
+          type: string
+          pattern: '^[a-zA-Z][a-zA-Z0-9_]{0,14}$'
+        vlan:
+          type: integer
+          minimum: 1
+          maximum: 4094
+        ciUser:
+          type: string
+          minLength: 1
+          pattern: '^[^,\s]+$'
+        sshKeys:
+          type: array
+          minItems: 1
+          x-kubernetes-list-type: set
+          items:
+            type: string
+            minLength: 1
+            pattern: '^[^\r\n]+$'
+        ipConfig:
+          type: object
+          required: [address]
+          properties:
+            # The address is dhcp or an IPv4 address with its prefix length, such as 192.168.2.10/24.
+            address:
+              type: string
+              pattern: '^(dhcp|([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2})$'
+            gateway:
+              type: string
+              pattern: '^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+        # Several name servers are separated by a space.
+        nameserver:
+          type: string
+          minLength: 1
+          pattern: '^[0-9a-fA-F.:]+( [0-9a-fA-F.:]+)*$'
+        searchDomain:
+          type: string
+          minLength: 1
+          pattern: '^[^,\s]+$'
+        agent:
+          type: boolean
+        onboot:
+          type: boolean
+        # Proxmox stores tags in lowercase, so that another case would always look different.
+        tags:
+          type: array
+          x-kubernetes-list-type: set
+          items:
+            type: string
+            pattern: '^[a-z0-9_][a-z0-9_.+-]*$'
+        state:
+          type: string
+          enum: [running, stopped]
+  # Proxmox never returns the cloud-init password.
+  secretRefs: [ciPasswordSecretRef]
+  params:
+    node: spec.node
+    vmid: string(spec.vmid)
+  operations:
+    read:
+      steps:
+        # Proxmox answers 500 for a missing guest as for a real failure, so the list tells them apart.
+        - name: list
+          method: GET
+          path: /cluster/resources?type=vm
+        # The configuration is only served by the node that runs the guest.
+        - name: config
+          method: GET
+          path: /nodes/{node}/qemu/{vmid}/config
+          when: steps.list.body.data.exists(r, r.type == "qemu" && string(r.vmid) == string(spec.vmid) && r.node == spec.node)
+        # The list can still show a new guest as it was before its creation, so the node gives the power state.
+        - name: status
+          method: GET
+          path: /nodes/{node}/qemu/{vmid}/status/current
+          when: steps.list.body.data.exists(r, r.type == "qemu" && string(r.vmid) == string(spec.vmid) && r.node == spec.node)
+      # Proxmox writes each device as an option string, so observe extracts the managed options from it.
+      observe: >-
+        steps.list.body.data.filter(r, r.type == "qemu" && string(r.vmid) == string(spec.vmid)).map(r,
+          r.node != spec.node ? dyn({"node": r.node}) : [steps.config.body.data].map(c, dyn({
+            "node": r.node,
+            "name": c.?name.orValue(""),
+            "cores": int(c.?cores.orValue(1)),
+            "sockets": int(c.?sockets.orValue(1)),
+            "memory": int(string(c.?memory.orValue("512")).split(",")[0].replace("current=", "")),
+            "cpu": string(c.?cpu.orValue("kvm64")).split(",")[0].replace("cputype=", ""),
+            "storage": string(c.?scsi0.orValue("")).split(":")[0],
+            "diskSize": string(c.?scsi0.orValue("")).split(",").filter(o, o.startsWith("size=")).map(o, o.substring(5))
+              .map(s, s.endsWith("T") ? int(s.substring(0, size(s) - 1)) * 1024
+                : s.endsWith("G") ? int(s.substring(0, size(s) - 1))
+                : s.endsWith("M") ? int(s.substring(0, size(s) - 1)) / 1024
+                : 0)[?0].orValue(0),
+            "iso": string(c.?ide0.orValue("")).contains("media=cdrom") ? string(c.ide0).split(",")[0] : "",
+            "bridge": string(c.?net0.orValue("")).split(",").filter(o, o.startsWith("bridge=")).map(o, o.substring(7))[?0].orValue(""),
+            "vlan": string(c.?net0.orValue("")).split(",").filter(o, o.startsWith("tag=")).map(o, int(o.substring(4)))[?0].orValue(0),
+            "macAddress": string(c.?net0.orValue("")).split(",")[0].contains("=") ? string(c.net0).split(",")[0].split("=")[1] : "",
+            "ciUser": c.?ciuser.orValue(""),
+            "sshKeys": spec.?sshKeys.orValue([]).filter(k, k in urlDecode(string(c.?sshkeys.orValue(""))).split("\n").map(l, l.trim()))
+              + urlDecode(string(c.?sshkeys.orValue(""))).split("\n").map(l, l.trim()).filter(l, l != "" && !(l in spec.?sshKeys.orValue([]))),
+            "ipConfig": string(c.?ipconfig0.orValue("")).split(",").filter(o, o.startsWith("ip=") || o.startsWith("gw="))
+              .transformMapEntry(i, o, o.startsWith("ip=") ? {"address": o.substring(3)} : {"gateway": o.substring(3)}),
+            "nameserver": c.?nameserver.orValue(""),
+            "searchDomain": c.?searchdomain.orValue(""),
+            "agent": string(c.?agent.orValue("0")).split(",")[0].replace("enabled=", "") == "1",
+            "onboot": string(c.?onboot.orValue(0)) == "1",
+            "tags": spec.?tags.orValue([]).filter(t, t in string(c.?tags.orValue("")).replace(",", ";").replace(" ", ";").split(";"))
+              + string(c.?tags.orValue("")).replace(",", ";").replace(" ", ";").split(";").filter(t, t != "" && !(t in spec.?tags.orValue([]))),
+            "state": steps.status.body.data.status
+          }))[0]
+        )[?0].orValue(null)
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /nodes/{node}/qemu
+          # The serial console is what cloud images print to, and the cloud-init drive carries the settings to the guest.
+          body: >-
+            {
+              "vmid": spec.vmid,
+              ?"name": spec.?name,
+              ?"cores": spec.?cores,
+              ?"sockets": spec.?sockets,
+              ?"memory": spec.?memory,
+              ?"cpu": spec.?cpu,
+              "ostype": "l26",
+              "scsihw": "virtio-scsi-single",
+              "serial0": "socket",
+              "scsi0": has(spec.image)
+                ? spec.storage + ":0,import-from=" + spec.image
+                : spec.storage + ":" + string(spec.diskSize),
+              "ide2": spec.storage + ":cloudinit",
+              ?"ide0": spec.?iso.optMap(i, i + ",media=cdrom"),
+              "boot": has(spec.iso) ? "order=scsi0;ide0" : "order=scsi0",
+              "net0": "virtio,bridge=" + spec.bridge + (has(spec.vlan) ? ",tag=" + string(spec.vlan) : ""),
+              ?"ciuser": spec.?ciUser,
+              ?"cipassword": secrets.?ciPasswordSecretRef,
+              ?"sshkeys": spec.?sshKeys.optMap(k, urlEncode(k.join("\n"))),
+              ?"ipconfig0": spec.?ipConfig.optMap(c, "ip=" + c.address + (has(c.gateway) ? ",gw=" + c.gateway : "")),
+              ?"nameserver": spec.?nameserver,
+              ?"searchdomain": spec.?searchDomain,
+              ?"agent": spec.?agent.optMap(a, a ? "1" : "0"),
+              ?"onboot": spec.?onboot.optMap(o, o ? 1 : 0),
+              ?"tags": spec.?tags.optMap(t, t.join(";"))
+            }
+          # Proxmox runs guest operations as tasks, whose exit status tells whether they worked.
+          wait: &task
+            when: type(response.body.?data.orValue(null)) == string
+            params:
+              task: string(response.body.data)
+            path: /nodes/{node}/tasks/{task}/status
+            done: response.body.data.status == "stopped"
+            failed: >-
+              response.body.data.status == "stopped"
+              && !(string(response.body.data.?exitstatus.orValue("")) == "OK"
+                || string(response.body.data.?exitstatus.orValue("")).startsWith("WARNINGS"))
+            message: '"task failed: " + string(response.body.data.?exitstatus.orValue("no exit status"))'
+            interval: 2s
+            timeout: 15m
+        # An imported disk has the size of its image, so it grows to the requested size before the first boot.
+        - method: PUT
+          path: /nodes/{node}/qemu/{vmid}/resize
+          when: has(spec.image)
+          body: '{"disk": "scsi0", "size": string(spec.diskSize) + "G"}'
+          wait: *task
+        - method: POST
+          path: /nodes/{node}/qemu/{vmid}/status/start
+          when: spec.?state.orValue("stopped") == "running"
+          wait: *task
+      id: string(spec.vmid)
+    update:
+      steps:
+        # The network device keeps its MAC address and its other options, which only its current value holds.
+        - name: config
+          method: GET
+          path: /nodes/{node}/qemu/{vmid}/config
+          when: '"bridge" in changed || "vlan" in changed'
+        - method: PUT
+          path: /nodes/{node}/qemu/{vmid}/config
+          when: changed.exists(f, !(f in ["diskSize", "state"]))
+          body: >-
+            {
+              ?"name": "name" in changed ? optional.of(spec.name) : optional.none(),
+              ?"cores": "cores" in changed ? optional.of(spec.cores) : optional.none(),
+              ?"sockets": "sockets" in changed ? optional.of(spec.sockets) : optional.none(),
+              ?"memory": "memory" in changed ? optional.of(spec.memory) : optional.none(),
+              ?"cpu": "cpu" in changed ? optional.of(spec.cpu) : optional.none(),
+              ?"ide0": "iso" in changed ? optional.of(spec.iso + ",media=cdrom") : optional.none(),
+              ?"net0": "bridge" in changed || "vlan" in changed
+                ? optional.of((string(steps.config.body.data.?net0.orValue("virtio")).split(",")
+                    .filter(o, !o.startsWith("bridge=") && !o.startsWith("tag="))
+                    + ["bridge=" + spec.bridge]
+                    + (has(spec.vlan) ? ["tag=" + string(spec.vlan)] : [])).join(","))
+                : optional.none(),
+              ?"ciuser": "ciUser" in changed ? optional.of(spec.ciUser) : optional.none(),
+              ?"cipassword": "ciPasswordSecretRef" in changed ? secrets.?ciPasswordSecretRef : optional.none(),
+              ?"sshkeys": "sshKeys" in changed ? optional.of(urlEncode(spec.sshKeys.join("\n"))) : optional.none(),
+              ?"ipconfig0": "ipConfig" in changed
+                ? optional.of("ip=" + spec.ipConfig.address + (has(spec.ipConfig.gateway) ? ",gw=" + spec.ipConfig.gateway : ""))
+                : optional.none(),
+              ?"nameserver": "nameserver" in changed ? optional.of(spec.nameserver) : optional.none(),
+              ?"searchdomain": "searchDomain" in changed ? optional.of(spec.searchDomain) : optional.none(),
+              ?"agent": "agent" in changed ? optional.of(spec.agent ? "1" : "0") : optional.none(),
+              ?"onboot": "onboot" in changed ? optional.of(spec.onboot ? 1 : 0) : optional.none(),
+              ?"tags": "tags" in changed ? optional.of(spec.tags.join(";")) : optional.none()
+            }
+        - method: PUT
+          path: /nodes/{node}/qemu/{vmid}/resize
+          when: '"diskSize" in changed'
+          body: '{"disk": "scsi0", "size": string(spec.diskSize) + "G"}'
+          wait: *task
+        - method: POST
+          path: /nodes/{node}/qemu/{vmid}/status/start
+          when: '"state" in changed && spec.state == "running"'
+          wait: *task
+        # A guest that ignores the shutdown request is powered off, so that the state always converges.
+        - method: POST
+          path: /nodes/{node}/qemu/{vmid}/status/shutdown
+          when: '"state" in changed && spec.state == "stopped"'
+          body: '{"forceStop": 1, "timeout": 120}'
+          wait: *task
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /cluster/resources?type=vm
+        # Proxmox refuses to destroy a running guest.
+        - method: POST
+          path: /nodes/{node}/qemu/{vmid}/status/stop
+          when: steps.list.body.data.exists(r, r.type == "qemu" && string(r.vmid) == string(spec.vmid) && r.status == "running")
+          wait: *task
+        # Deleting a missing guest fails with 500, so the call only runs when it exists; purge removes it from backup and HA jobs.
+        - method: DELETE
+          path: /nodes/{node}/qemu/{vmid}?purge=1&destroy-unreferenced-disks=1
+          when: steps.list.body.data.exists(r, r.type == "qemu" && string(r.vmid) == string(spec.vmid))
+          wait: *task

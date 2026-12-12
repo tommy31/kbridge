@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
@@ -93,7 +95,26 @@ func newEnv() (*cel.Env, error) {
 		ext.TwoVarComprehensions(),
 		cel.Function("toList", cel.Overload("toList_dyn",
 			[]*cel.Type{cel.DynType}, cel.ListType(cel.DynType), cel.UnaryBinding(toList))),
+		cel.Function("urlEncode", cel.Overload("urlEncode_string",
+			[]*cel.Type{cel.StringType}, cel.StringType, cel.UnaryBinding(urlEncode))),
+		cel.Function("urlDecode", cel.Overload("urlDecode_string",
+			[]*cel.Type{cel.StringType}, cel.StringType, cel.UnaryBinding(urlDecode))),
 	)
+}
+
+// urlEncode percent-encodes a value for the APIs that take one inside a body field, as Proxmox VE does for SSH keys.
+func urlEncode(v ref.Val) ref.Val {
+	// A space must read as %20, because such APIs do not decode the + of form encoding.
+	return types.String(strings.ReplaceAll(url.QueryEscape(string(v.(types.String))), "+", "%20"))
+}
+
+// urlDecode reverses urlEncode and keeps a literal +, which other writers leave unencoded.
+func urlDecode(v ref.Val) ref.Val {
+	out, err := url.PathUnescape(string(v.(types.String)))
+	if err != nil {
+		return types.NewErr("urlDecode: %v", err)
+	}
+	return types.String(out)
 }
 
 // toList lets an expression iterate over an XML element, which decodes as a single value when it is not repeated.

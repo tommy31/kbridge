@@ -35,24 +35,16 @@ Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`provi
 
 ### Self-hosted APIs
 
-The Proxmox VE provider talks to your own cluster, so its address is not known in advance. Before you build the image, set `spec.endpoint` and `spec.allowedHosts` in [`providers/proxmox/provider.yaml`](../providers/proxmox/provider.yaml), for example:
+The Proxmox VE and UniFi providers talk to your own installation, so their address is not known in advance. Their descriptors set `selfHosted`, and `spec.endpoint` of the `ProviderConfig` gives the base URL: `https://<node>:8006/api2/json` for Proxmox VE, with any node of the cluster. Requests then go only to the host of that endpoint.
 
-```yaml
-endpoint: https://pve.lab.example.com:8006/api2/json
-allowedHosts:
-  - '^pve\.lab\.example\.com:8006$'
-```
+kbridge trusts the system certificate authorities only, so it refuses the self-signed certificate that Proxmox VE and a new UniFi gateway install by default. Either:
 
-kbridge trusts the system certificate authorities only and never skips TLS verification, so it refuses the self-signed certificate Proxmox VE installs by default. Either:
+- install a trusted certificate, for example with the ACME support built into Proxmox VE, or
+- mount the authority in a directory of the controller pod, `/etc/pve/pve-root-ca.pem` of any node for Proxmox VE, and set `SSL_CERT_DIR` to that directory. The system authorities stay trusted.
 
-- issue a trusted certificate with the ACME support built into Proxmox VE, or
-- mount the cluster CA, `/etc/pve/pve-root-ca.pem` on any node, in a directory of the controller pod, and set `SSL_CERT_DIR` to that directory. The system authorities stay trusted.
+A `ProviderConfig` of such a provider can also set `insecureSkipTLSVerify: true`, which accepts a self-signed certificate. The connection stays encrypted, but nothing proves who answers: whoever can intercept it reads the credentials. Keep it for a trusted network, and prefer a trusted certificate or `SSL_CERT_DIR`.
 
-The UniFi provider takes its address from the `ProviderConfig` instead: its descriptor sets `selfHosted`, so `spec.endpoint` of the `ProviderConfig` gives the base URL and no image is rebuilt. Requests then go only to the host of that endpoint.
-
-A `ProviderConfig` of such a provider can also set `insecureSkipTLSVerify: true`, which accepts the self-signed certificate of a new gateway. The connection stays encrypted, but nothing proves who answers: whoever can intercept it reads the credentials. Keep it for a trusted network, and prefer a trusted certificate or `SSL_CERT_DIR`.
-
-Create a dedicated user and its token on a node. The role covers storage management only; `Datastore.Audit` lets kbridge see every storage, without it every storage looks absent and creates fail:
+Create a dedicated Proxmox VE user and its token on a node. The role covers storage management only, and [Proxmox VE virtual machines](proxmox-vm.md#credentials) lists what guests need; `Datastore.Audit` lets kbridge see every storage, without it every storage looks absent and creates fail:
 
 ```bash
 pveum user add kbridge@pve --comment "kbridge controller"
@@ -79,7 +71,7 @@ Every generated CRD has the same top-level shape. Only `forProvider` depends on 
 | `spec.driftPolicy` | no | descriptor's policy, `Reapply` for the shipped ones | `Reapply`, `Alert` or `Ignore`. See [Drift](#drift). |
 | `spec.deletionPolicy` | no | `Delete` | `Delete` removes the external object with the resource; `Orphan` keeps it. |
 
-Examples: [`s3-bucket.yaml`](examples/s3-bucket.yaml), [`r2-bucket.yaml`](examples/r2-bucket.yaml) and the other R2 examples of [Cloudflare R2 buckets](cloudflare-r2.md#examples), [`proxmox-storage.yaml`](examples/proxmox-storage.yaml).
+Examples: [`s3-bucket.yaml`](examples/s3-bucket.yaml), [`r2-bucket.yaml`](examples/r2-bucket.yaml) and the other R2 examples of [Cloudflare R2 buckets](cloudflare-r2.md#examples), [`proxmox-storage.yaml`](examples/proxmox-storage.yaml), [`proxmox-vm.yaml`](examples/proxmox-vm.yaml).
 
 ```bash
 kubectl -n web get buckets.s3.aws.kbridge.io

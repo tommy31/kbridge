@@ -86,6 +86,22 @@ const updateBlock = `    update:
           body: '{"size": spec.size}'
 `
 
+// createBody is the line of the create step that the wait cases extend.
+const createBody = `          body: '{"name": spec.name, "size": spec.size}'` + "\n"
+
+// waitBlock makes the create step wait for a task named by its response.
+const waitBlock = createBody + `          wait:
+            when: has(response.body.task)
+            params:
+              task: string(response.body.task)
+            path: /tasks/{task}
+            done: response.body.state == "done"
+            failed: response.body.state == "failed"
+            message: string(response.body.reason)
+            interval: 2s
+            timeout: 5m
+`
+
 // writeTree writes files relative to a fresh temporary directory and returns it.
 func writeTree(t *testing.T, files map[string]string) string {
 	t.Helper()
@@ -166,6 +182,7 @@ func TestLoadValidVariants(t *testing.T) {
 		{"self-hosted", mutate(t, baseProvider, "  endpoint: https://api.acme.test/v1\n  allowedHosts: ['^api\\.acme\\.test$']\n", "  selfHosted: true\n"), baseResource},
 		{"endpoint override", baseProvider, mutate(t, baseResource, "  provider: acme\n", "  provider: acme\n  endpoint: https://{label}.acme.test\n")},
 		{"explicit drift", baseProvider, mutate(t, baseResource, "  operations:\n", "  drift:\n    interval: 1m\n    policy: Alert\n  operations:\n")},
+		{"wait on a create step", baseProvider, mutate(t, baseResource, createBody, waitBlock)},
 		{"no update when immutable", baseProvider, mutate(t, mutate(t, baseResource, updateBlock, ""), "immutable: [name]", "immutable: [name, size]")},
 		{
 			"secrets in create and update bodies", baseProvider,
@@ -278,6 +295,38 @@ func TestResourceValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := loadPair(t, baseProvider, mutate(t, baseResource, tt.old, tt.replacement))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestWaitValidation(t *testing.T) {
+	waiting := mutate(t, baseResource, createBody, waitBlock)
+	readWait := "          absentOn: [404]\n          wait:\n            path: /tasks\n            done: 'true'\n            interval: 1s\n            timeout: 1s\n"
+	tests := []struct{ name, old, replacement, want string }{
+		{"no done", "            done: response.body.state == \"done\"\n", "", "wait.done: expression is required"},
+		{"done type", `done: response.body.state == "done"`, `done: '"yes"'`, "wait.done: result type is string, want bool"},
+		{"failed type", `failed: response.body.state == "failed"`, `failed: '1'`, "wait.failed: result type is int, want bool"},
+		{"message type", "message: string(response.body.reason)", "message: 'true'", "wait.message: result type is bool, want string"},
+		{"when type", "when: has(response.body.task)", "when: '1'", "wait.when: result type is int, want bool"},
+		{"param type", "task: string(response.body.task)", "task: '1'", "wait.params.task: result type is int, want string"},
+		{"param name", "task: string(response.body.task)", "id: string(response.body.task)", "wait.params.id: must be an identifier other than id"},
+		{"param of the resource", "task: string(response.body.task)", "label: string(response.body.task)", "wait.params.label: already a param of the resource"},
+		{"unknown placeholder", "path: /tasks/{task}", "path: /tasks/{job}", "wait.path: unknown placeholder {job}"},
+		{"id during create", "path: /tasks/{task}", "path: /tasks/{id}", "wait.path: {id} is not available during create"},
+		{"relative path", "path: /tasks/{task}", "path: tasks/{task}", "wait.path: must start with /"},
+		{"no interval", "            interval: 2s\n", "", "wait.interval: must be > 0"},
+		{"timeout below the interval", "timeout: 5m", "timeout: 1s", "wait.timeout: must be at least the interval"},
+		{"timeout too long", "timeout: 5m", "timeout: 2h", "wait.timeout: must be at least the interval and <= 30m"},
+		{"secrets in a poll", "task: string(response.body.task)", "task: secrets.tokenRef", "wait.params.task: secrets is only available"},
+		{"secrets in done", `done: response.body.state == "done"`, `done: secrets.tokenRef == ""`, "wait.done: secrets is only available"},
+		{"wait in a read step", "          absentOn: [404]\n", readWait, "read.steps[0].wait: not allowed in read steps"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadPair(t, baseProvider, mutate(t, waiting, tt.old, tt.replacement))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}

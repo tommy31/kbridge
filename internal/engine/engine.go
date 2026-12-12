@@ -41,6 +41,8 @@ type Call struct {
 	// LimiterKey identifies the credentials that share one rate limit, usually the ProviderConfig name.
 	LimiterKey string
 	Vars       descriptor.Vars
+	// pathValues fills the placeholders that a wait takes from the response of its step.
+	pathValues map[string]string
 }
 
 // Observation is the outcome of a read operation.
@@ -186,7 +188,7 @@ func label(i int, s *descriptor.Step) string {
 	return strconv.Itoa(i)
 }
 
-// step sends one request and classifies the response; a skipped step returns a nil result.
+// step runs one step and waits for the work it started; a skipped step returns a nil result.
 func (e *Engine) step(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars) (map[string]any, error) {
 	if s.When != nil {
 		ok, err := s.When.EvalBool(ctx, vars)
@@ -194,6 +196,19 @@ func (e *Engine) step(ctx context.Context, c Call, s *descriptor.Step, vars desc
 			return nil, err
 		}
 	}
+	res, err := e.send(ctx, c, s, vars)
+	if err != nil || s.Wait == nil {
+		return res, err
+	}
+	vars.Response = res
+	if err := e.wait(ctx, c, s.Wait, vars); err != nil {
+		return nil, fmt.Errorf("wait: %w", err)
+	}
+	return res, nil
+}
+
+// send sends one request and classifies the response.
+func (e *Engine) send(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars) (map[string]any, error) {
 	p := c.Resource.Provider()
 	if err := e.limiter(c.LimiterKey, p.Spec.RateLimit).Wait(ctx); err != nil {
 		return nil, fmt.Errorf("rate limit: %w", err)

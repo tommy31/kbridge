@@ -39,6 +39,7 @@ Each shipped resource has a short graph that passes instance values into the kbr
 | DNS record | [`ingress-dns-rgd.yaml`](examples/kro/ingress-dns-rgd.yaml) | an existing Ingress: host, load balancer, `dns.kbridge.io/proxied` annotation | record name, record ID |
 | Secrets Store secret | [`worker-secret-rgd.yaml`](examples/kro/worker-secret-rgd.yaml) | `secret`, `key`, `storeId`, `name`; the instance names a Kubernetes Secret, never the value | secret ID, store ID and secret name |
 | Proxmox VE storage | [`proxmox-storage-rgd.yaml`](examples/kro/proxmox-storage-rgd.yaml) | `storage`, `path` | storage name, path |
+| Proxmox VE virtual machine | [`cluster-node-rgd.yaml`](examples/kro/cluster-node-rgd.yaml) | `vmid`, `node`, `address` | MAC address, power state |
 | UniFi DNS record | [`ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) | an existing Ingress: host, load balancer | record name, record ID |
 
 The test suite checks the kbridge templates of every example against the generated CRDs.

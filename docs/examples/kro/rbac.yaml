@@ -10,13 +10,13 @@ rules:
   # The chart grants only kro's own kinds: without a rule of its own, the controller of an RGD kind fails with "cache sync timeout".
   # "kubectl get crd | grep kro.run" gives the plural to use (IngressDNS gives ingressdns).
   - apiGroups: [kro.run]
-    resources: [appbuckets, staticsites, backuptargets, webstorages, ingressdns, workersecrets, ingresslocaldns]
+    resources: [appbuckets, staticsites, backuptargets, webstorages, ingressdns, workersecrets, ingresslocaldns, clusternodes]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [kro.run]
-    resources: [appbuckets/status, staticsites/status, backuptargets/status, webstorages/status, ingressdns/status, workersecrets/status, ingresslocaldns/status]
+    resources: [appbuckets/status, staticsites/status, backuptargets/status, webstorages/status, ingressdns/status, workersecrets/status, ingresslocaldns/status, clusternodes/status]
     verbs: [get, update, patch]
-  - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, secretsstore.cloudflare.kbridge.io, storage.proxmox.kbridge.io, dns.unifi.kbridge.io]
-    resources: [buckets, buckets/status, records, records/status, storesecrets, storesecrets/status, storages, storages/status]
+  - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, secretsstore.cloudflare.kbridge.io, storage.proxmox.kbridge.io, compute.proxmox.kbridge.io, dns.unifi.kbridge.io]
+    resources: [buckets, buckets/status, records, records/status, storesecrets, storesecrets/status, storages, storages/status, virtualmachines, virtualmachines/status]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [""]
     resources: [configmaps]

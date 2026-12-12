@@ -35,6 +35,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Cloudflare Secrets Store"
     summary = "Secrets for Workers, with the value read from a Kubernetes Secret, and a kro type that publishes one."
   [[params.docs]]
+    file = "proxmox-vm"
+    title = "Proxmox VE virtual machines"
+    summary = "API token, guest fields, cloud images, cloud-init and power state on a Proxmox VE cluster."
+  [[params.docs]]
     file = "unifi-dns"
     title = "UniFi DNS records"
     summary = "API key, site, record fields and identifiers on a UniFi gateway such as a UDM Pro."
@@ -94,6 +98,16 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "API token header"
     encoding = "JSON"
     calls = "Storage list to read and before a delete, one call per write"
+  [[params.providers]]
+    id = "proxmox-vm"
+    category = "Proxmox VE"
+    name = "Virtual machine"
+    descriptor = "providers/proxmox/virtual-machine.yaml"
+    example = "examples/proxmox-vm.yaml"
+    kro = "examples/kro/cluster-node-rgd.yaml"
+    auth = "API token header"
+    encoding = "JSON"
+    calls = "Guest list and configuration to read; each write waits for its Proxmox task"
   [[params.providers]]
     id = "unifi-dns"
     category = "UniFi"
