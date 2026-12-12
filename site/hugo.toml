@@ -51,6 +51,24 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Composing with kro"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
 
+  # The first tab of each resource shows these files for its category: the Secret to create, then the ProviderConfig that names it.
+  [[params.setups]]
+    category = "AWS"
+    secret = "examples/secret-aws.sh"
+    config = "examples/providerconfig-aws.yaml"
+  [[params.setups]]
+    category = "Cloudflare"
+    secret = "examples/secret-cloudflare.sh"
+    config = "examples/providerconfig-cloudflare.yaml"
+  [[params.setups]]
+    category = "Proxmox VE"
+    secret = "examples/secret-proxmox.sh"
+    config = "examples/providerconfig-proxmox.yaml"
+  [[params.setups]]
+    category = "UniFi"
+    secret = "examples/secret-unifi.sh"
+    config = "examples/providerconfig-unifi.yaml"
+
   # The home page shows these resources, grouped by category in order of first appearance; paths are relative to the mounted assets.
   [[params.providers]]
     id = "s3"
