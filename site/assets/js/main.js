@@ -36,6 +36,11 @@ document.querySelectorAll('[data-tabs]').forEach((group) => {
     button.addEventListener('click', () => {
       buttons.forEach((b) => b.setAttribute('aria-selected', String(b === button)));
       panels.forEach((p) => { p.hidden = p.dataset.panel !== button.dataset.tab; });
+      // Under the list on a narrow screen, the panel that the click opens is brought into view.
+      const shown = panels.find((p) => !p.hidden);
+      if (button.closest('.selector-list') && shown && window.matchMedia('(max-width: 900px)').matches) {
+        shown.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
   });
 });

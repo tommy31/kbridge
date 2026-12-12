@@ -231,13 +231,13 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
 <section class="section container" id="providers">
   <div class="section-head">
     <p class="eyebrow">Shipped providers</p>
-    <h2>Five resources ship today.<br><span class="gradient-text">Any API can follow.</span></h2>
-    <p>Each resource shows its descriptor from the repository, an example custom resource, and a kro graph that passes values in and reads its outputs back.</p>
+    <h2>{{ len site.Params.providers }} resources ship today.<br><span class="gradient-text">Any API can follow.</span></h2>
+    <p>Each provider starts with the Secret and the ProviderConfig to create once. Each resource then shows its descriptor from the repository, an example custom resource, and a kro graph that passes values in and reads its outputs back.</p>
   </div>
   <div class="selector" data-tabs>
-    {{- $first := index site.Params.providers 0 }}
     {{- $categories := slice }}
     {{- range site.Params.providers }}{{ $categories = $categories | append .category }}{{ end }}
+    {{- $firstCategory := index $categories 0 }}
     <div class="selector-list" role="tablist">
       <label class="sr-only" for="provider-search">Search the resources</label>
       <input class="selector-search" id="provider-search" type="search" placeholder="Search: aws, bucket, json…" autocomplete="off" data-filter="providers">
@@ -245,8 +245,13 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
       {{ $category := . }}
       <div class="selector-group" data-filter-group>
         <p class="selector-group-title">{{ $category }}</p>
+        <button type="button" role="tab" class="selector-setup" data-tab="setup-{{ urlize $category }}" aria-selected="{{ if eq $category $firstCategory }}true{{ else }}false{{ end }}"
+          data-filter-text="{{ lower (delimit (slice $category "setup" "secret" "providerconfig") " ") }}">
+          <strong>Setup</strong>
+          <span>Secret and ProviderConfig, once</span>
+        </button>
         {{ range where site.Params.providers "category" $category }}
-        <button type="button" role="tab" data-tab="{{ .id }}" aria-selected="{{ if eq .id $first.id }}true{{ else }}false{{ end }}"
+        <button type="button" role="tab" data-tab="{{ .id }}" aria-selected="false"
           data-filter-text="{{ lower (delimit (slice .category .name .auth .encoding) " ") }}">
           <strong>{{ .name }}</strong>
           <span>{{ .auth }} · {{ .encoding }}</span>
@@ -255,13 +260,29 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
       </div>
       {{ end }}
       <p class="selector-empty" data-filter-empty hidden>No resource matches. Any API can be described: see below.</p>
-      <a class="selector-more" href="{{ "/docs/writing-a-provider/" | relURL }}">
-        <strong>Your API</strong>
-        <span>Write a descriptor →</span>
-      </a>
+      <div class="selector-group">
+        <p class="selector-group-title">Custom provider</p>
+        <a class="selector-more" href="{{ "/docs/writing-a-provider/" | relURL }}">
+          <strong>Your API</strong>
+          <span>Write a descriptor →</span>
+        </a>
+      </div>
     </div>
+    {{ range $categories | uniq }}
+    {{- $category := . }}
+    {{- $setup := index (where site.Params.setups "category" $category) 0 }}
+    <div class="selector-panel" role="tabpanel" data-panel="setup-{{ urlize $category }}"{{ if ne $category $firstCategory }} hidden{{ end }}>
+      <p class="panel-lead">Create these once. Every {{ $category }} resource in this list uses the same Secret and ProviderConfig.</p>
+      <div class="pane-code tall">
+        <p class="pane-step">1. Create the Secret</p>
+        {{ transform.Highlight (resources.Get $setup.secret).Content "bash" }}
+        <p class="pane-step">2. Create the ProviderConfig</p>
+        {{ transform.Highlight (resources.Get $setup.config).Content "yaml" }}
+      </div>
+    </div>
+    {{ end }}
     {{ range $p := site.Params.providers }}
-    <div class="selector-panel" role="tabpanel" data-panel="{{ $p.id }}"{{ if ne $p.id $first.id }} hidden{{ end }}>
+    <div class="selector-panel" role="tabpanel" data-panel="{{ $p.id }}" hidden>
       <dl class="facts">
         <div><dt>Authentication</dt><dd>{{ $p.auth }}</dd></div>
         <div><dt>Encoding</dt><dd>{{ $p.encoding }}</dd></div>

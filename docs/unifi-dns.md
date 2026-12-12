@@ -2,26 +2,51 @@
 
 The `unifi/dns-record` descriptor manages the local DNS records of a UniFi gateway, such as a UDM Pro, as `Record.dns.unifi.kbridge.io` resources. It uses the official UniFi Network API and has run against a real UDM Pro on Network 11.1.61: an A record created, updated, reverted after a change in the UniFi interface, and deleted. The other record types follow the API specification and have not run against a gateway yet.
 
+## Setup
+
+Create the Secret, then the `ProviderConfig` that names it. `spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists.
+
+```bash
+# The API key goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
+read -rs UNIFI_KEY
+printf '%s' "$UNIFI_KEY" | kubectl -n kbridge create secret generic unifi-api-key --from-file=value=/dev/stdin
+unset UNIFI_KEY
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The endpoint is the address of the gateway followed by the path of the Network API.
+# The API key comes from the Secret kbridge/unifi-api-key (key value); the UniFi descriptors read the site from values.siteId.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: unifi-home
+spec:
+  provider: unifi
+  allowedNamespaces: [web]
+  endpoint: https://unifi.example.internal/proxy/network/integration/v1
+  credentials:
+    source: Secret
+    secretRef:
+      name: unifi-api-key
+  values:
+    siteId: REPLACE_WITH_SITE_ID
+```
+
+
 ## Prerequisites
 
 - UniFi Network 10.1 or later, which serves DNS policies in its [official API](https://developer.ui.com).
 - The address of the gateway, which goes in `spec.endpoint` of the `ProviderConfig`, followed by `/proxy/network/integration/v1`.
 - A decision on the certificate. A new gateway has a self-signed certificate for the name `unifi.local`, which kbridge refuses. Install a trusted certificate on the gateway, or set `insecureSkipTLSVerify: true` in the `ProviderConfig` on a network you trust, as [Self-hosted APIs](operating.md#self-hosted-apis) explains.
-- An API key, created in the Network application under *Settings > Control Plane > Integrations*.
-- The site ID, which the API lists:
+- An API key, created in the Network application under *Settings > Control Plane > Integrations*. It goes in the Secret of [Setup](#setup).
+- The site ID, which the API lists with that key once the Secret exists:
 
   ```bash
-  curl -k -H "X-API-KEY: $(cat ./api-key)" https://192.168.1.1/proxy/network/integration/v1/sites
+  curl -k -H "X-API-KEY: $(kubectl -n kbridge get secret unifi-api-key -o jsonpath='{.data.value}' | base64 -d)" \
+    https://192.168.1.1/proxy/network/integration/v1/sites
   ```
-
-## Credentials
-
-Store the key in the controller namespace, then create the `ProviderConfig` with the address of the gateway in `endpoint` and the site ID in `values.siteId`:
-
-```bash
-kubectl -n kbridge create secret generic unifi-api-key --from-file=value=./api-key
-kubectl apply -f docs/examples/providerconfig-unifi.yaml
-```
 
 ## Record fields
 

@@ -2,6 +2,37 @@
 
 The `proxmox/virtual-machine` descriptor manages QEMU guests of a Proxmox VE cluster as `VirtualMachine.compute.proxmox.kbridge.io` resources: it creates the guest from a cloud image or with an ISO, sets its CPU, memory, disk, network and cloud-init values, and starts or stops it as the spec says. It follows the API schema of Proxmox VE 9. It has run against a real Proxmox VE 9.2 node for a guest with an empty disk and an ISO: created, resized in memory, reverted after a change in the web interface, and deleted. Cloud images, cloud-init, starting a guest and the other fields follow the API schema and passed scripted test cases only.
 
+## Setup
+
+Create the Secret, then the `ProviderConfig` that names it. `spec.endpoint` is the address of any node followed by `/api2/json`. The Secret holds the whole `Authorization` header, and the token secret in it is the one that `pveum user token add` prints, as [Creating the API token](#creating-the-api-token) shows.
+
+```bash
+# The Secret holds the whole Authorization header, which kbridge sends as it is.
+read -rs PVE_SECRET
+printf 'PVEAPIToken=kbridge@pve!kbridge=%s' "$PVE_SECRET" | kubectl -n kbridge create secret generic proxmox-token --from-file=value=/dev/stdin
+unset PVE_SECRET
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The endpoint is the address of any node of the cluster, followed by /api2/json.
+# The Secret kbridge/proxmox-token (key value) holds the whole Authorization header: PVEAPIToken=kbridge@pve!kbridge=<secret>.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: proxmox-lab
+spec:
+  provider: proxmox
+  allowedNamespaces: [web]
+  endpoint: https://pve.example.internal:8006/api2/json
+  credentials:
+    source: Secret
+    secretRef:
+      name: proxmox-token
+```
+
+
 ## Prerequisites
 
 - Proxmox VE 9.
@@ -9,9 +40,9 @@ The `proxmox/virtual-machine` descriptor manages QEMU guests of a Proxmox VE clu
 - A decision on the certificate, as [Self-hosted APIs](operating.md#self-hosted-apis) explains: a new cluster has a self-signed one, which kbridge refuses.
 - A storage for guest disks, such as `local-lvm`.
 - For a cloud image, a storage that accepts the `import` content, and the image on it. The web interface downloads one under *Storage > Import > Download from URL*.
-- An API token with the privileges below.
+- An API token with the privileges that [Creating the API token](#creating-the-api-token) lists.
 
-## Credentials
+## Creating the API token
 
 Create a dedicated user and its token on a node. The role lets kbridge create, configure, start, stop and destroy guests, allocate their disks and attach them to a bridge:
 
@@ -24,13 +55,7 @@ pveum acl modify /sdn/zones/localnetwork --users kbridge@pve --roles KbridgeGues
 pveum user token add kbridge@pve kbridge --privsep 0
 ```
 
-`VM.Audit` lets kbridge see the guests: without it every guest looks absent and creates fail. Store the whole header in the Secret, with the token secret that the last command prints, then create the `ProviderConfig`:
-
-```bash
-kubectl -n kbridge create secret generic proxmox-token \
-  --from-literal=value='PVEAPIToken=kbridge@pve!kbridge=<secret>'
-kubectl apply -f docs/examples/providerconfig-proxmox.yaml
-```
+`VM.Audit` lets kbridge see the guests: without it every guest looks absent and creates fail. Store the token secret that the last command prints in the Secret of [Setup](#setup).
 
 ## Guest fields
 

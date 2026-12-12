@@ -1,0 +1,57 @@
+package controller
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// setupPages lists the example files that each page under docs, or the README, repeats in its setup section.
+var setupPages = map[string][]string{
+	"../README.md":                {"secret-aws.sh"},
+	"cloudflare-dns.md":           {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
+	"cloudflare-r2.md":            {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
+	"cloudflare-secrets-store.md": {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
+	"unifi-dns.md":                {"secret-unifi.sh", "providerconfig-unifi.yaml"},
+	"unifi-network.md":            {"secret-unifi.sh", "providerconfig-unifi.yaml"},
+	"proxmox-vm.md":               {"secret-proxmox.sh", "providerconfig-proxmox.yaml"},
+	"operating.md":                {"secret-aws.sh", "providerconfig-aws.yaml", "secret-proxmox.sh"},
+}
+
+// TestDocsRepeatSetupExamples keeps the setup snippets of the documentation identical to the example files that the site and the tests use.
+func TestDocsRepeatSetupExamples(t *testing.T) {
+	used := map[string]bool{}
+	for page, files := range setupPages {
+		doc := readDoc(t, filepath.Join("..", "..", "docs", page))
+		for _, f := range files {
+			used[f] = true
+			want := strings.TrimRight(readDoc(t, filepath.Join("..", "..", "docs", "examples", f)), "\n")
+			if !strings.Contains(doc, want) {
+				t.Errorf("%s does not hold the content of examples/%s", page, f)
+			}
+		}
+	}
+	for _, pattern := range []string{"secret-*.sh", "providerconfig-*.yaml"} {
+		found, err := filepath.Glob(filepath.Join("..", "..", "docs", "examples", pattern))
+		if err != nil || len(found) == 0 {
+			t.Fatalf("examples %s: %v", pattern, err)
+		}
+		for _, f := range found {
+			// The IRSA variant is a second way to authenticate, which the AWS section only links.
+			if base := filepath.Base(f); !used[base] && base != "providerconfig-aws-irsa.yaml" {
+				t.Errorf("examples/%s is not repeated in any documentation page", base)
+			}
+		}
+	}
+}
+
+// readDoc returns the content of a documentation file, and fails the test when it cannot be read.
+func readDoc(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path) // #nosec G304 -- paths are built from the fixed lists of this test.
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}

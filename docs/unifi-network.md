@@ -11,7 +11,40 @@ Four descriptors manage the network layer of a UniFi gateway, such as a UDM Pro,
 
 The four descriptors have run against a real UDM Pro on Network 11.1.61: each object was created, updated, reverted after a change made through the API of the gateway, and deleted, in a VLAN that nothing used. A policy under `Alert` reported a change and left it in place. The IPv6 settings of a network, ranges of addresses with `autoScaleEnabled`, schedules, and the other fields that the descriptors do not set have not been exercised.
 
-The gateway, the API key, the site ID and the `ProviderConfig` are those of [UniFi DNS records](unifi-dns.md#prerequisites).
+The gateway, the API key and the site ID are those of [UniFi DNS records](unifi-dns.md#prerequisites).
+
+## Setup
+
+Create the Secret, then the `ProviderConfig` that names it. `spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists.
+
+```bash
+# The API key goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
+read -rs UNIFI_KEY
+printf '%s' "$UNIFI_KEY" | kubectl -n kbridge create secret generic unifi-api-key --from-file=value=/dev/stdin
+unset UNIFI_KEY
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The endpoint is the address of the gateway followed by the path of the Network API.
+# The API key comes from the Secret kbridge/unifi-api-key (key value); the UniFi descriptors read the site from values.siteId.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: unifi-home
+spec:
+  provider: unifi
+  allowedNamespaces: [web]
+  endpoint: https://unifi.example.internal/proxy/network/integration/v1
+  credentials:
+    source: Secret
+    secretRef:
+      name: unifi-api-key
+  values:
+    siteId: REPLACE_WITH_SITE_ID
+```
+
 
 ## Before you start
 

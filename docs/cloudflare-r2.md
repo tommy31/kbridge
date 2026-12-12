@@ -2,23 +2,42 @@
 
 The `cloudflare/r2-bucket` descriptor manages R2 buckets as `Bucket.r2.cloudflare.kbridge.io` resources. It has run against the real Cloudflare API: this page describes that setup and the behaviour of the API that kbridge relies on.
 
-## Prerequisites
+## Setup
 
-- R2 enabled on the Cloudflare account, in the dashboard under R2 Object Storage. Cloudflare asks for a payment method, even within the free tier.
-- The account ID: run `npx wrangler whoami`, or copy it from the R2 Object Storage page of the dashboard.
-- A dedicated API token, created under My Profile > API Tokens > Create Custom Token, with the single permission *Account > Workers R2 Storage > Edit*, limited to the account.
-
-## Credentials
-
-Store the token in the controller namespace. `read -rs` reads it without echoing, and the token reaches kubectl on its standard input, never on a command line:
+Create the Secret, then the `ProviderConfig` that names it. `allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret.
 
 ```bash
+# The token goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
 read -rs CF_TOKEN
 printf '%s' "$CF_TOKEN" | kubectl -n kbridge create secret generic cloudflare-token --from-file=token=/dev/stdin
 unset CF_TOKEN
 ```
 
-Then create a `ProviderConfig` from [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml), with your account ID in `values.accountId`. The account ID is not a secret. `allowedNamespaces` lists the namespaces whose buckets may use the token.
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: cloudflare-prod
+spec:
+  provider: cloudflare
+  allowedNamespaces: [web]
+  credentials:
+    source: Secret
+    secretRef:
+      name: cloudflare-token
+  values:
+    accountId: REPLACE_WITH_ACCOUNT_ID
+```
+
+
+## Prerequisites
+
+- R2 enabled on the Cloudflare account, in the dashboard under R2 Object Storage. Cloudflare asks for a payment method, even within the free tier.
+- The account ID: run `npx wrangler whoami`, or copy it from the R2 Object Storage page of the dashboard.
+- A dedicated API token, created under My Profile > API Tokens > Create Custom Token, with the single permission *Account > Workers R2 Storage > Edit*, limited to the account.
 
 ## Bucket fields
 
