@@ -243,3 +243,31 @@ func TestDriftTracker(t *testing.T) {
 		t.Fatal("drift tracker kept a resolved resource")
 	}
 }
+
+func TestCheckAddress(t *testing.T) {
+	set, err := descriptor.Load("../../providers", []string{"unifi/dns-record", "cloudflare/r2-bucket"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selfHosted, fixed := &Reconciler{resource: set.Resources[0]}, &Reconciler{resource: set.Resources[1]}
+	tests := []struct {
+		name string
+		r    *Reconciler
+		spec api.ProviderConfigSpec
+		want string
+	}{
+		{"self-hosted with endpoint", selfHosted, api.ProviderConfigSpec{Endpoint: "https://192.168.1.1", InsecureSkipTLSVerify: true}, ""},
+		{"self-hosted without endpoint", selfHosted, api.ProviderConfigSpec{}, "needs endpoint"},
+		{"fixed address", fixed, api.ProviderConfigSpec{}, ""},
+		{"fixed address with endpoint", fixed, api.ProviderConfigSpec{Endpoint: "https://192.168.1.1"}, "sets endpoint"},
+		{"fixed address without verification", fixed, api.ProviderConfigSpec{InsecureSkipTLSVerify: true}, "sets insecureSkipTLSVerify"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.r.checkAddress("pc", tt.spec)
+			if (tt.want == "") != (err == nil) || (err != nil && (!strings.Contains(err.Error(), tt.want) || reasonOf(err) != reasonProviderConfig)) {
+				t.Fatalf("checkAddress() = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}

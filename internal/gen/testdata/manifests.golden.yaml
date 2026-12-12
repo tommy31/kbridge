@@ -69,6 +69,15 @@ spec:
                 - message: stsRegion is required for WebIdentity and assumeRoleARN
                   rule: '!(self.source == ''WebIdentity'' || has(self.assumeRoleARN))
                     || has(self.stsRegion)'
+              endpoint:
+                description: Base URL of the API, for a provider whose descriptor
+                  is self-hosted. HTTPS, without query or final slash.
+                pattern: ^https://[^/?#\s]+(/[^?#\s]*[^/?#\s])?$
+                type: string
+              insecureSkipTLSVerify:
+                description: 'Accepts any certificate from the API. Only for a self-hosted
+                  provider: whoever intercepts the connection can then read the credentials.'
+                type: boolean
               provider:
                 minLength: 1
                 type: string
@@ -703,6 +712,134 @@ spec:
     subresources:
       status: {}
 ---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
+  name: records.dns.unifi.kbridge.io
+spec:
+  group: dns.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Record
+    listKind: RecordList
+    plural: records
+    singular: record
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  content:
+                    maxLength: 1024
+                    minLength: 1
+                    type: string
+                  enabled:
+                    type: boolean
+                  name:
+                    maxLength: 127
+                    pattern: ^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
+                    type: string
+                  priority:
+                    maximum: 65535
+                    minimum: 0
+                    type: integer
+                  ttl:
+                    maximum: 604800
+                    minimum: 0
+                    type: integer
+                  type:
+                    enum:
+                    - A
+                    - AAAA
+                    - CNAME
+                    - TXT
+                    - MX
+                    type: string
+                required:
+                - name
+                - type
+                - content
+                type: object
+                x-kubernetes-validations:
+                - message: A, AAAA and CNAME records need ttl, which TXT and MX records
+                    do not have
+                  rule: (self.type in ["A", "AAAA", "CNAME"]) == has(self.ttl)
+                - message: MX records, and only them, need priority
+                  rule: (self.type == "MX") == has(self.priority)
+                - message: the content of an A record is an IPv4 address
+                  rule: self.type != 'A' || (isIP(self.content) && ip(self.content).family()
+                    == 4)
+                - message: the content of an AAAA record is an IPv6 address in canonical
+                    form, such as 2001:db8::1
+                  rule: self.type != 'AAAA' || (isIP(self.content) && ip(self.content).family()
+                    == 6 && ip.isCanonical(self.content))
+                - message: the content of a CNAME or MX record is a lowercase host
+                    name without a final dot
+                  rule: '!(self.type in ["CNAME", "MX"]) || self.content.matches("^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")'
+                - message: the content of a CNAME or MX record has at most 127 characters
+                  rule: '!(self.type in ["CNAME", "MX"]) || size(self.content) <=
+                    127'
+                - message: a CNAME record cannot point to itself
+                  rule: self.type != 'CNAME' || self.content != self.name
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -730,6 +867,30 @@ rules:
   - patch
 - apiGroups:
   - dns.cloudflare.kbridge.io
+  resources:
+  - records/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - dns.unifi.kbridge.io
   resources:
   - records/finalizers
   verbs:
@@ -860,6 +1021,7 @@ rules:
   - buckets.r2.cloudflare.kbridge.io
   - storesecrets.secretsstore.cloudflare.kbridge.io
   - storages.storage.proxmox.kbridge.io
+  - records.dns.unifi.kbridge.io
   resources:
   - customresourcedefinitions
   verbs:

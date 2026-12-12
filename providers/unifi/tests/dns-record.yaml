@@ -1,0 +1,117 @@
+# The responses are those of the real API of UniFi Network 11.1.61 for A records, and follow its specification for the other types.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: dns-record
+spec:
+  resource: unifi/dns-record
+  endpoint: https://unifi.example.internal/proxy/network/integration/v1
+  config: {siteId: 88f7af54-98f8-306a-a1c7-c9349722b1f6}
+  cases:
+    - name: create an A record
+      operation: create
+      spec: {name: nas.home.arpa, type: A, content: 192.168.1.10, ttl: 300}
+      calls:
+        - expect:
+            method: POST
+            host: unifi.example.internal
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies
+            headers: {X-API-KEY: test-token}
+            body: {type: A_RECORD, enabled: true, domain: nas.home.arpa, ipv4Address: 192.168.1.10, ttlSeconds: 300}
+          respond:
+            status: 201
+            body: {type: A_RECORD, id: 497f6eca-6276-4993-bfeb-53cbbbba6f08, enabled: true, metadata: {origin: USER_DEFINED}, domain: nas.home.arpa, ipv4Address: 192.168.1.10, ttlSeconds: 300}
+      want: {id: 497f6eca-6276-4993-bfeb-53cbbbba6f08}
+
+    - name: read a CNAME record
+      operation: read
+      spec: {name: files.home.arpa, type: CNAME, content: nas.home.arpa, ttl: 300}
+      id: 497f6eca-6276-4993-bfeb-53cbbbba6f08
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08}
+          respond:
+            status: 200
+            body: {type: CNAME_RECORD, id: 497f6eca-6276-4993-bfeb-53cbbbba6f08, enabled: true, domain: files.home.arpa, targetDomain: nas.home.arpa, ttlSeconds: 300}
+      want:
+        observed: {name: files.home.arpa, type: CNAME, content: nas.home.arpa, ttl: 300, enabled: true}
+
+    - name: read a TXT record, which has no TTL
+      operation: read
+      spec: {name: home.arpa, type: TXT, content: v=spf1 -all}
+      id: 497f6eca-6276-4993-bfeb-53cbbbba6f08
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08}
+          respond:
+            status: 200
+            body: {type: TXT_RECORD, id: 497f6eca-6276-4993-bfeb-53cbbbba6f08, enabled: true, domain: home.arpa, text: v=spf1 -all}
+      want:
+        observed: {name: home.arpa, type: TXT, content: v=spf1 -all, enabled: true}
+
+    - name: a deleted record reads as absent
+      operation: read
+      spec: {name: nas.home.arpa, type: A, content: 192.168.1.10, ttl: 300}
+      id: 497f6eca-6276-4993-bfeb-53cbbbba6f08
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08}
+          respond:
+            status: 404
+            body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}
+      want: {absent: true}
+
+    - name: sync restores the address and enables the record again
+      operation: sync
+      spec: {name: nas.home.arpa, type: AAAA, content: "2001:db8::10", ttl: 300, enabled: true}
+      id: 497f6eca-6276-4993-bfeb-53cbbbba6f08
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08}
+          respond:
+            status: 200
+            body: {type: AAAA_RECORD, id: 497f6eca-6276-4993-bfeb-53cbbbba6f08, enabled: false, domain: nas.home.arpa, ipv6Address: "2001:db8::99", ttlSeconds: 300}
+        - expect:
+            method: PUT
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08
+            body: {type: AAAA_RECORD, enabled: true, domain: nas.home.arpa, ipv6Address: "2001:db8::10", ttlSeconds: 300}
+          respond:
+            status: 200
+            body: {type: AAAA_RECORD, id: 497f6eca-6276-4993-bfeb-53cbbbba6f08, enabled: true, domain: nas.home.arpa, ipv6Address: "2001:db8::10", ttlSeconds: 300}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08}
+          respond:
+            status: 200
+            body: {type: AAAA_RECORD, id: 497f6eca-6276-4993-bfeb-53cbbbba6f08, enabled: true, domain: nas.home.arpa, ipv6Address: "2001:db8::10", ttlSeconds: 300}
+      want: {changed: [content, enabled]}
+
+    - name: sync creates an MX record that has no identifier yet
+      operation: sync
+      spec: {name: home.arpa, type: MX, content: mail.home.arpa, priority: 10}
+      calls:
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies
+            body: {type: MX_RECORD, enabled: true, domain: home.arpa, mailServerDomain: mail.home.arpa, priority: 10}
+          respond:
+            status: 201
+            body: {type: MX_RECORD, id: 0b0a37cd-5c2f-4d77-9f3e-2f1c5e7a9d41, enabled: true, domain: home.arpa, mailServerDomain: mail.home.arpa, priority: 10}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/0b0a37cd-5c2f-4d77-9f3e-2f1c5e7a9d41}
+          respond:
+            status: 200
+            body: {type: MX_RECORD, id: 0b0a37cd-5c2f-4d77-9f3e-2f1c5e7a9d41, enabled: true, domain: home.arpa, mailServerDomain: mail.home.arpa, priority: 10}
+      want: {id: 0b0a37cd-5c2f-4d77-9f3e-2f1c5e7a9d41, changed: []}
+
+    - name: the UniFi error reaches the condition
+      operation: create
+      spec: {name: nas.home.arpa, type: A, content: 192.168.1.10, ttl: 300}
+      calls:
+        - expect: {method: POST, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies}
+          respond:
+            status: 401
+            body: {statusCode: 401, statusName: UNAUTHORIZED, code: api.authentication.missing-credentials, message: Missing credentials}
+      want: {error: "api.authentication.missing-credentials: Missing credentials"}
+
+    - name: deleting a record already gone succeeds
+      operation: delete
+      spec: {name: nas.home.arpa, type: A, content: 192.168.1.10, ttl: 300}
+      id: 497f6eca-6276-4993-bfeb-53cbbbba6f08
+      calls:
+        - expect: {method: DELETE, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08}
+          respond: {status: 404, body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}}
+      want: {}

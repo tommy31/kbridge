@@ -4,7 +4,7 @@ kbridge is a single, generic Kubernetes controller that manages objects in exter
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet.
+Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The UniFi DNS record descriptor has run against a real UDM Pro for A records.
 
 ## How it works
 
@@ -30,7 +30,8 @@ cloudflare/dns-record            Record.dns.cloudflare.kbridge.io/v1alpha1
 cloudflare/r2-bucket             Bucket.r2.cloudflare.kbridge.io/v1alpha1
 cloudflare/secrets-store-secret  StoreSecret.secretsstore.cloudflare.kbridge.io/v1alpha1
 proxmox/storage                  Storage.storage.proxmox.kbridge.io/v1alpha1
-5 resource(s) valid
+unifi/dns-record                 Record.dns.unifi.kbridge.io/v1alpha1
+6 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file:
@@ -62,7 +63,7 @@ kubectl apply -f docs/examples/s3-bucket.yaml
 kubectl -n web get buckets.s3.aws.kbridge.io
 ```
 
-`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2 and Proxmox VE equivalents. Proxmox VE is self-hosted: see [Self-hosted APIs](docs/operating.md#self-hosted-apis) first. The test suite validates every example against the generated CRDs.
+`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2, Proxmox VE and UniFi equivalents. Proxmox VE and UniFi are self-hosted: see [Self-hosted APIs](docs/operating.md#self-hosted-apis) first. The test suite validates every example against the generated CRDs.
 
 ## Commands
 
@@ -126,6 +127,7 @@ Runs the controllers until it receives SIGINT or SIGTERM. At startup it checks t
 - [Cloudflare DNS records](docs/cloudflare-dns.md): zone, record fields, identifiers, and an Ingress followed with kro.
 - [Cloudflare Secrets Store](docs/cloudflare-secrets-store.md): secrets for Workers, with the value read from a Kubernetes Secret, and a kro type that publishes one.
 - [Cloudflare R2 buckets](docs/cloudflare-r2.md): token, `ProviderConfig`, bucket fields, examples, and the R2 API behaviour kbridge relies on.
+- [UniFi DNS records](docs/unifi-dns.md): API key, site, record fields and identifiers on a UniFi gateway such as a UDM Pro.
 - [Composing with kro](docs/composing-with-kro.md): group kbridge resources into one API, pass outputs between them and order their creation.
 
 ## Development

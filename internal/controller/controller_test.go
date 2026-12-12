@@ -150,7 +150,7 @@ func startManager(cfg *rest.Config, set *descriptor.Set, stops *[]func()) error 
 		close(done)
 		return err
 	}
-	opts := Options{Namespace: controllerNamespace, Workers: 2, Transport: cloud.transport(), CredentialsTTL: time.Minute}
+	opts := Options{Namespace: controllerNamespace, Workers: 2, Transport: cloud.transport(), InsecureTransport: cloud.transport(), CredentialsTTL: time.Minute}
 	if err := Setup(mgr, set, opts); err != nil {
 		close(done)
 		return err
@@ -946,6 +946,8 @@ var kroSamples = map[string]any{
 	"${schema.spec.storeId}":        storeID,
 	"${schema.spec.name}":           "API_KEY",
 	"${schema.spec.secret}":         "api-key",
+	"${schema.spec.host}":           "nas.home.arpa",
+	"${schema.spec.address}":        "192.168.1.10",
 	"${schema.spec.key}":            "value",
 	"${ingress.spec.rules[0].host}": "www.example.com",
 	`${has(ingress.status.loadBalancer.ingress[0].hostname) ? "CNAME" : "A"}`:                                                                                                                   "CNAME",

@@ -258,7 +258,10 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	opts := controller.Options{Namespace: o.namespace, Workers: o.workers, Transport: engine.DefaultTransport(), CredentialsTTL: credentialsTTL}
+	opts := controller.Options{
+		Namespace: o.namespace, Workers: o.workers, CredentialsTTL: credentialsTTL,
+		Transport: engine.DefaultTransport(), InsecureTransport: engine.InsecureTransport(),
+	}
 	if err := controller.Setup(mgr, set, opts); err != nil {
 		return err
 	}

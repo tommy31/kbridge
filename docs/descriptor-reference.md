@@ -27,8 +27,9 @@ spec:
 | Field | Required | Description |
 |---|---|---|
 | `metadata.name` | yes | Provider name, referenced by resources and `ProviderConfig`s. Lowercase DNS label. |
+| `spec.selfHosted` | no | `true` for an API whose address differs for each installation, such as a UniFi gateway. The `ProviderConfig` then gives the base URL in `spec.endpoint`, requests go to its host only, and the descriptor sets neither `endpoint` nor `allowedHosts`. |
 | `spec.endpoint` | no | Base URL used by resources without their own endpoint. HTTPS, no query, no fragment, no trailing slash. May hold `{param}` placeholders. |
-| `spec.allowedHosts` | yes | Regular expressions anchored with `^` and `$`. A request whose host, with its port if any, matches none of them fails before it is sent. |
+| `spec.allowedHosts` | unless `selfHosted` | Regular expressions anchored with `^` and `$`. A request whose host, with its port if any, matches none of them fails before it is sent. |
 | `spec.encoding` | yes | `json` or `xml`: the format of request and response bodies. |
 | `spec.auth.type` | yes | `bearer`, `header`, `basic` or `awsSigV4`. See [Operating kbridge](operating.md#providerconfig) for the matching Secret keys. |
 | `spec.auth.header` | with `header` | Name of the header that carries the Secret's `value`. |
@@ -131,6 +132,7 @@ Test cases of one resource, run by `kbridge test` and by `make test`. The file s
 | Field | Required | Description |
 |---|---|---|
 | `spec.resource` | yes | `provider/name` of the tested resource. |
+| `spec.endpoint` | for a self-hosted provider | Endpoint of the `ProviderConfig`. |
 | `spec.config` | no | Values of the `ProviderConfig`, the `config` of expressions, shared by every case. |
 | `spec.cases[].name` | yes | Unique name. `--run` matches `provider/resource: name`. |
 | `spec.cases[].operation` | yes | `read`, `create`, `update`, `delete`, or `sync`. `sync` reads, creates when absent, compares, updates the mutable fields that differ and reads again, as one controller sync under `Reapply`. It fails when an immutable field differs or a field still differs after the update. |

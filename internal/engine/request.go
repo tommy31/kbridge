@@ -26,7 +26,7 @@ var mediaTypes = map[descriptor.Encoding]string{
 func build(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars) (*http.Request, error) {
 	r := c.Resource
 	p := r.Provider()
-	target, err := renderURL(ctx, r, s, vars)
+	target, err := renderURL(ctx, c, s, vars)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +53,8 @@ func build(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars
 }
 
 // renderURL renders the endpoint and the step path, then checks the host against the provider allowlist.
-func renderURL(ctx context.Context, r *descriptor.Resource, s *descriptor.Step, vars descriptor.Vars) (string, error) {
+func renderURL(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars) (string, error) {
+	r := c.Resource
 	param := func(name string) (string, error) {
 		if name == "id" {
 			return vars.ID, nil
@@ -64,13 +65,7 @@ func renderURL(ctx context.Context, r *descriptor.Resource, s *descriptor.Step, 
 		}
 		return v, nil
 	}
-	base, err := r.Endpoint().Render(func(name string) (string, error) {
-		v, err := param(name)
-		if err == nil && !dnsLabelRe.MatchString(v) {
-			err = fmt.Errorf("endpoint param %s: %q is not a lowercase DNS label", name, v)
-		}
-		return v, err
-	})
+	base, err := baseURL(c, param)
 	if err != nil {
 		return "", err
 	}
@@ -88,10 +83,34 @@ func renderURL(ctx context.Context, r *descriptor.Resource, s *descriptor.Step, 
 	if err != nil {
 		return "", err
 	}
-	if u.Scheme != "https" || !r.Provider().HostAllowed(u.Host) {
+	if u.Scheme != "https" || !hostAllowed(c, u.Host) {
 		return "", fmt.Errorf("host %q is not allowed", u.Host)
 	}
 	return u.String(), nil
+}
+
+// baseURL returns the address of the API, which a self-hosted provider takes from its ProviderConfig.
+func baseURL(c Call, param func(name string) (string, error)) (string, error) {
+	if c.Resource.Provider().Spec.SelfHosted {
+		return c.Endpoint, nil
+	}
+	return c.Resource.Endpoint().Render(func(name string) (string, error) {
+		v, err := param(name)
+		if err == nil && !dnsLabelRe.MatchString(v) {
+			err = fmt.Errorf("endpoint param %s: %q is not a lowercase DNS label", name, v)
+		}
+		return v, err
+	})
+}
+
+// hostAllowed keeps the requests of a self-hosted provider on the host of its ProviderConfig endpoint.
+func hostAllowed(c Call, host string) bool {
+	p := c.Resource.Provider()
+	if !p.Spec.SelfHosted {
+		return p.HostAllowed(host)
+	}
+	base, err := url.Parse(c.Endpoint)
+	return err == nil && base.Host != "" && base.Host == host
 }
 
 // encodeBody evaluates the body expression and encodes it; a null body sends no payload.

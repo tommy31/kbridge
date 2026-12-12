@@ -1,0 +1,42 @@
+# This LocalHost API gives a host of the local network a name on the UniFi gateway and publishes it in a ConfigMap.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: local-host
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: LocalHost
+    spec:
+      host: string | required=true pattern="^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$" description="Full lowercase name, such as nas.home.arpa"
+      address: string | required=true description="IPv4 address of the host"
+    status:
+      recordId: ${record.metadata.annotations["kbridge.io/external-name"]}
+      host: ${record.status.atProvider.name}
+  resources:
+    - id: record
+      readyWhen:
+        - ${record.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: dns.unifi.kbridge.io/v1alpha1
+        kind: Record
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: unifi-home
+          forProvider:
+            name: ${schema.spec.host}
+            type: A
+            content: ${schema.spec.address}
+            ttl: 300
+    - id: config
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-dns
+          namespace: ${schema.metadata.namespace}
+        data:
+          HOST: ${record.status.atProvider.name}
+          ADDRESS: ${record.status.atProvider.content}

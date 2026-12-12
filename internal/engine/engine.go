@@ -34,6 +34,10 @@ type Credentials struct {
 type Call struct {
 	Resource    *descriptor.Resource
 	Credentials Credentials
+	// Endpoint is the base URL that a self-hosted provider takes from its ProviderConfig.
+	Endpoint string
+	// InsecureTLS accepts any certificate, as the ProviderConfig of a self-hosted provider may ask.
+	InsecureTLS bool
 	// LimiterKey identifies the credentials that share one rate limit, usually the ProviderConfig name.
 	LimiterKey string
 	Vars       descriptor.Vars
@@ -47,21 +51,29 @@ type Observation struct {
 
 // Engine executes descriptor operations. It is safe for concurrent use.
 type Engine struct {
-	client   *http.Client
+	client *http.Client
+	// insecure serves the calls that accept any certificate.
+	insecure *http.Client
 	metrics  *metrics
 	mu       sync.Mutex
 	limiters map[string]*rate.Limiter
 }
 
-// New returns an engine that never follows redirects, which would bypass the allowed host check and break signatures.
-func New(transport http.RoundTripper) *Engine {
+// New returns an engine that sends through transport, and through insecure the calls that accept any certificate.
+func New(transport, insecure http.RoundTripper) *Engine {
 	return &Engine{
-		client: &http.Client{
-			Transport:     transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		client:   newClient(transport),
+		insecure: newClient(insecure),
 		metrics:  newMetrics(),
 		limiters: map[string]*rate.Limiter{},
+	}
+}
+
+// newClient never follows redirects, which would bypass the allowed host check and break signatures.
+func newClient(transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
@@ -69,6 +81,13 @@ func New(transport http.RoundTripper) *Engine {
 func DefaultTransport() http.RoundTripper {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	return t
+}
+
+// InsecureTransport returns an HTTP transport that accepts any certificate, for self-hosted APIs with a self-signed one.
+func InsecureTransport() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} // #nosec G402 -- opt-in of a ProviderConfig.
 	return t
 }
 
@@ -185,8 +204,12 @@ func (e *Engine) step(ctx context.Context, c Call, s *descriptor.Step, vars desc
 	if err != nil {
 		return nil, err
 	}
+	client := e.client
+	if c.InsecureTLS {
+		client = e.insecure
+	}
 	start := time.Now()
-	resp, err := e.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		e.metrics.observe(p.Metadata.Name, s.Method, "error", time.Since(start))
 		return nil, err

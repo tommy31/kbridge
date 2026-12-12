@@ -424,6 +424,9 @@ func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error
 	case !spec.Allows(m.obj.GetNamespace()):
 		return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q does not allow namespace %q", name, m.obj.GetNamespace())
 	}
+	if err := r.checkAddress(name, spec); err != nil {
+		return engine.Call{}, err
+	}
 	creds, err := r.creds.get(ctx, pc, spec, r.resource.Provider().Spec.Auth.Type)
 	if err != nil {
 		return engine.Call{}, err
@@ -432,7 +435,24 @@ func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error
 	if err != nil {
 		return engine.Call{}, err
 	}
-	return engine.Call{Resource: r.resource, Credentials: creds, LimiterKey: name, Vars: m.vars(desired, spec.Values)}, nil
+	return engine.Call{
+		Resource: r.resource, Credentials: creds, LimiterKey: name, Vars: m.vars(desired, spec.Values),
+		Endpoint: spec.Endpoint, InsecureTLS: spec.InsecureSkipTLSVerify,
+	}, nil
+}
+
+// checkAddress lets only a self-hosted provider take its address, and its trust in a certificate, from the ProviderConfig.
+func (r *Reconciler) checkAddress(name string, spec api.ProviderConfigSpec) error {
+	provider := r.resource.Spec.Provider
+	switch selfHosted := r.resource.Provider().Spec.SelfHosted; {
+	case selfHosted && spec.Endpoint == "":
+		return permanent(reasonProviderConfig, "ProviderConfig %q needs endpoint: provider %q is self-hosted", name, provider)
+	case !selfHosted && spec.Endpoint != "":
+		return permanent(reasonProviderConfig, "ProviderConfig %q sets endpoint, which the descriptor of provider %q fixes", name, provider)
+	case !selfHosted && spec.InsecureSkipTLSVerify:
+		return permanent(reasonProviderConfig, "ProviderConfig %q sets insecureSkipTLSVerify, which only a self-hosted provider accepts", name)
+	}
+	return nil
 }
 
 // result makes permanent and non-retryable errors wait for the drift interval, so that they never hot-loop.

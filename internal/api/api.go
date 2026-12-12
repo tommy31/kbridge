@@ -56,10 +56,14 @@ var ProviderConfigGVK = schema.GroupVersionKind{Group: Group, Version: Version, 
 
 // ProviderConfigSpec selects the credentials and values that managed resources use.
 type ProviderConfigSpec struct {
-	Provider          string            `json:"provider"`
-	AllowedNamespaces []string          `json:"allowedNamespaces"`
-	Credentials       CredentialsSpec   `json:"credentials"`
-	Values            map[string]string `json:"values,omitempty"`
+	Provider          string          `json:"provider"`
+	AllowedNamespaces []string        `json:"allowedNamespaces"`
+	Credentials       CredentialsSpec `json:"credentials"`
+	// Endpoint is the base URL of a self-hosted provider, whose address no descriptor can know.
+	Endpoint string `json:"endpoint,omitempty"`
+	// InsecureSkipTLSVerify accepts the self-signed certificate of a self-hosted provider.
+	InsecureSkipTLSVerify bool              `json:"insecureSkipTLSVerify,omitempty"`
+	Values                map[string]string `json:"values,omitempty"`
 }
 
 // CredentialsSpec says where the credentials of a ProviderConfig come from.

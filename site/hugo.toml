@@ -35,6 +35,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Cloudflare Secrets Store"
     summary = "Secrets for Workers, with the value read from a Kubernetes Secret, and a kro type that publishes one."
   [[params.docs]]
+    file = "unifi-dns"
+    title = "UniFi DNS records"
+    summary = "API key, site, record fields and identifiers on a UniFi gateway such as a UDM Pro."
+  [[params.docs]]
     file = "composing-with-kro"
     title = "Composing with kro"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
@@ -90,6 +94,16 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "API token header"
     encoding = "JSON"
     calls = "Storage list to read and before a delete, one call per write"
+  [[params.providers]]
+    id = "unifi-dns"
+    category = "UniFi"
+    name = "DNS record"
+    descriptor = "providers/unifi/dns-record.yaml"
+    example = "examples/unifi-dns-record.yaml"
+    kro = "examples/kro/local-host-rgd.yaml"
+    auth = "API key header"
+    encoding = "JSON"
+    calls = "One call per operation; UniFi assigns the record ID"
 
 [markup]
   [markup.highlight]

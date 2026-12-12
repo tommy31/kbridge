@@ -14,6 +14,8 @@ A `ProviderConfig` (cluster-scoped, `kbridge.io/v1alpha1`) connects one provider
 | `spec.credentials.secretRef.name` | with `Secret` | Secret in the controller namespace. |
 | `spec.credentials.assumeRoleARN` | no | AWS role assumed with the base credentials, for cross-account access. |
 | `spec.credentials.stsRegion` | with `WebIdentity` or `assumeRoleARN` | Region of the STS endpoint. kbridge never guesses it. |
+| `spec.endpoint` | for a self-hosted provider | Base URL of the API, such as `https://192.168.1.1/proxy/network/integration/v1`: HTTPS, without query or final slash. Only a provider whose descriptor sets `selfHosted` takes it. |
+| `spec.insecureSkipTLSVerify` | no | `true` accepts any certificate from the API. Only for a self-hosted provider. See [Self-hosted APIs](#self-hosted-apis). |
 | `spec.values` | no | String values exposed to descriptor expressions as `config`, for example the Cloudflare `accountId`. |
 
 Secret keys by provider authentication type:
@@ -29,7 +31,7 @@ Secret keys by provider authentication type:
 
 kbridge reads Secrets directly from the API server and reuses them for 5 minutes. A rotated Secret applies within 5 minutes, or at once when the `ProviderConfig` changes.
 
-Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml), [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml), [`providerconfig-proxmox.yaml`](examples/providerconfig-proxmox.yaml).
+Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml), [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml), [`providerconfig-proxmox.yaml`](examples/providerconfig-proxmox.yaml), [`providerconfig-unifi.yaml`](examples/providerconfig-unifi.yaml).
 
 ### Self-hosted APIs
 
@@ -45,6 +47,10 @@ kbridge trusts the system certificate authorities only and never skips TLS verif
 
 - issue a trusted certificate with the ACME support built into Proxmox VE, or
 - mount the cluster CA, `/etc/pve/pve-root-ca.pem` on any node, in a directory of the controller pod, and set `SSL_CERT_DIR` to that directory. The system authorities stay trusted.
+
+The UniFi provider takes its address from the `ProviderConfig` instead: its descriptor sets `selfHosted`, so `spec.endpoint` of the `ProviderConfig` gives the base URL and no image is rebuilt. Requests then go only to the host of that endpoint.
+
+A `ProviderConfig` of such a provider can also set `insecureSkipTLSVerify: true`, which accepts the self-signed certificate of a new gateway. The connection stays encrypted, but nothing proves who answers: whoever can intercept it reads the credentials. Keep it for a trusted network, and prefer a trusted certificate or `SSL_CERT_DIR`.
 
 Create a dedicated user and its token on a node. The role covers storage management only; `Datastore.Audit` lets kbridge see every storage, without it every storage looks absent and creates fail:
 
@@ -191,6 +197,6 @@ Alert on `kbridge_resources_drifted > 0` and on `increase(kbridge_drift_detected
 - Credentials live only in Secrets of the controller namespace.
 - When an enabled kind has write-only values (`secretRefs`, such as the Cloudflare Secrets Store secret), the controller can `get` Secrets in every namespace. It reads only the Secret a resource names, in the namespace of that resource, without a cache, and sends a value only if the Secret carries `kbridge.io/allow-export: "true"`. The annotation lets the owner of a Secret decide: someone allowed to create a resource but not to read the Secret cannot export it. Without such a kind, the controller can `get` Secrets of its own namespace only.
 - `allowedNamespaces` decides which application namespaces may spend a `ProviderConfig`'s credentials.
-- Requests go over HTTPS, only to hosts that the provider's `allowedHosts` patterns match. Redirects are never followed, and responses are capped at 4 MiB.
+- Requests go over HTTPS, only to hosts that the provider's `allowedHosts` patterns match, or to the host of the `ProviderConfig` endpoint for a self-hosted provider. kbridge verifies certificates unless such a `ProviderConfig` sets `insecureSkipTLSVerify`. Redirects are never followed, and responses are capped at 4 MiB.
 - Logs, events and conditions never contain secret values or field values.
 - The container runs as a non-root user with a read-only root filesystem and no capabilities.

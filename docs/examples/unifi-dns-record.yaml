@@ -1,0 +1,13 @@
+# UniFi assigns the identifier of this local A record, which kbridge stores in the kbridge.io/external-name annotation.
+apiVersion: dns.unifi.kbridge.io/v1alpha1
+kind: Record
+metadata:
+  name: nas
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: nas.home.arpa
+    type: A
+    content: 192.168.1.10
+    ttl: 300
