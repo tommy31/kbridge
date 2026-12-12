@@ -2,7 +2,7 @@ GO        ?= go
 BIN       := bin/kbridge
 COVER_MIN := 85
 
-# Pinned tool versions, run through "go run" so that no system install is needed.
+# Tools are pinned and run through "go run", so that no system install is needed.
 GOLANGCI_LINT_VERSION := v2.15.0
 ENVTEST_VERSION       := v0.25.3
 ENVTEST_K8S_VERSION   := 1.37.0
@@ -23,8 +23,7 @@ vet:
 lint:
 	$(GOLANGCI_LINT) run ./...
 
-# The integration tests need the envtest API server binaries; the target fails rather than
-# silently skipping them when setup-envtest cannot provide them.
+# The target fails rather than silently skipping the integration tests when setup-envtest cannot provide the binaries.
 test:
 	@assets="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) -p path)" && [ -n "$$assets" ] || { echo "setup-envtest could not provide Kubernetes $(ENVTEST_K8S_VERSION) binaries"; exit 1; }; \
 	KUBEBUILDER_ASSETS="$$assets" $(GO) test -race -coverprofile=coverage.out ./...
@@ -32,11 +31,11 @@ test:
 cover: test
 	@$(GO) tool cover -func=coverage.out | awk -v min=$(COVER_MIN) '/^total:/ { sub("%", "", $$3); if ($$3 + 0 < min) { printf "coverage %s%% is below %s%%\n", $$3, min; exit 1 } printf "coverage %s%%\n", $$3 }'
 
-# Regenerates the CRDs and RBAC of the shipped providers in the deployment manifests.
+# This target regenerates the CRDs and RBAC of the shipped providers in the deployment manifests.
 manifests:
 	$(GO) run ./cmd/kbridge gen --descriptors providers --namespace kbridge --service-account kbridge > deploy/generated.yaml
 
-# Unit tests of the authentication Worker in front of the site, with the Node test runner.
+# The Node test runner covers the authentication Worker in front of the site.
 test-worker:
 	node --test site/worker/index.test.mjs
 

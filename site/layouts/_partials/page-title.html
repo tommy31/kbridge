@@ -1,5 +1,4 @@
-{{- /* Returns the title of a docs page: the pages are plain repository Markdown without
-front matter, so titles come from params.docs, and the README section is the overview. */ -}}
+{{- /* Docs pages are plain repository Markdown without front matter, so their titles come from params.docs. */ -}}
 {{- $title := .Title -}}
 {{- if and .IsSection (eq .Section "docs") -}}
   {{- $title = "Overview" -}}

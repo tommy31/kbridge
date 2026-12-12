@@ -2,8 +2,7 @@
 title: Roadmap
 layout: roadmap
 headline: Where kbridge is going.
-# Milestones, oldest first. status is done, now, next or later; when is optional free text;
-# text is Markdown.
+# Milestones come oldest first; status is done, now, next or later, when is free text and text is Markdown.
 milestones:
   - title: One controller, YAML descriptors
     status: done

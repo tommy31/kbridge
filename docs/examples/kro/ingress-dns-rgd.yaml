@@ -1,7 +1,5 @@
-# An IngressDNS API: it watches an Ingress that something else deploys, such as Helm or Argo CD,
-# and keeps a Cloudflare record on its host pointing at its load balancer. kro reads the Ingress
-# through externalRef and never changes it; when the host, the address or the
-# dns.kbridge.io/proxied annotation changes, kro updates the Record and kbridge updates Cloudflare.
+# This IngressDNS API keeps a Cloudflare record on the host of an Ingress that something else deploys, such as Helm or Argo CD.
+# kro only reads the Ingress: a change of its host, address or dns.kbridge.io/proxied annotation updates the Record.
 apiVersion: kro.run/v1alpha1
 kind: ResourceGraphDefinition
 metadata:

@@ -32,14 +32,21 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("HTTP %d: %s", e.Status, e.Message)
 }
 
+// reply is a response whose body was read.
+type reply struct {
+	status int
+	header http.Header
+	body   []byte
+}
+
 // classify turns a response into a step result, errAbsent or an *APIError.
-func classify(ctx context.Context, p *descriptor.Provider, s *descriptor.Step, resp *http.Response, raw []byte) (map[string]any, error) {
-	status := resp.StatusCode
+func classify(ctx context.Context, p *descriptor.Provider, s *descriptor.Step, r reply) (map[string]any, error) {
+	status := r.status
 	if slices.Contains(s.AbsentOn, status) {
 		return nil, errAbsent
 	}
-	body, decodeErr := Decode(p.Spec.Encoding, raw)
-	result := map[string]any{"status": int64(status), "headers": headerMap(resp.Header), "body": body}
+	body, decodeErr := Decode(p.Spec.Encoding, r.body)
+	result := map[string]any{"status": int64(status), "headers": headerMap(r.header), "body": body}
 	if (status >= 200 && status < 300) || slices.Contains(s.Accept, status) {
 		if decodeErr != nil {
 			return nil, fmt.Errorf("decode %s response: %w", p.Spec.Encoding, decodeErr)
@@ -54,7 +61,7 @@ func classify(ctx context.Context, p *descriptor.Provider, s *descriptor.Step, r
 		Status:     status,
 		Message:    errorMessage(ctx, p, result),
 		Retryable:  slices.Contains(p.Spec.Retryable, status),
-		RetryAfter: retryAfter(resp.Header.Get("Retry-After")),
+		RetryAfter: retryAfter(r.header.Get("Retry-After")),
 	}
 }
 

@@ -2,11 +2,11 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
-  # Output of "make manifests": CRDs, ClusterRole, Role and their bindings.
+  # "make manifests" generates this file.
   - generated.yaml
   - controller.yaml
 images:
-  # Image that the CI publishes for each v* tag. Change newName to use your own build.
+  # The CI publishes this image for each v* tag; change newName to use your own build.
   - name: kbridge
     newName: ghcr.io/tommy31/kbridge
     newTag: 0.1.0

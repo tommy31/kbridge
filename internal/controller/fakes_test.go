@@ -16,8 +16,7 @@ import (
 	"sync"
 )
 
-// fakeS3 emulates the S3 bucket operations of the s3-bucket descriptor, with the behaviours
-// AWS documents: 404 NoSuchTagSet, Content-MD5 on tagging, x-amz-bucket-region on HEAD.
+// fakeS3 emulates the S3 bucket operations with the behaviours AWS documents, such as 404 NoSuchTagSet and Content-MD5 on tagging.
 type fakeS3 struct {
 	mu      sync.Mutex
 	buckets map[string]*s3Bucket
@@ -204,8 +203,7 @@ func writeXML(w http.ResponseWriter, v any) {
 type fakeR2 struct {
 	mu      sync.Mutex
 	buckets map[string]*r2Bucket
-	// recreateBlocked holds the deleted buckets whose name cannot be reused yet. Cloudflare
-	// blocks the name of a deleted bucket for about a minute.
+	// recreateBlocked holds the deleted buckets whose name Cloudflare blocks for about a minute.
 	recreateBlocked map[string]bool
 }
 
@@ -286,8 +284,7 @@ func (f *fakeR2) create(w http.ResponseWriter, r *http.Request, jurisdiction str
 	cfResult(w, b)
 }
 
-// deleteOutside deletes a bucket keyed by jurisdiction/name, as someone outside kbridge would,
-// and blocks the reuse of its name until unblock.
+// deleteOutside deletes a bucket as someone outside kbridge would, and blocks the reuse of its name until unblock.
 func (f *fakeR2) deleteOutside(key string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -370,8 +367,7 @@ func (f *fakeWidgets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// create stores a widget under a new identifier. With loseNext set, the widget is created
-// but the client gets a 502, as when a proxy drops the response.
+// create stores a widget under a new identifier; with loseNext set, the client gets a 502, as when a proxy drops the response.
 func (f *fakeWidgets) create(w http.ResponseWriter, r *http.Request) {
 	f.posts++
 	var in widget
@@ -414,9 +410,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // pveToken is the Authorization header of the Proxmox API token the suite seeds.
 const pveToken = "PVEAPIToken=kbridge@pve!kbridge=pve-secret" // #nosec G101 -- fake token of the test API.
 
-// fakeProxmox emulates the Proxmox VE storage API with the behaviours the storage
-// descriptor works around: 500 for a missing or duplicate storage, 400 with a field map
-// for invalid parameters, content listed in an order of its own.
+// fakeProxmox emulates the Proxmox VE behaviours the storage descriptor works around, such as a 500 for a missing storage.
 type fakeProxmox struct {
 	mu       sync.Mutex
 	storages map[string]*pveStorage
@@ -430,8 +424,7 @@ type pveStorage struct {
 	Disable                    bool
 }
 
-// pveParams are the storage parameters the fake accepts. Unknown parameters are refused,
-// as Proxmox does, and booleans are integers.
+// pveParams are the parameters the fake accepts; like Proxmox, it refuses unknown ones and takes booleans as integers.
 type pveParams struct {
 	Storage string  `json:"storage"`
 	Type    string  `json:"type"`
@@ -469,8 +462,7 @@ func (f *fakeProxmox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// list implements GET /storage. Content comes in reverse order, to prove that order alone
-// is not drift.
+// list returns content in reverse order, to prove that order alone is not drift.
 func (f *fakeProxmox) list(w http.ResponseWriter) {
 	data := []any{}
 	for _, id := range slices.Sorted(maps.Keys(f.storages)) {
@@ -594,9 +586,7 @@ func pveError(w http.ResponseWriter, status int, fields map[string]string) {
 // dnsZone is the zone identifier the DNS fake serves.
 const dnsZone = "0123456789abcdef0123456789abcdef"
 
-// fakeDNS emulates the Cloudflare DNS records API of one zone. Like Cloudflare, it assigns
-// record identifiers, normalizes names and targets, stores an empty comment as none and gives
-// proxied records an automatic TTL, as the real API does.
+// fakeDNS emulates the Cloudflare DNS records API of one zone: assigned identifiers, normalized values, automatic TTL when proxied.
 type fakeDNS struct {
 	mu      sync.Mutex
 	records map[string]map[string]any
@@ -700,15 +690,13 @@ func (f *fakeDNS) remove(id string) {
 // storeID is the Secrets Store of the fake Cloudflare account.
 const storeID = "fedcba9876543210fedcba9876543210"
 
-// storeSecret is a secret of the fake Secrets Store. The value is kept apart from the
-// returned fields: like Cloudflare, the fake never returns it.
+// storeSecret keeps the value apart from the returned fields: like Cloudflare, the fake never returns it.
 type storeSecret struct {
 	fields map[string]any
 	value  string
 }
 
-// fakeSecretsStore emulates the Cloudflare Secrets Store API of one store: bulk create,
-// unique names, sorted scopes, a value that no response holds and a name PATCH cannot change.
+// fakeSecretsStore emulates the Cloudflare Secrets Store API of one store: bulk create, unique names, sorted scopes, write-only value.
 type fakeSecretsStore struct {
 	mu      sync.Mutex
 	secrets map[string]*storeSecret
@@ -829,8 +817,7 @@ func (f *fakeSecretsStore) byName(name string) (fields map[string]any, value str
 	return nil, "", f.patches
 }
 
-// fakeCloud serves the fakes on one TLS server and routes every client to it, whatever
-// the host, so that the shipped descriptors run unchanged.
+// fakeCloud serves every fake on one TLS server, whatever the host, so that the shipped descriptors run unchanged.
 type fakeCloud struct {
 	s3      *fakeS3
 	r2      *fakeR2

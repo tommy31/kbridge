@@ -1,4 +1,4 @@
-/* kbridge site: a dark theme with a violet-to-cyan accent. No external fonts or assets. */
+/* The site uses no external font or asset. */
 
 :root {
   --bg: #09080f;
@@ -423,7 +423,7 @@ pre code { padding: 0; background: none; font-size: inherit; }
 .notfound h1 { font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.03em; }
 .notfound .actions { justify-content: center; }
 
-/* Roadmap: a vertical timeline, milestones alternating left and right of the line. */
+/* Roadmap */
 
 .roadmap h1 { margin: 0 0 16px; font-size: clamp(30px, 4vw, 46px); line-height: 1.1; letter-spacing: -0.03em; font-weight: 800; }
 .roadmap .section-head a { color: var(--violet-2); }

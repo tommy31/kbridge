@@ -1,9 +1,9 @@
-// Package descriptor loads, validates and compiles the YAML documents that map
-// Kubernetes custom resources to HTTP API calls.
+// Package descriptor loads and validates the YAML documents that map custom resources to HTTP API calls.
 package descriptor
 
 import (
 	"regexp"
+	"slices"
 
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -12,7 +12,7 @@ import (
 // APIVersion is the only descriptor schema version this build understands.
 const APIVersion = "kbridge.io/v1alpha1"
 
-// Descriptor document kinds.
+// A descriptor document is of one of these kinds.
 const (
 	KindProvider = "Provider"
 	KindResource = "Resource"
@@ -33,7 +33,7 @@ type Metadata struct {
 // Encoding is the wire format of request and response bodies.
 type Encoding string
 
-// Supported body encodings.
+// A provider encodes bodies in one of these formats.
 const (
 	EncodingJSON Encoding = "json"
 	EncodingXML  Encoding = "xml"
@@ -42,7 +42,7 @@ const (
 // AuthType selects how requests are authenticated.
 type AuthType string
 
-// Supported authentication schemes.
+// A provider authenticates with one of these schemes.
 const (
 	AuthBearer   AuthType = "bearer"
 	AuthHeader   AuthType = "header"
@@ -53,7 +53,7 @@ const (
 // DriftPolicy decides what happens when the external object no longer matches the spec.
 type DriftPolicy string
 
-// Supported drift policies.
+// A resource follows one of these drift policies.
 const (
 	DriftReapply DriftPolicy = "Reapply"
 	DriftAlert   DriftPolicy = "Alert"
@@ -114,8 +114,7 @@ type ResourceSpec struct {
 	Params     map[string]*Expr `json:"params,omitempty"`
 	Headers    map[string]*Expr `json:"headers,omitempty"`
 	AuthParams map[string]*Expr `json:"authParams,omitempty"`
-	// SecretRefs lists forProvider fields that name a key of a Kubernetes Secret. The
-	// controller reads the value and exposes it as secrets.<field> to create and update steps.
+	// SecretRefs lists the forProvider fields whose value comes from a Kubernetes Secret, exposed as secrets.<field>.
 	SecretRefs []string   `json:"secretRefs,omitempty"`
 	Drift      Drift      `json:"drift"`
 	Operations Operations `json:"operations"`
@@ -194,8 +193,7 @@ func (r *Resource) Endpoint() *Template { return r.endpoint }
 // Key returns the provider/name identifier of the resource.
 func (r *Resource) Key() string { return r.Spec.Provider + "/" + r.Metadata.Name }
 
-// ReadNeedsID reports whether reading requires the external name, directly or through a
-// param. An object without one cannot be looked up and is treated as absent.
+// ReadNeedsID reports whether reading requires the external name, without which the object cannot be looked up.
 func (r *Resource) ReadNeedsID() bool {
 	for _, s := range r.Spec.Operations.Read.Steps {
 		if s.path == nil {
@@ -208,6 +206,18 @@ func (r *Resource) ReadNeedsID() bool {
 		}
 	}
 	return false
+}
+
+// SplitImmutable separates immutable fields, which no update can fix, from mutable ones.
+func (r *Resource) SplitImmutable(fields []string) (immutable, mutable []string) {
+	for _, f := range fields {
+		if slices.Contains(r.Spec.CRD.Immutable, f) {
+			immutable = append(immutable, f)
+		} else {
+			mutable = append(mutable, f)
+		}
+	}
+	return immutable, mutable
 }
 
 // PathTemplate returns the parsed path of the step.

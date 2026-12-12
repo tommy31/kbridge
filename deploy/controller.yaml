@@ -17,7 +17,7 @@ metadata:
     app.kubernetes.io/part-of: kbridge
     app.kubernetes.io/component: controller
 spec:
-  # Two replicas for availability; leader election lets only one reconcile.
+  # Two replicas give availability, and leader election lets only one reconcile.
   replicas: 2
   selector:
     matchLabels:

@@ -1,5 +1,4 @@
-# Takes over a bucket created outside kbridge, for example with Wrangler. The external-name
-# annotation must match an existing bucket. Orphan keeps the bucket if the resource goes away.
+# The external-name annotation adopts a bucket created outside kbridge, and Orphan keeps it if the resource goes away.
 apiVersion: r2.cloudflare.kbridge.io/v1alpha1
 kind: Bucket
 metadata:

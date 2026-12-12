@@ -1,5 +1,4 @@
-// Package gen renders the Kubernetes manifests a descriptor set needs: one CRD per
-// resource, the ProviderConfig CRD and the controller RBAC.
+// Package gen renders the CRDs and the RBAC that a descriptor set needs.
 package gen
 
 import (
@@ -32,12 +31,15 @@ var celReserved = []string{
 	"if", "import", "let", "loop", "package", "namespace", "return", "var", "void", "while",
 }
 
+// ageColumn is the kubectl column shared by every generated kind.
+var ageColumn = apiextv1.CustomResourceColumnDefinition{Name: "Age", Type: "date", JSONPath: ".metadata.creationTimestamp"}
+
 // managedColumns are the kubectl columns of every managed resource.
 var managedColumns = []apiextv1.CustomResourceColumnDefinition{
 	{Name: "Ready", Type: "string", JSONPath: `.status.conditions[?(@.type=="Ready")].status`},
 	{Name: "Synced", Type: "string", JSONPath: `.status.conditions[?(@.type=="Synced")].status`},
 	{Name: "External-Name", Type: "string", JSONPath: `.metadata.annotations.kbridge\.io/external-name`},
-	{Name: "Age", Type: "date", JSONPath: ".metadata.creationTimestamp"},
+	ageColumn,
 }
 
 // Manifests returns the objects to apply, CRDs first.
@@ -160,8 +162,8 @@ func providerConfigCRD() *apiextv1.CustomResourceDefinition {
 		"stsRegion":     {Type: "string", Description: "Region of the AWS STS endpoint used by WebIdentity and assumeRoleARN."},
 	})
 	credentials.XValidations = apiextv1.ValidationRules{
-		{Rule: "self.source != 'Secret' || has(self.secretRef)", Message: "secretRef is required when source is Secret"},
-		{Rule: "!(self.source == 'WebIdentity' || has(self.assumeRoleARN)) || has(self.stsRegion)", Message: "stsRegion is required for WebIdentity and assumeRoleARN"},
+		{Rule: "self.source != '" + api.SourceSecret + "' || has(self.secretRef)", Message: "secretRef is required when source is " + api.SourceSecret},
+		{Rule: "!(self.source == '" + api.SourceWebIdentity + "' || has(self.assumeRoleARN)) || has(self.stsRegion)", Message: "stsRegion is required for " + api.SourceWebIdentity + " and assumeRoleARN"},
 	}
 	schema := object([]string{"spec"}, map[string]apiextv1.JSONSchemaProps{
 		"spec": object([]string{"provider", "allowedNamespaces", "credentials"}, map[string]apiextv1.JSONSchemaProps{
@@ -177,7 +179,7 @@ func providerConfigCRD() *apiextv1.CustomResourceDefinition {
 		group: api.Group, version: api.Version, kind: api.ProviderConfigKind, plural: api.ProviderConfigPlural,
 		scope:   apiextv1.ClusterScoped,
 		schema:  schema,
-		columns: []apiextv1.CustomResourceColumnDefinition{{Name: "Provider", Type: "string", JSONPath: ".spec.provider"}, managedColumns[3]},
+		columns: []apiextv1.CustomResourceColumnDefinition{{Name: "Provider", Type: "string", JSONPath: ".spec.provider"}, ageColumn},
 		labels:  labels(""),
 	})
 }

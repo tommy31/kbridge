@@ -4,7 +4,7 @@ function setupCopy(button, read) {
     try {
       await navigator.clipboard.writeText(read());
       button.textContent = 'Copied';
-    } catch (err) {
+    } catch {
       button.textContent = 'Copy failed';
     }
     setTimeout(() => { button.textContent = 'Copy'; }, 1500);
@@ -27,8 +27,7 @@ document.querySelectorAll('.prose pre').forEach((pre) => {
   setupCopy(button, () => pre.innerText.trim());
 });
 
-// Tabs: within a [data-tabs] group, each [data-tab] button shows the [data-panel] with the
-// same value. Nested groups are left to their own buttons.
+// Each tab button shows the panel of the same value; nested groups keep their own buttons.
 document.querySelectorAll('[data-tabs]').forEach((group) => {
   const own = (el) => el.closest('[data-tabs]') === group;
   const buttons = [...group.querySelectorAll('[data-tab]')].filter(own);
@@ -41,9 +40,7 @@ document.querySelectorAll('[data-tabs]').forEach((group) => {
   });
 });
 
-// A search field filters the [data-filter-text] buttons of its list; a group with no match
-// is hidden, and the empty message shows when nothing matches. When the selected item is
-// filtered out, the first match is selected, so the panel never shows a hidden item.
+// The search field filters the items of its list and hides the groups left without a match.
 document.querySelectorAll('[data-filter]').forEach((input) => {
   const list = input.parentElement;
   const groups = [...list.querySelectorAll('[data-filter-group]')];
@@ -61,6 +58,7 @@ document.querySelectorAll('[data-filter]').forEach((input) => {
       shown += visible;
     });
     if (empty) empty.hidden = shown > 0;
+    // The panel must never show a hidden item.
     const items = [...list.querySelectorAll('[data-filter-text]')];
     const selected = items.find((item) => item.getAttribute('aria-selected') === 'true');
     const first = items.find((item) => !item.hidden);

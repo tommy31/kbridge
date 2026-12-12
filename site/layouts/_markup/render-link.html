@@ -1,6 +1,4 @@
-{{- /* Resolves the relative links of the repository Markdown, written for GitHub:
-links to README.md and docs/*.md become site pages, other repository files link to the
-repository. A link to a missing docs page fails the build. */ -}}
+{{- /* The repository Markdown writes its relative links for GitHub; a link to a missing docs page fails the build. */ -}}
 {{- $dest := .Destination -}}
 {{- $u := urls.Parse $dest -}}
 {{- $href := $dest -}}
@@ -23,4 +21,4 @@ repository. A link to a missing docs page fails the build. */ -}}
   {{- with $u.Fragment -}}{{- $href = printf "%s#%s" $href . -}}{{- end -}}
 {{- end -}}
 <a href="{{ $href }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if hasPrefix $href "http" }} rel="noopener"{{ end }}>{{ .Text }}</a>
-{{- /* Keep the whitespace after the link out of the output. */ -}}
+{{- /* This comment keeps the whitespace after the link out of the output. */ -}}

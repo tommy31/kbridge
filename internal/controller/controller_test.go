@@ -59,8 +59,7 @@ func TestMain(m *testing.M) {
 	os.Exit(runSuite(m))
 }
 
-// runSuite starts envtest, the fake cloud and the controllers when KUBEBUILDER_ASSETS is
-// set, then runs the tests. Without it only the unit tests run.
+// runSuite runs only the unit tests when KUBEBUILDER_ASSETS is not set.
 func runSuite(m *testing.M) int {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
 		return m.Run()
@@ -74,8 +73,7 @@ func runSuite(m *testing.M) int {
 	return m.Run()
 }
 
-// startSuite installs the generated CRDs in envtest and runs the shipped descriptors
-// against the fake cloud. The returned function stops everything in reverse order.
+// startSuite runs the shipped descriptors against the fake cloud; the returned function stops everything in reverse order.
 func startSuite() (func(), error) {
 	set, err := loadDescriptors()
 	if err != nil {
@@ -109,18 +107,16 @@ func startSuite() (func(), error) {
 	return stop, nil
 }
 
-// loadDescriptors loads the shipped providers and the widget fixture, which models an API
-// that assigns identifiers on create.
+// loadDescriptors adds the widget fixture, an API that assigns identifiers on create, to the shipped providers.
 func loadDescriptors() (*descriptor.Set, error) {
 	set, err := descriptor.Load("../../providers", nil)
 	if err != nil {
 		return nil, err
 	}
-	widgets, err := descriptor.Load("testdata/widgets", nil)
+	widgets, err := descriptor.Load("../providertest/testdata/widgets", nil)
 	if err != nil {
 		return nil, err
 	}
-	maps.Copy(set.Providers, widgets.Providers)
 	set.Resources = append(set.Resources, widgets.Resources...)
 	return set, nil
 }
@@ -313,8 +309,7 @@ func waitSynced(t *testing.T, obj *unstructured.Unstructured) {
 	})
 }
 
-// edit applies change to the current object and updates it. The controller writes the
-// status concurrently, so a conflict means "fetch again", not a failure.
+// edit retries on conflict, because the controller writes the status concurrently.
 func edit(t *testing.T, obj *unstructured.Unstructured, change func(*unstructured.Unstructured)) error {
 	t.Helper()
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -552,8 +547,7 @@ func TestR2Bucket(t *testing.T) {
 	}
 }
 
-// TestRecreateRetriesAfterRejectedCreate covers an external deletion whose recreation the API
-// first refuses, as R2 does for a minute after a deletion: the next sync must create it again.
+// TestRecreateRetriesAfterRejectedCreate covers a recreation the API first refuses, as R2 does for a minute after a deletion.
 func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
 	requireEnv(t)
 	obj := managedObject(r2GVK, "reborn", "cloudflare", map[string]any{"name": "kb-reborn"}, nil)
@@ -580,8 +574,7 @@ func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
 	deleteAndWait(t, obj)
 }
 
-// TestDNSRecord covers a record whose identifier Cloudflare assigns: create, rename as for a
-// changed Ingress host, drift on the proxy, external deletion and deletion.
+// TestDNSRecord covers a record whose identifier Cloudflare assigns.
 func TestDNSRecord(t *testing.T) {
 	requireEnv(t)
 	obj := managedObject(dnsGVK, "www", "cloudflare", map[string]any{
@@ -786,7 +779,7 @@ func TestProxmoxStorage(t *testing.T) {
 	if !ok || s.Path != "/srv/kb-backups" || !slices.Equal(s.Content, []string{"backup", "iso"}) {
 		t.Fatalf("fake storage = %+v, exists %v", s, ok)
 	}
-	// The fake lists content in reverse order: had it counted as drift, kbridge would have updated.
+	// The fake lists content in reverse order, which must not count as drift.
 	poke(t, obj)
 	waitSynced(t, obj)
 	if n := cloud.pve.updateCount(); n != 0 {
@@ -937,8 +930,7 @@ func TestDocExamples(t *testing.T) {
 	}
 }
 
-// kroSamples gives a value to each expression of the kro examples that kro resolves before
-// it creates a kbridge resource. A field made of one expression takes the sample with its type.
+// kroSamples gives a value to each expression that kro resolves before it creates a kbridge resource.
 var kroSamples = map[string]any{
 	"${schema.metadata.name}":       "acme",
 	"${schema.metadata.namespace}":  "web",
@@ -961,10 +953,7 @@ var kroSamples = map[string]any{
 	`${has(ingress.metadata.annotations) && "dns.kbridge.io/proxied" in ingress.metadata.annotations ? ingress.metadata.annotations["dns.kbridge.io/proxied"] == "true" : schema.spec.proxied}`: true,
 }
 
-// TestKroExample checks that the kbridge templates of the kro example, with their expressions
-// replaced by sample values, are valid resources of the generated CRDs.
-// TestKroExamples dry-runs the kbridge templates of every ResourceGraphDefinition example
-// against the generated CRDs.
+// TestKroExamples dry-runs the kbridge templates of every ResourceGraphDefinition example against the generated CRDs.
 func TestKroExamples(t *testing.T) {
 	requireEnv(t)
 	files, err := filepath.Glob("../../docs/examples/kro/*-rgd.yaml")
@@ -980,8 +969,7 @@ func TestKroExamples(t *testing.T) {
 	}
 }
 
-// checkKroTemplates substitutes sample values into the kbridge templates of an RGD file,
-// dry-runs them and returns how many it checked.
+// checkKroTemplates dry-runs the kbridge templates of an RGD file with sample values and returns how many it checked.
 func checkKroTemplates(t *testing.T, file string) int {
 	t.Helper()
 	raw, err := os.ReadFile(file) // #nosec G304 -- paths come from a glob over docs/examples/kro.
@@ -1014,8 +1002,7 @@ func checkKroTemplates(t *testing.T, file string) int {
 	return checked
 }
 
-// substituteKro replaces the kro expressions of a template with their sample values, and fails
-// on an expression without one.
+// substituteKro replaces the kro expressions of a template with their sample values, and fails on one without a sample.
 func substituteKro(t *testing.T, v any) any {
 	t.Helper()
 	switch v := v.(type) {

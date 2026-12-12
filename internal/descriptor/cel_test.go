@@ -28,7 +28,7 @@ func TestEval(t *testing.T) {
 		Spec:   map[string]any{"name": "b", "size": int64(3), "tags": map[string]any{"a": "1"}},
 		Meta:   map[string]any{"uid": "u-1"},
 		ID:     "ext-1",
-		Config: map[string]any{"accountId": "acc"},
+		Config: map[string]string{"accountId": "acc"},
 		Steps: map[string]any{"get": map[string]any{
 			"status": int64(200), "body": map[string]any{"items": []any{"x", "y"}},
 		}},

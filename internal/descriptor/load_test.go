@@ -3,6 +3,7 @@ package descriptor
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,8 +102,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-// mutate replaces old with replacement exactly once, so that a typo in a test case
-// cannot silently fall back to testing the unmodified fixture.
+// mutate replaces old exactly once, so that a typo in a test case cannot leave the fixture unmodified.
 func mutate(t *testing.T, s, old, replacement string) string {
 	t.Helper()
 	if n := strings.Count(s, old); n != 1 {
@@ -122,11 +122,11 @@ func TestLoadValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(set.Resources) != 1 || set.Providers["acme"] == nil {
-		t.Fatalf("got %d resources and providers %v", len(set.Resources), set.Providers)
+	if len(set.Resources) != 1 {
+		t.Fatalf("got %d resources", len(set.Resources))
 	}
 	r := set.Resources[0]
-	if r.provider != set.Providers["acme"] || r.endpoint == nil || r.Spec.Operations.Read.Steps[0].path == nil {
+	if r.provider == nil || r.provider.Metadata.Name != "acme" || r.endpoint == nil || r.Spec.Operations.Read.Steps[0].path == nil {
 		t.Fatal("resource was not resolved against its provider")
 	}
 	if d := r.Spec.Drift; d.Interval.Duration != 10*time.Minute || d.Policy != DriftReapply {
@@ -404,7 +404,7 @@ func TestLoadResourceTest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(set.Tests) != 1 || set.Tests[0].Spec.Cases[0].Name != "read" || !strings.HasSuffix(set.Tests[0].Source(), "widget.yaml") {
+	if len(set.Tests) != 1 || set.Tests[0].Spec.Cases[0].Name != "read" || !strings.HasSuffix(set.Tests[0].source, "widget.yaml") {
 		t.Fatalf("tests = %+v", set.Tests)
 	}
 }
@@ -441,5 +441,13 @@ func TestResourceTestNeedsCases(t *testing.T) {
 		"widget-test.yaml": strings.Split(baseTest, "  cases:\n")[0] + "  cases: []\n"})
 	if _, err := Load(dir, nil); err == nil || !strings.Contains(err.Error(), "spec.cases: at least one case is required") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSplitImmutable(t *testing.T) {
+	r := &Resource{Spec: ResourceSpec{CRD: CRD{Immutable: []string{"name"}}}}
+	immutable, mutable := r.SplitImmutable([]string{"name", "size", "tags"})
+	if !slices.Equal(immutable, []string{"name"}) || !slices.Equal(mutable, []string{"size", "tags"}) {
+		t.Fatalf("SplitImmutable() = %v, %v", immutable, mutable)
 	}
 }

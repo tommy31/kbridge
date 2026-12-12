@@ -1,6 +1,4 @@
-// Package api defines the kbridge contract shared by the manifest generator and the
-// controller: the ProviderConfig type, the managed resource fields and the annotations
-// kbridge owns.
+// Package api defines the contract shared by the manifest generator and the controller.
 package api
 
 import (
@@ -10,39 +8,37 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-// Core API group and version.
+// Group and Version identify the kbridge API.
 const (
 	Group   = "kbridge.io"
 	Version = "v1alpha1"
 )
 
-// ProviderConfig names.
+// These names identify the ProviderConfig kind.
 const (
 	ProviderConfigKind   = "ProviderConfig"
 	ProviderConfigPlural = "providerconfigs"
 )
 
-// Metadata kbridge sets on managed resources.
+// This finalizer and these annotations belong to kbridge.
 const (
 	// Finalizer keeps a managed resource until its external object is deleted or orphaned.
 	Finalizer = "kbridge.io/finalizer"
 	// AnnotationExternalName holds the identifier of the external object.
 	AnnotationExternalName = "kbridge.io/external-name"
-	// AnnotationCreatePending records that a create call started. It lets the controller
-	// recognise an object it created when a crash prevented recording the external name.
+	// AnnotationCreatePending lets the controller recognise an object it created when a crash prevented recording its name.
 	AnnotationCreatePending = "kbridge.io/external-create-pending"
-	// AnnotationAllowExport, set to "true" on a Secret, lets kbridge send its values to an API.
-	// The owner of the Secret opts in: creating a managed resource is not enough to export it.
+	// AnnotationAllowExport is the opt-in of a Secret owner: without it, no managed resource can export the Secret.
 	AnnotationAllowExport = "kbridge.io/allow-export"
 )
 
-// Deletion policies of a managed resource.
+// A managed resource follows one of these deletion policies.
 const (
 	DeletionDelete = "Delete"
 	DeletionOrphan = "Orphan"
 )
 
-// Credential sources of a ProviderConfig.
+// A ProviderConfig takes its credentials from one of these sources.
 const (
 	SourceSecret      = "Secret"
 	SourceWebIdentity = "WebIdentity"
@@ -51,6 +47,9 @@ const (
 
 // AllNamespaces is the allowedNamespaces entry that opens a ProviderConfig to every namespace.
 const AllNamespaces = "*"
+
+// ProviderConfigCRD names the CRD of the ProviderConfig kind.
+const ProviderConfigCRD = ProviderConfigPlural + "." + Group
 
 // ProviderConfigGVK identifies the ProviderConfig kind.
 var ProviderConfigGVK = schema.GroupVersionKind{Group: Group, Version: Version, Kind: ProviderConfigKind}
@@ -79,6 +78,11 @@ type SecretRef struct {
 // Allows reports whether managed resources of namespace may use the ProviderConfig.
 func (s ProviderConfigSpec) Allows(namespace string) bool {
 	return slices.Contains(s.AllowedNamespaces, AllNamespaces) || slices.Contains(s.AllowedNamespaces, namespace)
+}
+
+// CRDName returns the name of the CRD that serves kind in group.
+func CRDName(kind, group string) string {
+	return Plural(kind) + "." + group
 }
 
 // Plural returns the lowercase English plural of a kind, as used in resource paths.

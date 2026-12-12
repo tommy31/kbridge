@@ -1,4 +1,4 @@
-# AWS credentials from the Secret kbridge/aws-credentials (keys accessKeyId and secretAccessKey).
+# The AWS credentials come from the Secret kbridge/aws-credentials (keys accessKeyId and secretAccessKey).
 apiVersion: kbridge.io/v1alpha1
 kind: ProviderConfig
 metadata:

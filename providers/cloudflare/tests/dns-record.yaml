@@ -1,5 +1,4 @@
-# Cases of the cloudflare/dns-record descriptor, run by kbridge test. Responses follow what
-# the real API answered on a Free zone.
+# The responses are those of the real API on a Free zone.
 apiVersion: kbridge.io/v1alpha1
 kind: ResourceTest
 metadata:

@@ -16,8 +16,7 @@ spec:
       x-kubernetes-validations:
         - rule: '!has(self.proxied) || !self.proxied || self.type in ["A", "AAAA", "CNAME"]'
           message: only A, AAAA and CNAME records can be proxied
-        # A proxied record always has an automatic TTL, and Cloudflare ignores another value without
-        # an error. Requiring proxied false also catches a proxy turned on in the dashboard.
+        # Cloudflare silently ignores a TTL on a proxied record; requiring proxied false also catches a proxy turned on in the dashboard.
         - rule: '!has(self.ttl) || self.ttl == 1 || (has(self.proxied) && !self.proxied)'
           message: a TTL other than 1 (automatic) needs proxied set to false
         - rule: self.type != 'MX' || has(self.priority)
@@ -62,8 +61,7 @@ spec:
           type: integer
           minimum: 0
           maximum: 65535
-        # Up to 100 characters on Free zones and 500 on paid ones. Cloudflare stores an empty comment
-        # as none, which would always look different.
+        # Cloudflare stores an empty comment as none, which would always look different; it allows 100 characters on Free zones, 500 on paid ones.
         comment:
           type: string
           minLength: 1

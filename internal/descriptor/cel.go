@@ -42,13 +42,13 @@ type Vars struct {
 	Spec     map[string]any
 	Meta     map[string]any
 	ID       string
-	Config   map[string]any
+	Config   map[string]string
 	Steps    map[string]any
 	Observed map[string]any
 	Changed  []string
 	Response map[string]any
 	// Secrets holds the values of the secretRefs fields; only create and update steps read it.
-	Secrets map[string]any
+	Secrets map[string]string
 }
 
 // activation exposes vars to CEL with every variable defined, so expressions never hit a missing variable.
@@ -67,9 +67,9 @@ func (v Vars) activation() map[string]any {
 }
 
 // nonNil returns m, or an empty map when m is nil.
-func nonNil(m map[string]any) map[string]any {
+func nonNil[V any](m map[string]V) map[string]V {
 	if m == nil {
-		return map[string]any{}
+		return map[string]V{}
 	}
 	return m
 }
@@ -96,8 +96,7 @@ func newEnv() (*cel.Env, error) {
 	)
 }
 
-// toList passes lists through, maps null to an empty list and wraps any other value.
-// XML decoding yields a single value for one repeated element and a list for several.
+// toList lets an expression iterate over an XML element, which decodes as a single value when it is not repeated.
 func toList(v ref.Val) ref.Val {
 	switch v.(type) {
 	case traits.Lister:

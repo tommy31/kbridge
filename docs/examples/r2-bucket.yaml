@@ -1,4 +1,4 @@
-# Reports drift without reverting it, and keeps the bucket when the resource is deleted.
+# This bucket reports drift without reverting it, and outlives the resource.
 apiVersion: r2.cloudflare.kbridge.io/v1alpha1
 kind: Bucket
 metadata:

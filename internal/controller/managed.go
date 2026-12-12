@@ -14,7 +14,7 @@ import (
 	"kbridge/internal/descriptor"
 )
 
-// Condition types written on managed resources.
+// kbridge writes these condition types on managed resources.
 const (
 	condReady  = "Ready"
 	condSynced = "Synced"
@@ -34,13 +34,11 @@ type statusFields struct {
 	ObservedGeneration int64              `json:"observedGeneration,omitempty"`
 	AtProvider         map[string]any     `json:"atProvider,omitempty"`
 	LastSyncTime       *metav1.Time       `json:"lastSyncTime,omitempty"`
-	// SecretVersions holds, per secretRefs field, the version of the Secret whose value was
-	// last sent. Values never go to the status.
+	// SecretVersions records which version of each referenced Secret was last sent, never its value.
 	SecretVersions map[string]string `json:"secretVersions,omitempty"`
 }
 
-// status holds the stored status and the generation it is computed for; the converter
-// cannot decode into a struct with unexported fields, hence the embedding.
+// status embeds the stored fields, because the converter cannot decode a struct with unexported fields.
 type status struct {
 	statusFields
 
@@ -143,14 +141,10 @@ func (m managed) key() types.NamespacedName {
 
 // vars builds the expression variables of the resource.
 func (m managed) vars(spec map[string]any, config map[string]string) descriptor.Vars {
-	cfg := make(map[string]any, len(config))
-	for k, v := range config {
-		cfg[k] = v
-	}
 	o := m.obj
 	return descriptor.Vars{
 		Spec:   spec,
-		Config: cfg,
+		Config: config,
 		ID:     m.externalName(),
 		Meta: map[string]any{
 			"name": o.GetName(), "namespace": o.GetNamespace(), "uid": string(o.GetUID()),

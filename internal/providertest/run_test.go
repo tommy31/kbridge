@@ -36,7 +36,7 @@ func patch(size float64) descriptor.TestCall {
 
 func post(body any) descriptor.TestCall {
 	return descriptor.TestCall{
-		Expect:  descriptor.TestRequest{Method: "POST", Path: "/widgets", Headers: map[string]string{"Authorization": "Bearer " + Token}, BodyContains: body},
+		Expect:  descriptor.TestRequest{Method: "POST", Path: "/widgets", Headers: map[string]string{"Authorization": "Bearer " + token}, BodyContains: body},
 		Respond: descriptor.TestResponse{Status: 201, Body: `{"id": "w1"}`},
 	}
 }
@@ -46,7 +46,8 @@ func TestRunCases(t *testing.T) {
 	tests := []struct {
 		name string
 		c    descriptor.TestCase
-		want string // substring of the failure, "" for a pass
+		// want is a substring of the failure, or "" for a pass.
+		want string
 	}{
 		{"create", descriptor.TestCase{Operation: descriptor.TestCreate, Spec: spec,
 			Calls: []descriptor.TestCall{post(map[string]any{"size": 2.0})}, Want: descriptor.TestWant{ID: "w1"}}, ""},

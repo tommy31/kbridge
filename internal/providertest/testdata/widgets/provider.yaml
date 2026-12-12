@@ -1,4 +1,4 @@
-# A fake API whose objects get a server-assigned identifier, unlike S3 and R2 buckets.
+# This fake API assigns the identifier of its objects, unlike S3 and R2.
 apiVersion: kbridge.io/v1alpha1
 kind: Provider
 metadata:

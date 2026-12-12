@@ -1,4 +1,4 @@
-# A directory storage for backups and ISO images, available on every node of the cluster.
+# This directory storage holds backups and ISO images on every node of the cluster.
 apiVersion: storage.proxmox.kbridge.io/v1alpha1
 kind: Storage
 metadata:

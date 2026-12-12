@@ -21,8 +21,7 @@ type signing struct {
 	params map[string]string
 }
 
-// apply adds the credentials of the provider scheme to req. payload is the request body,
-// which SigV4 hashes.
+// apply authenticates req with the provider scheme; payload is the request body, which SigV4 hashes.
 func (s signing) apply(ctx context.Context, req *http.Request, payload []byte) error {
 	switch s.auth.Type {
 	case descriptor.AuthBearer:
@@ -64,8 +63,7 @@ func (s signing) secret(key string) (string, error) {
 	return v, nil
 }
 
-// signV4 signs req with AWS Signature Version 4. S3 signs the path as sent, while every
-// other service expects it escaped twice.
+// signV4 signs req with AWS Signature Version 4.
 func (s signing) signV4(ctx context.Context, req *http.Request, payload []byte) error {
 	if s.creds.AWS == nil {
 		return errors.New("credentials: no AWS credentials provider")
@@ -78,6 +76,7 @@ func (s signing) signV4(ctx context.Context, req *http.Request, payload []byte) 
 	hash := hex.EncodeToString(sum[:])
 	req.Header.Set("X-Amz-Content-Sha256", hash)
 	service := s.params["service"]
+	// S3 signs the path as sent, while every other service expects it escaped twice.
 	signer := v4.NewSigner(func(o *v4.SignerOptions) { o.DisableURIPathEscaping = service == "s3" })
 	return signer.SignHTTP(ctx, cred, req, hash, service, s.params["region"], time.Now())
 }

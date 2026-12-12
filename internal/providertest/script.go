@@ -1,5 +1,4 @@
-// Package providertest runs the ResourceTest documents of descriptors: each case runs one
-// operation of the real engine against scripted HTTP calls, without network or cluster.
+// Package providertest runs ResourceTest cases with the real engine against scripted HTTP calls, without network or cluster.
 package providertest
 
 import (
@@ -8,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -19,8 +19,7 @@ import (
 // errUnexpected is returned to the engine for a request the script did not expect.
 var errUnexpected = errors.New("request not expected by the test")
 
-// script is an http.RoundTripper that checks each request against the next expected call
-// and answers with its scripted response. It is used by one case at a time.
+// script is an http.RoundTripper that answers each request with the next scripted response; one case uses it at a time.
 type script struct {
 	encoding descriptor.Encoding
 	calls    []descriptor.TestCall
@@ -67,7 +66,7 @@ func (s *script) check(want descriptor.TestRequest, req *http.Request, raw []byt
 	if got := requestPath(req); got != want.Path {
 		diffs = append(diffs, fmt.Sprintf("path %s, want %s", got, want.Path))
 	}
-	for _, name := range sortedKeys(want.Headers) {
+	for _, name := range slices.Sorted(maps.Keys(want.Headers)) {
 		if got := req.Header.Get(name); got != want.Headers[name] {
 			diffs = append(diffs, fmt.Sprintf("header %s %q, want %q", name, got, want.Headers[name]))
 		}
@@ -101,7 +100,7 @@ func (s *script) respond(req *http.Request, r descriptor.TestResponse) (*http.Re
 		}
 	}
 	h := http.Header{}
-	for _, name := range sortedKeys(r.Headers) {
+	for _, name := range slices.Sorted(maps.Keys(r.Headers)) {
 		h.Set(name, r.Headers[name])
 	}
 	return &http.Response{
@@ -127,8 +126,7 @@ func requestPath(req *http.Request) string {
 	return req.URL.EscapedPath()
 }
 
-// contains reports whether got holds want: every key of a map, recursively; lists and
-// scalars must be equal.
+// contains reports whether got holds every key of want, recursively; lists and scalars must be equal.
 func contains(got, want any) bool {
 	wm, ok := want.(map[string]any)
 	if !ok {
@@ -153,14 +151,4 @@ func show(v any) string {
 		return fmt.Sprint(v)
 	}
 	return string(b)
-}
-
-// sortedKeys returns the keys of m in order, so that messages are stable.
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

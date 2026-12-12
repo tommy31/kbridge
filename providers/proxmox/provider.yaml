@@ -3,13 +3,12 @@ kind: Provider
 metadata:
   name: proxmox
 spec:
-  # Proxmox VE is self-hosted: set the address of your cluster here and in allowedHosts.
-  # Any node serves the API of the whole cluster.
+  # Proxmox VE is self-hosted: set the address of any node of your cluster here and in allowedHosts.
   endpoint: https://pve.example.internal:8006/api2/json
   allowedHosts:
     - '^pve\.example\.internal:8006$'
   encoding: json
-  # API token. The Secret value is the whole header: PVEAPIToken=<user>@<realm>!<token>=<secret>.
+  # The Secret value is the whole API token header: PVEAPIToken=<user>@<realm>!<token>=<secret>.
   auth:
     type: header
     header: Authorization
@@ -19,8 +18,7 @@ spec:
   timeout: 30s
   # Proxmox also answers 500 for final errors, such as an identifier already in use.
   retryable: [502, 503, 504]
-  # Parameter errors come as a message plus a map of field errors. Other errors carry their
-  # text in the HTTP reason phrase only, and keep the default message.
+  # Only parameter errors carry a message and a map of field errors; the others keep the default message.
   errorMessage: >-
     type(response.body) != map ? "" : [
       type(response.body.?message.orValue(null)) == string ? response.body.message.trim() : "",

@@ -149,8 +149,7 @@ func TestLevelName(t *testing.T) {
 }
 
 func TestServeErrors(t *testing.T) {
-	// An empty service host makes the in-cluster configuration fail even inside a pod, so
-	// that no test reaches a real cluster.
+	// An empty service host makes the in-cluster configuration fail, so that no test reaches a real cluster.
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	base := []string{"--descriptors", providers, "--namespace", "kbridge"}
 	tests := []struct {
@@ -177,8 +176,7 @@ func TestServeErrors(t *testing.T) {
 	}
 }
 
-// startEnv starts envtest with the ProviderConfig and S3 bucket CRDs only, creates the
-// controller namespace and returns a client and a kubeconfig file for it.
+// startEnv starts envtest with the ProviderConfig and S3 bucket CRDs only, and returns a client and a kubeconfig file.
 func startEnv(t *testing.T) (client.Client, string) {
 	t.Helper()
 	set, err := descriptor.Load(providers, []string{"aws/s3-bucket"})
