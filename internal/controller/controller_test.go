@@ -422,6 +422,9 @@ func TestS3BucketLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "tags updated", func() bool { b, _ := cloud.s3.bucket("kb-logs"); return b.tags["team"] == "data" })
+	waitFor(t, "Updated event", func() bool {
+		return slices.Contains(eventNotes(t, "logs", "Updated"), "updated external object kb-logs: tags")
+	})
 
 	err := edit(t, obj, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(o.Object, "eu-west-1", "spec", "forProvider", "region")
@@ -434,6 +437,9 @@ func TestS3BucketLifecycle(t *testing.T) {
 	if _, ok := cloud.s3.bucket("kb-logs"); ok {
 		t.Fatal("the bucket survived the deletion of its resource")
 	}
+	waitFor(t, "Deleted event", func() bool {
+		return slices.Contains(eventNotes(t, "logs", "Deleted"), "deleted external object kb-logs")
+	})
 }
 
 func TestS3DriftReapply(t *testing.T) {
@@ -504,6 +510,12 @@ func TestS3OrphanAndAdoption(t *testing.T) {
 	deleteAndWait(t, orphan)
 	if _, ok := cloud.s3.bucket("kb-orphan"); !ok {
 		t.Fatal("the Orphan policy deleted the bucket")
+	}
+	waitFor(t, "Orphaned event", func() bool {
+		return slices.Contains(eventNotes(t, "orphan", "Orphaned"), "left external object kb-orphan in place; deletion policy Orphan")
+	})
+	if hasEvent(t, "orphan", "Deleted") {
+		t.Fatal("the Orphan policy reported a deletion")
 	}
 
 	adopted := managedObject(s3GVK, "adopted", "aws", s3ForProvider("kb-orphan", map[string]any{"versioning": "Enabled"}), nil)
@@ -946,8 +958,6 @@ var kroSamples = map[string]any{
 	"${schema.spec.storeId}":        storeID,
 	"${schema.spec.name}":           "API_KEY",
 	"${schema.spec.secret}":         "api-key",
-	"${schema.spec.host}":           "nas.home.arpa",
-	"${schema.spec.address}":        "192.168.1.10",
 	"${schema.spec.key}":            "value",
 	"${ingress.spec.rules[0].host}": "www.example.com",
 	`${has(ingress.status.loadBalancer.ingress[0].hostname) ? "CNAME" : "A"}`:                                                                                                                   "CNAME",

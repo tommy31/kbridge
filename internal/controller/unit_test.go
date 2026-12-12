@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -269,5 +273,44 @@ func TestCheckAddress(t *testing.T) {
 				t.Fatalf("checkAddress() = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// eventLog records the reason and the note of each event.
+type eventLog struct{ notes []string }
+
+// Eventf records one event.
+func (l *eventLog) Eventf(_, _ runtime.Object, _, reason, _, note string, args ...any) {
+	l.notes = append(l.notes, reason+": "+fmt.Sprintf(note, args...))
+}
+
+func TestAdoptAfterInterruptedCreate(t *testing.T) {
+	set, err := descriptor.Load("../../providers", []string{"cloudflare/r2-bucket"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := &unstructured.Unstructured{}
+	obj.SetGroupVersionKind(schema.GroupVersionKind{Group: "r2.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Bucket"})
+	obj.SetName("static")
+	obj.SetNamespace("web")
+	events := &eventLog{}
+	r := &Reconciler{client: fake.NewClientBuilder().WithObjects(obj).Build(), resource: set.Resources[0], events: events}
+	call := engine.Call{Resource: r.resource, Vars: descriptor.Vars{Spec: map[string]any{"name": "acme-static"}}}
+	ctx := context.Background()
+
+	if _, err := r.adopt(ctx, managed{obj: obj}, call); err == nil || reasonOf(err) != "AlreadyExists" || len(events.notes) != 0 {
+		t.Fatalf("adopt() without a pending create = %v, events %v", err, events.notes)
+	}
+	obj.SetAnnotations(map[string]string{api.AnnotationCreatePending: "now"})
+	id, err := r.adopt(ctx, managed{obj: obj}, call)
+	if err != nil || id != "acme-static" {
+		t.Fatalf("adopt() = %q, %v", id, err)
+	}
+	if ann := obj.GetAnnotations(); ann[api.AnnotationExternalName] != "acme-static" || ann[api.AnnotationCreatePending] != "" {
+		t.Fatalf("annotations = %v", ann)
+	}
+	want := "Adopted: adopted external object acme-static, which an interrupted create left"
+	if !slices.Equal(events.notes, []string{want}) {
+		t.Fatalf("events = %v, want %q", events.notes, want)
 	}
 }

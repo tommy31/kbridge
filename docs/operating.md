@@ -127,6 +127,21 @@ Retries:
 
 Requests of one `ProviderConfig` share the rate limit of the provider descriptor. Separate accounts therefore get separate budgets.
 
+## Events
+
+kbridge records an event on the resource for each action on its external object. Events name fields, never their values.
+
+| Reason | Type | When |
+|---|---|---|
+| `Created` | Normal | The external object was created. |
+| `Updated` | Normal | Fields were sent to the external object: a spec change, a drift reverted or a new value of a referenced Secret. The message lists the fields. |
+| `Adopted` | Normal | kbridge recorded the identifier of an object that an interrupted create had left. |
+| `Deleted` | Normal | The external object was deleted with the resource. |
+| `Orphaned` | Normal | The resource was deleted and its `Orphan` policy left the external object in place. |
+| `DriftDetected`, `ImmutableDrift`, `ExternallyDeleted` | Warning | See [Drift](#drift). |
+
+A failed sync records no event: its reason and message are in the `Synced` condition.
+
 ## Drift
 
 A spec change is intent: kbridge applies it, with no drift report. A difference found without a spec change is drift.
