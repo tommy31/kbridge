@@ -120,7 +120,7 @@ A network belongs to one zone. Set the membership on one side only, either `zone
 |---|---|---|
 | `name` | yes | Name of the policy. UniFi accepts several policies with the same name. |
 | `action` | yes | `ALLOW`, `BLOCK` or `REJECT`. |
-| `allowReturnTraffic` | for `ALLOW` | Only for `ALLOW`. |
+| `allowReturnTraffic` | for `ALLOW` | Only for `ALLOW`. The gateway refuses `true` on a policy towards the `External` zone. |
 | `ipVersion` | yes | `IPV4`, `IPV6` or `IPV4_AND_IPV6`. |
 | `protocol` | no | `ALL`, `TCP`, `UDP`, `TCP_UDP`, `ICMP` (IPv4) or `ICMPV6` (IPv6). Without it, the policy keeps the protocol filter it has. |
 | `enabled` | no | kbridge creates a policy enabled. |

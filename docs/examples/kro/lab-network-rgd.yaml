@@ -65,7 +65,8 @@ spec:
           forProvider:
             name: Allow ${schema.spec.name} to the internet
             action: ALLOW
-            allowReturnTraffic: true
+            # The gateway refuses return traffic on a policy towards External, which it already lets back in.
+            allowReturnTraffic: false
             ipVersion: IPV4
             protocol: ALL
             source:
