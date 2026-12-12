@@ -14,12 +14,12 @@ import (
 	"kbridge/internal/engine"
 )
 
-// Fixed credentials of every case, so that a test can check how a scheme sends them.
+// Every case uses these fixed credentials, so that a test can check how a scheme sends them.
 const (
-	Token     = "test-token"
-	Username  = "test-user"
-	Password  = "test-password"
-	AccessKey = "AKIDTEST"
+	token     = "test-token"
+	username  = "test-user"
+	password  = "test-password"
+	accessKey = "AKIDTEST"
 )
 
 // Result is the outcome of one test case. Err is nil when the case passed.
@@ -29,8 +29,7 @@ type Result struct {
 	Err      error
 }
 
-// Run runs the cases of every test in set whose "resource: case" name matches filter, or
-// every case when filter is nil.
+// Run runs the cases whose "resource: case" name matches filter, or every case when filter is nil.
 func Run(ctx context.Context, set *descriptor.Set, filter *regexp.Regexp) []Result {
 	resources := map[string]*descriptor.Resource{}
 	for _, r := range set.Resources {
@@ -91,8 +90,7 @@ func operate(ctx context.Context, e *engine.Engine, call engine.Call, op descrip
 	return out, err
 }
 
-// syncOnce reads the object, creates it when absent, then updates the mutable fields that
-// differ and reads it back, as one controller sync does under the Reapply policy.
+// syncOnce mirrors one controller sync under the Reapply policy: read, create when absent, update, read back.
 func syncOnce(ctx context.Context, e *engine.Engine, call engine.Call) (outcome, error) {
 	var out outcome
 	var err error
@@ -112,7 +110,7 @@ func syncOnce(ctx context.Context, e *engine.Engine, call engine.Call) (outcome,
 		}
 	}
 	changed := engine.ChangedFields(call.Vars.Spec, out.obs.State)
-	if immutable := slices.DeleteFunc(slices.Clone(changed), func(f string) bool { return !slices.Contains(r.Spec.CRD.Immutable, f) }); len(immutable) > 0 {
+	if immutable, _ := r.SplitImmutable(changed); len(immutable) > 0 {
 		return out, fmt.Errorf("immutable fields differ: %s", strings.Join(immutable, ", "))
 	}
 	if out.changed = changed; len(changed) == 0 {
@@ -169,16 +167,8 @@ func expectations(want descriptor.TestWant, got outcome, err error) []string {
 
 // vars builds the expression variables of a case.
 func vars(config map[string]string, c *descriptor.TestCase) descriptor.Vars {
-	cfg := make(map[string]any, len(config))
-	for k, v := range config {
-		cfg[k] = v
-	}
-	secrets := make(map[string]any, len(c.Secrets))
-	for k, v := range c.Secrets {
-		secrets[k] = v
-	}
 	return descriptor.Vars{
-		Spec: c.Spec, Config: cfg, ID: c.ID, Secrets: secrets, Changed: c.Changed, Observed: c.Observed,
+		Spec: c.Spec, Config: config, ID: c.ID, Secrets: c.Secrets, Changed: c.Changed, Observed: c.Observed,
 		Meta: map[string]any{
 			"name": "test", "namespace": "test", "uid": "00000000-0000-0000-0000-000000000000",
 			"generation": int64(1), "labels": map[string]any{}, "annotations": map[string]any{},
@@ -189,7 +179,7 @@ func vars(config map[string]string, c *descriptor.TestCase) descriptor.Vars {
 // fakeCredentials returns credentials for every authentication scheme.
 func fakeCredentials() engine.Credentials {
 	return engine.Credentials{
-		Values: map[string]string{"token": Token, "value": Token, "username": Username, "password": Password},
-		AWS:    credentials.NewStaticCredentialsProvider(AccessKey, "test-secret", ""),
+		Values: map[string]string{"token": token, "value": token, "username": username, "password": password},
+		AWS:    credentials.NewStaticCredentialsProvider(accessKey, "test-secret", ""),
 	}
 }

@@ -1,5 +1,4 @@
-// Command kbridge reconciles Kubernetes custom resources with external HTTP APIs
-// described by YAML descriptors.
+// Command kbridge reconciles Kubernetes custom resources with the HTTP APIs that YAML descriptors describe.
 package main
 
 import (
@@ -79,11 +78,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// descriptorFlags registers the flags that select descriptors and returns their loader.
-func descriptorFlags(fs *flag.FlagSet) func() (*descriptor.Set, error) {
+// loader loads the descriptors that the flags of a command select.
+type loader func() (*descriptor.Set, error)
+
+// newFlagSet returns the flag set of a command, with the flags that select descriptors, and their loader.
+func newFlagSet(name string, stderr io.Writer) (*flag.FlagSet, loader) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	dir := fs.String("descriptors", "", "directory holding Provider and Resource descriptors (required)")
 	resources := fs.String("resources", "", "comma-separated provider/resource list to enable; empty enables all")
-	return func() (*descriptor.Set, error) {
+	return fs, func() (*descriptor.Set, error) {
 		if *dir == "" {
 			return nil, errors.New("--descriptors is required")
 		}
@@ -91,8 +95,7 @@ func descriptorFlags(fs *flag.FlagSet) func() (*descriptor.Set, error) {
 	}
 }
 
-// parse parses args and rejects positional arguments, which usually come from a list
-// separated by spaces instead of commas.
+// parse rejects positional arguments, which usually come from a list separated by spaces.
 func parse(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -105,9 +108,7 @@ func parse(fs *flag.FlagSet, args []string) error {
 
 // validate loads the descriptors and lists the resources they enable.
 func validate(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("validate", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	load := descriptorFlags(fs)
+	fs, load := newFlagSet("validate", stderr)
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -120,8 +121,8 @@ func validate(args []string, stdout, stderr io.Writer) error {
 		c := r.Spec.CRD
 		_, _ = fmt.Fprintf(tw, "%s/%s\t%s.%s/%s\n", r.Spec.Provider, r.Metadata.Name, c.Kind, c.Group, c.Version)
 	}
-	// The tabwriter buffers rows, so Flush reports any write failure.
 	_, _ = fmt.Fprintf(tw, "%d resource(s) valid\n", len(set.Resources))
+	// Flush reports the write failures that the buffered rows ignore.
 	return tw.Flush()
 }
 
@@ -130,10 +131,8 @@ var errTestsFailed = errors.New("test cases failed")
 
 // test runs the ResourceTest cases of the enabled resources and prints one line per case.
 func test(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("test", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	load := descriptorFlags(fs)
-	pattern := fs.String("run", "", `Regular expression selecting cases by "provider/resource: case name".`)
+	fs, load := newFlagSet("test", stderr)
+	pattern := fs.String("run", "", `regular expression selecting cases by "provider/resource: case name"`)
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -167,9 +166,7 @@ func test(args []string, stdout, stderr io.Writer) error {
 
 // generate prints the CRDs and RBAC the enabled resources need.
 func generate(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("gen", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	load := descriptorFlags(fs)
+	fs, load := newFlagSet("gen", stderr)
 	namespace := fs.String("namespace", "kbridge", "namespace the controller runs in")
 	serviceAccount := fs.String("service-account", "kbridge", "service account the controller runs as")
 	if err := parse(fs, args); err != nil {
@@ -198,11 +195,9 @@ type runOptions struct {
 }
 
 // parseRunFlags parses the run flags and returns them with the descriptor loader.
-func parseRunFlags(args []string, stderr io.Writer) (runOptions, func() (*descriptor.Set, error), error) {
+func parseRunFlags(args []string, stderr io.Writer) (runOptions, loader, error) {
 	var o runOptions
-	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	load := descriptorFlags(fs)
+	fs, load := newFlagSet("run", stderr)
 	fs.StringVar(&o.namespace, "namespace", "", "namespace holding the credential Secrets and the leader election lease (required)")
 	fs.StringVar(&o.kubeconfig, "kubeconfig", "", "kubeconfig file; empty uses the in-cluster service account")
 	fs.StringVar(&o.metricsAddr, "metrics-addr", ":8080", `metrics listen address; "0" disables it`)
@@ -222,8 +217,7 @@ func parseRunFlags(args []string, stderr io.Writer) (runOptions, func() (*descri
 	return o, load, nil
 }
 
-// levelName writes every level below info as DEBUG. logr verbosity levels, used by kbridge
-// and controller-runtime, map to the slog levels in between, which slog writes as DEBUG+1 and so on.
+// levelName logs every logr verbosity level as DEBUG, which slog would otherwise write as DEBUG+3 and the like.
 func levelName(groups []string, a slog.Attr) slog.Attr {
 	if level, ok := a.Value.Any().(slog.Level); ok && len(groups) == 0 && a.Key == slog.LevelKey && level < slog.LevelInfo {
 		a.Value = slog.StringValue(slog.LevelDebug.String())
@@ -272,8 +266,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	return mgr.Start(ctx)
 }
 
-// restConfig loads the kubeconfig file when one is given, the in-cluster configuration
-// otherwise; it never reads a kubeconfig the operator did not name.
+// restConfig never reads a kubeconfig the operator did not name: without one, only the in-cluster configuration applies.
 func restConfig(kubeconfig string) (*rest.Config, error) {
 	if kubeconfig != "" {
 		return clientcmd.BuildConfigFromFlags("", kubeconfig)

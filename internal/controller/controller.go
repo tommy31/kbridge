@@ -1,5 +1,4 @@
-// Package controller reconciles managed resources with their external objects, one
-// controller per descriptor resource.
+// Package controller reconciles managed resources with their external objects.
 package controller
 
 import (
@@ -41,8 +40,7 @@ type Options struct {
 	CredentialsTTL time.Duration
 }
 
-// relevantChange drops the update events kbridge causes by writing status, which would
-// otherwise trigger an extra API read after every reconcile.
+// relevantChange ignores the status writes of kbridge, which would otherwise cause a new reconcile after each one.
 var relevantChange = predicate.Or(
 	predicate.GenerationChangedPredicate{},
 	predicate.AnnotationChangedPredicate{},
@@ -86,13 +84,12 @@ func Setup(mgr ctrl.Manager, set *descriptor.Set, opts Options) error {
 	return nil
 }
 
-// CheckCRDs verifies that the ProviderConfig CRD and the CRD of every enabled resource are
-// installed and serve the expected version, so that an incomplete install fails at startup.
+// CheckCRDs makes an incomplete install fail at startup rather than at the first reconcile.
 func CheckCRDs(ctx context.Context, reader client.Reader, set *descriptor.Set) error {
-	want := map[string]string{api.ProviderConfigPlural + "." + api.Group: api.Version}
+	want := map[string]string{api.ProviderConfigCRD: api.Version}
 	for _, r := range set.Resources {
 		c := r.Spec.CRD
-		want[api.Plural(c.Kind)+"."+c.Group] = c.Version
+		want[api.CRDName(c.Kind, c.Group)] = c.Version
 	}
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(want)) {

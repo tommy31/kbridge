@@ -116,8 +116,7 @@ func (p *problems) endpoint(path, raw string) *Template {
 	return nil
 }
 
-// hosts compiles the allowed host patterns. Each pattern must be anchored and is wrapped
-// in a group, so that an alternation such as ^a|b$ cannot match a partial host.
+// hosts anchors each allowed host pattern as a whole, so that an alternation such as ^a|b$ cannot match a partial host.
 func (p *problems) hosts(path string, patterns []string) []*regexp.Regexp {
 	if len(patterns) == 0 {
 		p.add(path, "at least one pattern is required")
@@ -161,9 +160,21 @@ func (p *problems) auth(path string, a Auth) {
 // statuses checks that every code is a valid HTTP status.
 func (p *problems) statuses(path string, codes []int) {
 	for i, c := range codes {
-		if c < 100 || c > 599 {
-			p.add(fmt.Sprintf("%s[%d]", path, i), "invalid HTTP status %d", c)
-		}
+		p.status(fmt.Sprintf("%s[%d]", path, i), c)
+	}
+}
+
+// status checks that code is a valid HTTP status.
+func (p *problems) status(path string, code int) {
+	if code < 100 || code > 599 {
+		p.add(path, "invalid HTTP status %d", code)
+	}
+}
+
+// method checks that m is a supported HTTP method.
+func (p *problems) method(path, m string) {
+	if !slices.Contains(methods, m) {
+		p.add(path, "must be one of %s", strings.Join(methods, ", "))
 	}
 }
 
@@ -282,9 +293,7 @@ func (p *problems) steps(env *cel.Env, path string, steps []Step, read bool) {
 
 // step checks one HTTP call and compiles its expressions. absentOn only makes sense when reading.
 func (p *problems) step(env *cel.Env, path string, s *Step, read bool) {
-	if !slices.Contains(methods, s.Method) {
-		p.add(path+".method", "must be one of %s", strings.Join(methods, ", "))
-	}
+	p.method(path+".method", s.Method)
 	s.path = p.stepPath(path+".path", s.Path)
 	if s.Body != nil && (s.Method == "GET" || s.Method == "HEAD") {
 		p.add(path+".body", "not allowed with %s", s.Method)
@@ -299,8 +308,7 @@ func (p *problems) step(env *cel.Env, path string, s *Step, read bool) {
 	p.headers(env, path+".headers", s.Headers)
 }
 
-// stepPath parses a step path. Placeholders are only allowed before the literal query,
-// because their values are escaped as path segments.
+// stepPath rejects placeholders in the query, because their values are escaped as path segments.
 func (p *problems) stepPath(path, raw string) *Template {
 	if !strings.HasPrefix(raw, "/") {
 		p.add(path, "must start with /")
@@ -373,7 +381,6 @@ func (r *Resource) stepLists() []namedSteps {
 }
 
 // checkPlaceholders verifies that every template placeholder has a value source.
-// {id} is the external name: it does not exist before the create operation has run.
 func (r *Resource) checkPlaceholders(p *problems) {
 	if r.endpoint != nil {
 		for _, name := range r.endpoint.Params() {
@@ -391,6 +398,7 @@ func (r *Resource) checkPlaceholders(p *problems) {
 			for _, name := range s.path.Params() {
 				_, isParam := r.Spec.Params[name]
 				switch {
+				// The external name does not exist before the create operation has run.
 				case name == "id" && op.name == "create":
 					p.add(at, "{id} is not available during create")
 				case name != "id" && !isParam:
@@ -401,8 +409,7 @@ func (r *Resource) checkPlaceholders(p *problems) {
 	}
 }
 
-// checkSecretRefs checks the fields that reference Secrets. kbridge adds them to the schema,
-// so the descriptor must not declare them.
+// checkSecretRefs rejects the fields the schema already declares, because kbridge adds them itself.
 func (r *Resource) checkSecretRefs(p *problems) {
 	for i, name := range r.Spec.SecretRefs {
 		at := fmt.Sprintf("spec.secretRefs[%d]", i)
@@ -418,9 +425,7 @@ func (r *Resource) checkSecretRefs(p *problems) {
 	}
 }
 
-// checkSecretUse keeps secret values out of everything but create and update steps: a read,
-// an identifier, a param or a header shared by every call could copy them into the status,
-// a URL or a request to another endpoint.
+// checkSecretUse keeps secret values out of the status, the URLs and the requests to other endpoints.
 func (r *Resource) checkSecretUse(p *problems) {
 	check := func(path string, e *Expr) {
 		if e != nil && e.uses("secrets") {

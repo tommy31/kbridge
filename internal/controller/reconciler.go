@@ -34,8 +34,7 @@ type eventRecorder interface {
 // Reconciler converges the managed resources of one descriptor with their external objects.
 type Reconciler struct {
 	client client.Client
-	// reader bypasses the cache: a cached copy can predate the last status write, and its
-	// stale observedGeneration would pass for user intent and revert an external change.
+	// reader bypasses the cache, whose stale observedGeneration would pass for user intent and revert an external change.
 	reader   client.Reader
 	resource *descriptor.Resource
 	gvk      schema.GroupVersionKind
@@ -45,17 +44,28 @@ type Reconciler struct {
 	drift    *driftTracker
 }
 
-// permanentError is a failure that retrying soon cannot fix: the next attempt waits for the
-// drift interval or for a change of the resource.
+// permanentError is a failure that retrying soon cannot fix.
 type permanentError struct {
 	reason string
 	err    error
 }
 
-// Error returns the message of the wrapped error.
+// Condition reasons shared by several permanent errors.
+const (
+	reasonCredentials    = "CredentialsError"
+	reasonSecret         = "SecretError"
+	reasonProviderConfig = "ProviderConfigError"
+)
+
+// permanent builds a permanentError with a formatted message.
+func permanent(reason, format string, args ...any) error {
+	return &permanentError{reason: reason, err: fmt.Errorf(format, args...)}
+}
+
+// Error implements the error interface.
 func (e *permanentError) Error() string { return e.err.Error() }
 
-// Unwrap returns the wrapped error.
+// Unwrap lets errors.As reach the wrapped error.
 func (e *permanentError) Unwrap() error { return e.err }
 
 // driftReport describes one drift to report. An external deletion has no fields.
@@ -65,8 +75,7 @@ type driftReport struct {
 	fields []string
 }
 
-// changedOutside describes fields changed outside kbridge. The list follows a colon, so the
-// sentence reads the same for one field or several.
+// changedOutside words the message so that it reads the same for one field or several.
 func changedOutside(fields []string) string {
 	return "changed outside kbridge: " + strings.Join(fields, ", ")
 }
@@ -126,65 +135,77 @@ func (r *Reconciler) writeStatus(ctx context.Context, m managed, st status) erro
 	return r.client.Status().Update(ctx, m.obj)
 }
 
+// pass is the state of one sync of a managed resource.
+type pass struct {
+	m      managed
+	st     *status
+	policy descriptor.DriftPolicy
+	call   engine.Call
+	obs    engine.Observation
+}
+
 // sync reads the external object, creates or recovers it when absent, then converges it.
 func (r *Reconciler) sync(ctx context.Context, m managed, st *status) error {
 	call, err := r.prepare(ctx, m)
 	if err != nil {
 		return err
 	}
+	p := &pass{m: m, st: st, policy: m.driftPolicy(r.resource), call: call}
 	var versions map[string]string
-	if call.Vars.Secrets, versions, err = r.secretInputs(ctx, m, call.Vars.Spec); err != nil {
+	if p.call.Vars.Secrets, versions, err = r.secretInputs(ctx, m, p.call.Vars.Spec); err != nil {
 		return err
 	}
 	st.rotated = rotatedRefs(st.SecretVersions, versions)
-	obs, err := r.observe(ctx, call)
-	if err != nil {
+	if p.obs, err = r.observe(ctx, p.call); err != nil {
 		return err
 	}
-	if proceed, err := r.ensure(ctx, m, &call, &obs, st); !proceed || err != nil {
+	if proceed, err := r.ensure(ctx, p); !proceed || err != nil {
 		return err
 	}
-	if err := r.converge(ctx, m, call, obs, st); err != nil {
+	if err := r.converge(ctx, p); err != nil {
 		return err
 	}
 	st.SecretVersions = versions
 	return nil
 }
 
-// ensure makes the external object exist: it adopts, recreates or creates it as the state
-// of the resource requires. proceed is false when the drift policy leaves it deleted.
-func (r *Reconciler) ensure(ctx context.Context, m managed, call *engine.Call, obs *engine.Observation, st *status) (proceed bool, err error) {
-	id := call.Vars.ID
+// ensure makes the external object exist; proceed is false when the drift policy leaves it deleted.
+func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err error) {
+	id, exists := p.call.Vars.ID, p.obs.Exists
 	switch {
-	case obs.Exists && id == "":
-		if call.Vars.ID, err = r.adopt(ctx, m, *call); err != nil {
+	case exists && id == "":
+		if p.call.Vars.ID, err = r.adopt(ctx, p.m, p.call); err != nil {
 			return false, err
 		}
-	case !obs.Exists && id == "" && m.createPending() && r.resource.ReadNeedsID():
+	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID():
 		// Creating again could duplicate an object whose create response was lost.
-		return false, &permanentError{reason: "CreatePending", err: fmt.Errorf(
+		return false, permanent("CreatePending",
 			"a previous create may have succeeded, and the object cannot be looked up without its identifier; "+
-				"set %s to its identifier, or remove %s to create it again", api.AnnotationExternalName, api.AnnotationCreatePending)}
-	case !obs.Exists && id != "" && st.ObservedGeneration == 0:
+				"set %s to its identifier, or remove %s to create it again", api.AnnotationExternalName, api.AnnotationCreatePending)
+	case !exists && id != "" && p.st.ObservedGeneration == 0:
 		// The object was created but never synced: an eventually consistent API may not show it yet.
-		return false, fmt.Errorf("external object %q not found; it may not be visible yet", id)
-	case !obs.Exists && id != "":
-		if !r.recreateAfterExternalDeletion(ctx, m, st) {
+		return false, notVisible(id)
+	case !exists && id != "":
+		if !r.recreateAfterExternalDeletion(ctx, p) {
 			return false, nil
 		}
 		fallthrough
-	case !obs.Exists:
-		if *obs, err = r.createAndRead(ctx, m, call, st); err != nil {
+	case !exists:
+		if err = r.createAndRead(ctx, p); err != nil {
 			return false, err
 		}
 		// The create sent the current values.
-		st.rotated = nil
+		p.st.rotated = nil
 	}
 	return true, nil
 }
 
-// observe reads the external object. An object whose lookup needs the external name cannot
-// be found before it has one, so it is reported absent without any call.
+// notVisible reports an object that exists but that the API does not show.
+func notVisible(id string) error {
+	return fmt.Errorf("external object %q not found; it may not be visible yet", id)
+}
+
+// observe reports absent, without any call, an object whose lookup needs a name it does not have yet.
 func (r *Reconciler) observe(ctx context.Context, call engine.Call) (engine.Observation, error) {
 	if call.Vars.ID == "" && r.resource.ReadNeedsID() {
 		return engine.Observation{}, nil
@@ -192,13 +213,11 @@ func (r *Reconciler) observe(ctx context.Context, call engine.Call) (engine.Obse
 	return r.engine.Read(ctx, call)
 }
 
-// adopt records the name of an existing external object, but only when this resource started
-// creating it. Any other match must be adopted explicitly, so that kbridge never takes over,
-// and later deletes, an object it did not create.
+// adopt only takes over an object this resource started creating, so that kbridge never deletes one it did not create.
 func (r *Reconciler) adopt(ctx context.Context, m managed, call engine.Call) (string, error) {
 	if !m.createPending() {
-		return "", &permanentError{reason: "AlreadyExists", err: fmt.Errorf(
-			"an external object already exists for this spec; set the %s annotation to adopt it", api.AnnotationExternalName)}
+		return "", permanent("AlreadyExists",
+			"an external object already exists for this spec; set the %s annotation to adopt it", api.AnnotationExternalName)
 	}
 	id, err := engine.ExternalName(ctx, call)
 	if err != nil {
@@ -207,46 +226,39 @@ func (r *Reconciler) adopt(ctx context.Context, m managed, call engine.Call) (st
 	return id, r.annotate(ctx, m, map[string]*string{api.AnnotationExternalName: &id, api.AnnotationCreatePending: nil})
 }
 
-// recreateAfterExternalDeletion reports an external deletion and tells whether the policy
-// asks to recreate the object.
-func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, m managed, st *status) bool {
-	policy := m.driftPolicy(r.resource)
-	r.reportDrift(ctx, m, driftReport{policy: policy, reason: "ExternallyDeleted"})
-	// The last observed state describes an object that no longer exists. A recreate in the
-	// same sync sets both again before the status is written, so dependents see no gap; a
-	// rejected one leaves them telling the truth.
-	st.AtProvider = nil
-	st.set(condReady, false, "ExternallyDeleted", "the external object was deleted outside kbridge")
-	if policy == descriptor.DriftReapply {
+// recreateAfterExternalDeletion reports the deletion and tells whether the policy asks to recreate the object.
+func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, p *pass) bool {
+	r.reportDrift(ctx, p.m, driftReport{policy: p.policy, reason: "ExternallyDeleted"})
+	// The observed state describes a deleted object; a recreate in the same sync restores it before dependents see a gap.
+	p.st.AtProvider = nil
+	p.st.set(condReady, false, "ExternallyDeleted", "the external object was deleted outside kbridge")
+	if p.policy == descriptor.DriftReapply {
 		return true
 	}
-	st.set(condSynced, policy == descriptor.DriftIgnore, "ExternallyDeleted", "drift policy "+string(policy)+" leaves it deleted")
-	r.drift.mark(r.gvk.GroupKind(), m.key(), policy == descriptor.DriftAlert)
+	p.st.set(condSynced, p.policy == descriptor.DriftIgnore, "ExternallyDeleted", "drift policy "+string(p.policy)+" leaves it deleted")
+	r.drift.mark(r.gvk.GroupKind(), p.m.key(), p.policy == descriptor.DriftAlert)
 	return false
 }
 
 // createAndRead creates the external object and reads it back.
-func (r *Reconciler) createAndRead(ctx context.Context, m managed, call *engine.Call, st *status) (engine.Observation, error) {
-	id, err := r.create(ctx, m, *call)
+func (r *Reconciler) createAndRead(ctx context.Context, p *pass) error {
+	id, err := r.create(ctx, p.m, p.call)
 	if err != nil {
-		return engine.Observation{}, err
+		return err
 	}
-	// The new object starts unsynced, so that an eventually consistent API that does not show
-	// it yet is never taken for another external deletion. Only an accepted create may set
-	// this: after a rejected one, the next sync must try to create the object again.
-	st.ObservedGeneration = 0
-	call.Vars.ID = id
-	obs, err := r.engine.Read(ctx, *call)
-	if err == nil && !obs.Exists {
-		err = fmt.Errorf("external object %q not found; it may not be visible yet", id)
+	// The new object starts unsynced, so that an API slow to show it is not taken for another external deletion.
+	// Only an accepted create resets it: after a rejected one, the next sync must create the object again.
+	p.st.ObservedGeneration = 0
+	p.call.Vars.ID = id
+	if p.obs, err = r.engine.Read(ctx, p.call); err == nil && !p.obs.Exists {
+		err = notVisible(id)
 	}
-	return obs, err
+	return err
 }
 
-// create marks the create as pending, runs it and records the external name. The pending
-// mark is kept on failure: a later read that finds the object knows this resource made it.
-// It is written once, because each change of it triggers a new reconcile.
+// create keeps the pending mark on failure, so that a later read that finds the object knows this resource made it.
 func (r *Reconciler) create(ctx context.Context, m managed, call engine.Call) (string, error) {
+	// The mark is written once, because each change of it triggers a reconcile.
 	if !m.createPending() {
 		now := time.Now().UTC().Format(time.RFC3339)
 		if err := r.annotate(ctx, m, map[string]*string{api.AnnotationCreatePending: &now}); err != nil {
@@ -264,54 +276,52 @@ func (r *Reconciler) create(ctx context.Context, m managed, call engine.Call) (s
 	return id, nil
 }
 
-// converge applies the spec to the external object according to the drift policy and
-// records the outcome. A spec change from the user, or a new value in a referenced Secret,
-// is always applied.
-func (r *Reconciler) converge(ctx context.Context, m managed, call engine.Call, obs engine.Observation, st *status) error {
-	immutable, mutable := r.split(engine.ChangedFields(call.Vars.Spec, obs.State))
-	intent := m.obj.GetGeneration() != st.ObservedGeneration
-	policy := m.driftPolicy(r.resource)
+// converge applies the spec according to the drift policy; a spec change or a rotated Secret is always applied.
+func (r *Reconciler) converge(ctx context.Context, p *pass) error {
+	spec, generation := p.call.Vars.Spec, p.m.obj.GetGeneration()
+	immutable, mutable := r.resource.SplitImmutable(engine.ChangedFields(spec, p.obs.State))
+	intent := generation != p.st.ObservedGeneration
 	if len(mutable) > 0 && !intent {
-		r.reportDrift(ctx, m, driftReport{policy: policy, reason: "DriftDetected", fields: mutable})
+		r.reportDrift(ctx, p.m, driftReport{policy: p.policy, reason: "DriftDetected", fields: mutable})
 	}
-	fix := len(mutable) > 0 && (intent || policy == descriptor.DriftReapply)
-	if fix || len(st.rotated) > 0 {
-		changed := st.rotated
+	fix := len(mutable) > 0 && (intent || p.policy == descriptor.DriftReapply)
+	if fix || len(p.st.rotated) > 0 {
+		changed := p.st.rotated
 		if fix {
 			changed = slices.Concat(changed, mutable)
 		}
 		var err error
-		if obs, err = r.update(ctx, call, obs, changed); err != nil {
+		if p.obs, err = r.update(ctx, p.call, p.obs, changed); err != nil {
 			return err
 		}
-		if immutable, mutable = r.split(engine.ChangedFields(call.Vars.Spec, obs.State)); fix && len(mutable) > 0 {
-			return &permanentError{reason: "UpdateIneffective", err: fmt.Errorf("still different after the update: %s", strings.Join(mutable, ", "))}
+		if immutable, mutable = r.resource.SplitImmutable(engine.ChangedFields(spec, p.obs.State)); fix && len(mutable) > 0 {
+			return permanent("UpdateIneffective", "still different after the update: %s", strings.Join(mutable, ", "))
 		}
 	}
-	st.AtProvider = obs.State
-	st.ObservedGeneration = m.obj.GetGeneration()
-	st.set(condReady, true, "Available", "")
-	r.syncedCondition(ctx, m, st, policy, driftReport{fields: immutable}, mutable)
+	p.st.AtProvider = p.obs.State
+	p.st.ObservedGeneration = generation
+	p.st.set(condReady, true, "Available", "")
+	r.syncedCondition(ctx, p, immutable, mutable)
 	return nil
 }
 
 // syncedCondition sets Synced from the fields that still differ and reports immutable drift.
-func (r *Reconciler) syncedCondition(ctx context.Context, m managed, st *status, policy descriptor.DriftPolicy, immutable driftReport, mutable []string) {
+func (r *Reconciler) syncedCondition(ctx context.Context, p *pass, immutable, mutable []string) {
 	drifted := false
 	switch {
-	case len(immutable.fields) > 0:
-		r.reportDrift(ctx, m, driftReport{policy: policy, reason: "ImmutableDrift", fields: immutable.fields})
-		st.set(condSynced, false, "ImmutableDrift", changedOutside(immutable.fields)+"; immutable, kbridge cannot revert it")
-		drifted = policy != descriptor.DriftIgnore
-	case len(mutable) > 0 && policy == descriptor.DriftAlert:
-		st.set(condSynced, false, "Drifted", changedOutside(mutable)+"; drift policy Alert")
+	case len(immutable) > 0:
+		r.reportDrift(ctx, p.m, driftReport{policy: p.policy, reason: "ImmutableDrift", fields: immutable})
+		p.st.set(condSynced, false, "ImmutableDrift", changedOutside(immutable)+"; immutable, kbridge cannot revert it")
+		drifted = p.policy != descriptor.DriftIgnore
+	case len(mutable) > 0 && p.policy == descriptor.DriftAlert:
+		p.st.set(condSynced, false, "Drifted", changedOutside(mutable)+"; drift policy Alert")
 		drifted = true
 	case len(mutable) > 0:
-		st.set(condSynced, true, "DriftIgnored", changedOutside(mutable)+"; drift policy Ignore")
+		p.st.set(condSynced, true, "DriftIgnored", changedOutside(mutable)+"; drift policy Ignore")
 	default:
-		st.set(condSynced, true, "Synced", "")
+		p.st.set(condSynced, true, "Synced", "")
 	}
-	r.drift.mark(r.gvk.GroupKind(), m.key(), drifted)
+	r.drift.mark(r.gvk.GroupKind(), p.m.key(), drifted)
 }
 
 // update converges the given fields and reads the object back.
@@ -328,20 +338,7 @@ func (r *Reconciler) update(ctx context.Context, call engine.Call, obs engine.Ob
 	return after, err
 }
 
-// split separates immutable fields, which no update can fix, from mutable ones.
-func (r *Reconciler) split(fields []string) (immutable, mutable []string) {
-	for _, f := range fields {
-		if slices.Contains(r.resource.Spec.CRD.Immutable, f) {
-			immutable = append(immutable, f)
-		} else {
-			mutable = append(mutable, f)
-		}
-	}
-	return immutable, mutable
-}
-
-// reportDrift emits the drift event, metric and log; the Ignore policy reports nothing.
-// Logs and events name fields, never their values, which may be sensitive.
+// reportDrift names fields, never their values, which may be sensitive; the Ignore policy reports nothing.
 func (r *Reconciler) reportDrift(ctx context.Context, m managed, d driftReport) {
 	if d.policy == descriptor.DriftIgnore {
 		return
@@ -353,7 +350,7 @@ func (r *Reconciler) reportDrift(ctx context.Context, m managed, d driftReport) 
 		"name", m.obj.GetName(), "reason", d.reason, "fields", d.fields, "policy", string(d.policy))
 }
 
-// annotate sets or removes annotations with a merge patch; a nil value removes the key.
+// annotate patches the annotations; a nil value removes the key.
 func (r *Reconciler) annotate(ctx context.Context, m managed, values map[string]*string) error {
 	patch := client.MergeFrom(m.obj.DeepCopy())
 	ann := m.obj.GetAnnotations()
@@ -414,18 +411,18 @@ func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error
 	pc.SetGroupVersionKind(api.ProviderConfigGVK)
 	if err := r.client.Get(ctx, client.ObjectKey{Name: name}, pc); err != nil {
 		if apierrors.IsNotFound(err) {
-			return engine.Call{}, configError("ProviderConfig %q not found", name)
+			return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q not found", name)
 		}
 		return engine.Call{}, err
 	}
 	spec, err := providerConfigSpec(pc)
 	switch {
 	case err != nil:
-		return engine.Call{}, &permanentError{reason: "ProviderConfigError", err: err}
+		return engine.Call{}, permanent(reasonProviderConfig, "%w", err)
 	case spec.Provider != r.resource.Spec.Provider:
-		return engine.Call{}, configError("ProviderConfig %q is for provider %q, not %q", name, spec.Provider, r.resource.Spec.Provider)
+		return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q is for provider %q, not %q", name, spec.Provider, r.resource.Spec.Provider)
 	case !spec.Allows(m.obj.GetNamespace()):
-		return engine.Call{}, configError("ProviderConfig %q does not allow namespace %q", name, m.obj.GetNamespace())
+		return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q does not allow namespace %q", name, m.obj.GetNamespace())
 	}
 	creds, err := r.creds.get(ctx, pc, spec, r.resource.Provider().Spec.Auth.Type)
 	if err != nil {
@@ -438,13 +435,7 @@ func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error
 	return engine.Call{Resource: r.resource, Credentials: creds, LimiterKey: name, Vars: m.vars(desired, spec.Values)}, nil
 }
 
-// configError is a ProviderConfig problem that waits for a fix rather than a retry.
-func configError(format string, args ...any) error {
-	return &permanentError{reason: "ProviderConfigError", err: fmt.Errorf(format, args...)}
-}
-
-// result turns the sync outcome into a requeue decision. Permanent errors and non-retryable
-// API errors wait for the drift interval instead of backing off, so they never hot-loop.
+// result makes permanent and non-retryable errors wait for the drift interval, so that they never hot-loop.
 func (r *Reconciler) result(ctx context.Context, err error) (ctrl.Result, error) {
 	interval := r.resource.Spec.Drift.Interval.Duration
 	next := ctrl.Result{RequeueAfter: interval + rand.N(interval/10+1)} // #nosec G404 -- jitter, not a secret.

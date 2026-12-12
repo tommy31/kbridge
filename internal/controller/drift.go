@@ -8,8 +8,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// driftTracker counts drift detections and the resources currently drifted. Labels stay
-// bounded at scale: group and kind only, object names go to events and logs.
+// driftTracker counts drift by group and kind only: object names would make the metric labels unbounded.
 type driftTracker struct {
 	detected *prometheus.CounterVec
 	drifted  *prometheus.GaugeVec

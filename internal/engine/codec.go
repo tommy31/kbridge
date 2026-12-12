@@ -40,8 +40,7 @@ func Encode(enc descriptor.Encoding, v any) ([]byte, error) {
 	return json.Marshal(v)
 }
 
-// decodeJSON parses one JSON value and turns integral numbers into int64, so that they
-// compare equal to the integer fields of a spec.
+// decodeJSON turns integral numbers into int64, so that they compare equal to the integer fields of a spec.
 func decodeJSON(raw []byte) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -76,8 +75,7 @@ func normalizeNumbers(v any) any {
 	return v
 }
 
-// encodeXML writes a map with exactly one root key as an XML document. Maps become child
-// elements in key order, lists become repeated elements and scalars become text.
+// encodeXML writes a map with exactly one root key as an XML document.
 func encodeXML(v any) ([]byte, error) {
 	m, ok := v.(map[string]any)
 	if !ok || len(m) != 1 {
@@ -133,9 +131,7 @@ func writeXML(enc *xml.Encoder, name string, v any) error {
 	return enc.EncodeToken(start.End())
 }
 
-// decodeXML turns an XML document into nested maps keyed by element name: repeated
-// elements become lists, text-only elements strings and empty elements empty maps.
-// Attributes and namespaces are ignored.
+// decodeXML turns an XML document into nested maps keyed by element name, without attributes or namespaces.
 func decodeXML(raw []byte) (any, error) {
 	dec := xml.NewDecoder(bytes.NewReader(raw))
 	for {
@@ -186,8 +182,7 @@ func decodeElement(dec *xml.Decoder, depth int) (any, error) {
 	}
 }
 
-// addChild stores a child value and turns a repeated element into a list. Element values
-// are never lists themselves, so an existing list always means a repeated element.
+// addChild turns a repeated element into a list; element values are never lists, so a list always means a repetition.
 func addChild(children map[string]any, name string, v any) {
 	prev, seen := children[name]
 	switch list, isList := prev.([]any); {

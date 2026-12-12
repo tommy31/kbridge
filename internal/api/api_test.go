@@ -24,3 +24,12 @@ func TestAllows(t *testing.T) {
 		t.Fatal("wildcard refused a namespace")
 	}
 }
+
+func TestCRDName(t *testing.T) {
+	if got := CRDName("Bucket", "s3.aws.kbridge.io"); got != "buckets.s3.aws.kbridge.io" {
+		t.Fatalf("CRDName() = %q", got)
+	}
+	if CRDName(ProviderConfigKind, Group) != ProviderConfigCRD {
+		t.Fatalf("ProviderConfigCRD = %q does not follow CRDName", ProviderConfigCRD)
+	}
+}

@@ -53,8 +53,7 @@ type Engine struct {
 	limiters map[string]*rate.Limiter
 }
 
-// New returns an engine that sends requests through transport. Redirects are never followed:
-// they would bypass the allowed host check and invalidate request signatures.
+// New returns an engine that never follows redirects, which would bypass the allowed host check and break signatures.
 func New(transport http.RoundTripper) *Engine {
 	return &Engine{
 		client: &http.Client{
@@ -78,8 +77,7 @@ func (e *Engine) Collectors() []prometheus.Collector {
 	return e.metrics.collectors()
 }
 
-// Read runs the read operation and projects the responses with the observe expression.
-// An absentOn status or a null projection means the external object does not exist.
+// Read runs the read operation; an absentOn status or a null projection means the external object does not exist.
 func (e *Engine) Read(ctx context.Context, c Call) (Observation, error) {
 	ops := c.Resource.Spec.Operations
 	steps, err := e.run(ctx, c, "read", ops.Read.Steps)
@@ -115,9 +113,7 @@ func (e *Engine) Create(ctx context.Context, c Call) (string, error) {
 	return ExternalName(ctx, c)
 }
 
-// ExternalName evaluates the create id expression with the step results present in c.Vars.
-// Without step results it succeeds only when the name derives from the spec, which lets
-// the controller record the name of an object it created before a crash.
+// ExternalName succeeds without step results when the name derives from the spec, which recovers it after a crash.
 func ExternalName(ctx context.Context, c Call) (string, error) {
 	id, err := c.Resource.Spec.Operations.Create.ID.EvalString(ctx, c.Vars)
 	if err != nil {
@@ -171,8 +167,7 @@ func label(i int, s *descriptor.Step) string {
 	return strconv.Itoa(i)
 }
 
-// step evaluates the when condition, sends the request and classifies the response.
-// A skipped step returns a nil result.
+// step sends one request and classifies the response; a skipped step returns a nil result.
 func (e *Engine) step(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars) (map[string]any, error) {
 	if s.When != nil {
 		ok, err := s.When.EvalBool(ctx, vars)
@@ -204,11 +199,10 @@ func (e *Engine) step(ctx context.Context, c Call, s *descriptor.Step, vars desc
 	if err != nil {
 		return nil, err
 	}
-	return classify(ctx, p, s, resp, raw)
+	return classify(ctx, p, s, reply{status: resp.StatusCode, header: resp.Header, body: raw})
 }
 
-// limiter returns the rate limiter shared by one set of credentials, rebuilding it when the
-// provider limits change.
+// limiter returns the rate limiter shared by one set of credentials, rebuilt when the provider limits change.
 func (e *Engine) limiter(key string, rl descriptor.RateLimit) *rate.Limiter {
 	e.mu.Lock()
 	defer e.mu.Unlock()

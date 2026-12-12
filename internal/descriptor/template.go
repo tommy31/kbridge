@@ -52,8 +52,7 @@ func (t *Template) Params() []string {
 	return names
 }
 
-// Render replaces each placeholder with the value returned by resolve.
-// The caller escapes values, because host and path segments need different rules.
+// Render leaves escaping to resolve, because host and path segments need different rules.
 func (t *Template) Render(resolve func(name string) (string, error)) (string, error) {
 	var b strings.Builder
 	for _, p := range t.parts {

@@ -23,11 +23,11 @@ func TestEqual(t *testing.T) {
 		want bool
 	}{
 		{int64(1), 1.0, true},
-		{1, int64(1), true},
+		{uint64(1), int64(1), true},
 		{"1", int64(1), false},
 		{map[string]any{"a": int64(1)}, map[string]any{"a": 1.0}, true},
-		{map[string]any{"a": 1}, map[string]any{"b": 1}, false},
-		{map[string]any{"a": 1}, "a", false},
+		{map[string]any{"a": int64(1)}, map[string]any{"b": int64(1)}, false},
+		{map[string]any{"a": int64(1)}, "a", false},
 		{[]any{"a", "b"}, []any{"a", "b"}, true},
 		{[]any{"a", "b"}, []any{"b", "a"}, false},
 		{[]any{"a"}, "a", false},

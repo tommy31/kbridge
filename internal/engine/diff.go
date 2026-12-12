@@ -6,8 +6,7 @@ import (
 	"slices"
 )
 
-// ChangedFields returns the top-level keys present in both desired and observed whose values
-// differ. A field the spec leaves unset is not managed; a field observe omits is not comparable.
+// ChangedFields compares the keys both sides hold: an unset field is not managed, an unobserved one not comparable.
 func ChangedFields(desired, observed map[string]any) []string {
 	var out []string
 	for _, k := range slices.Sorted(maps.Keys(desired)) {
@@ -34,7 +33,15 @@ func Equal(a, b any) bool {
 		return true
 	case []any:
 		bv, ok := b.([]any)
-		return ok && len(av) == len(bv) && !slices.ContainsFunc(indexes(av), func(i int) bool { return !Equal(av[i], bv[i]) })
+		if !ok || len(av) != len(bv) {
+			return false
+		}
+		for i := range av {
+			if !Equal(av[i], bv[i]) {
+				return false
+			}
+		}
+		return true
 	}
 	if x, ok := number(a); ok {
 		y, ok := number(b)
@@ -43,21 +50,12 @@ func Equal(a, b any) bool {
 	return reflect.DeepEqual(a, b)
 }
 
-// indexes returns the indexes of a list.
-func indexes(l []any) []int {
-	out := make([]int, len(l))
-	for i := range l {
-		out[i] = i
-	}
-	return out
-}
-
 // number converts JSON numeric values to float64.
 func number(v any) (float64, bool) {
 	switch n := v.(type) {
 	case int64:
 		return float64(n), true
-	case int:
+	case uint64:
 		return float64(n), true
 	case float64:
 		return n, true

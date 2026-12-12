@@ -18,7 +18,6 @@ import (
 
 // Set is the validated collection of descriptors enabled for one controller instance.
 type Set struct {
-	Providers map[string]*Provider
 	Resources []*Resource
 	// Tests holds the ResourceTest documents of the selected resources.
 	Tests []*ResourceTest
@@ -27,12 +26,12 @@ type Set struct {
 // catalog indexes decoded documents before validation.
 type catalog struct {
 	providers map[string]*Provider
-	resources map[string]*Resource // keyed by provider/name
+	// resources is keyed by provider/name.
+	resources map[string]*Resource
 	tests     []*ResourceTest
 }
 
-// Load reads every descriptor under dir, validates them and keeps the resources named in
-// enabled as "provider/resource", or every resource when enabled is empty.
+// Load validates the descriptors under dir and keeps the "provider/resource" keys of enabled, or all when it is empty.
 func Load(dir string, enabled []string) (*Set, error) {
 	if err := checkDir(dir); err != nil {
 		return nil, err
@@ -56,11 +55,10 @@ func Load(dir string, enabled []string) (*Set, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Set{Providers: c.providers, Resources: selected, Tests: tests}, nil
+	return &Set{Resources: selected, Tests: tests}, nil
 }
 
-// selectTests validates every test against all the resources, so that a test of a resource
-// left out of the selection still fails on a typo, and keeps the tests of the selected ones.
+// selectTests validates every test, so that a typo fails even in a test of a resource left out of the selection.
 func (c *catalog) selectTests(selected []*Resource) ([]*ResourceTest, error) {
 	var errs []error
 	var out []*ResourceTest
@@ -87,9 +85,7 @@ func checkDir(dir string) error {
 	return nil
 }
 
-// readAll decodes every YAML file under dir. Hidden entries are skipped because Kubernetes
-// mounts ConfigMaps through hidden "..data" directories that would duplicate every file.
-// testdata directories hold fixtures, not descriptors.
+// readAll decodes every YAML file under dir, except hidden entries and testdata fixtures.
 func readAll(dir string) (*catalog, error) {
 	c := &catalog{providers: map[string]*Provider{}, resources: map[string]*Resource{}}
 	var errs []error
@@ -98,6 +94,7 @@ func readAll(dir string) (*catalog, error) {
 			return err
 		}
 		name := d.Name()
+		// Kubernetes mounts ConfigMaps through hidden "..data" directories, which would duplicate every file.
 		skip := path != dir && (strings.HasPrefix(name, ".") || (d.IsDir() && name == "testdata"))
 		switch {
 		case skip && d.IsDir():
@@ -176,7 +173,7 @@ func (c *catalog) addResource(path string, data []byte) error {
 	if err := yaml.UnmarshalStrict(data, r); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	key := r.Spec.Provider + "/" + r.Metadata.Name
+	key := r.Key()
 	if prev, dup := c.resources[key]; dup {
 		return fmt.Errorf("%s: resource %q already defined in %s", path, key, prev.source)
 	}
@@ -218,8 +215,7 @@ func (c *catalog) selectResources(enabled []string) ([]*Resource, error) {
 	return out, errors.Join(errs...)
 }
 
-// validateAll validates every provider first, because resources inherit their endpoint,
-// then the selected resources and the uniqueness of the kinds they serve.
+// validateAll validates the providers first, because resources inherit their endpoint.
 func validateAll(env *cel.Env, providers map[string]*Provider, resources []*Resource) error {
 	var errs []error
 	report := func(source string, probs problems) {

@@ -13,8 +13,7 @@ import (
 	"kbridge/internal/descriptor"
 )
 
-// dnsLabelRe restricts endpoint params to one lowercase DNS label, so that a spec value
-// cannot add a port, a path or another domain to the target host.
+// dnsLabelRe keeps a spec value from adding a port, a path or another domain to the target host.
 var dnsLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // mediaTypes maps each encoding to its Content-Type and Accept value.
@@ -123,8 +122,7 @@ func setContentHeaders(req *http.Request, p *descriptor.Provider, body []byte) {
 	}
 }
 
-// setHeaders evaluates header sets in order. Later sets override earlier ones and an empty
-// value removes the header, which lets a descriptor send a header only when it applies.
+// setHeaders lets later sets override earlier ones, and an empty value drop a header that does not apply.
 func setHeaders(ctx context.Context, req *http.Request, vars descriptor.Vars, sets ...map[string]*descriptor.Expr) error {
 	for _, set := range sets {
 		for name, e := range set {

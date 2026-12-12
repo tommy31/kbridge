@@ -12,8 +12,7 @@ const KindResourceTest = "ResourceTest"
 // TestOperation is the resource operation a test case runs.
 type TestOperation string
 
-// Operations a test case can run. sync reads, creates when absent, then updates the fields
-// that differ, as the controller does.
+// TestSync runs the read, create and update sequence of one controller sync.
 const (
 	TestRead   TestOperation = "read"
 	TestCreate TestOperation = "create"
@@ -22,8 +21,7 @@ const (
 	TestSync   TestOperation = "sync"
 )
 
-// ResourceTest holds test cases for one resource descriptor: the HTTP calls an operation
-// should make, the responses to give them and the result to reach.
+// ResourceTest holds the test cases of one resource descriptor.
 type ResourceTest struct {
 	Header
 	Spec ResourceTestSpec `json:"spec"`
@@ -64,37 +62,33 @@ type TestCall struct {
 	Respond TestResponse `json:"respond"`
 }
 
-// TestRequest describes an expected request. Headers and bodyContains check a subset; body
-// checks the whole decoded body. A field left out is not checked.
+// TestRequest describes an expected request; a field left out is not checked.
 type TestRequest struct {
-	Method       string            `json:"method"`
-	Host         string            `json:"host,omitempty"`
-	Path         string            `json:"path"`
-	Headers      map[string]string `json:"headers,omitempty"`
-	Body         any               `json:"body,omitempty"`
-	BodyContains any               `json:"bodyContains,omitempty"`
+	Method  string            `json:"method"`
+	Host    string            `json:"host,omitempty"`
+	Path    string            `json:"path"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Body    any               `json:"body,omitempty"`
+	// BodyContains checks a subset of the body, where Body checks all of it.
+	BodyContains any `json:"bodyContains,omitempty"`
 }
 
-// TestResponse is a scripted API response. A string body is sent as is; any other body is
-// encoded in the encoding of the provider.
+// TestResponse is a scripted API response; a string body is sent as is, any other in the encoding of the provider.
 type TestResponse struct {
 	Status  int               `json:"status"`
 	Headers map[string]string `json:"headers,omitempty"`
 	Body    any               `json:"body,omitempty"`
 }
 
-// TestWant is the expected result. Error is a substring of the expected error; without it,
-// the operation must succeed.
+// TestWant is the expected result; without Error, the operation must succeed.
 type TestWant struct {
 	ID       string         `json:"id,omitempty"`
 	Observed map[string]any `json:"observed,omitempty"`
 	Absent   bool           `json:"absent,omitempty"`
 	Changed  []string       `json:"changed,omitempty"`
-	Error    string         `json:"error,omitempty"`
+	// Error is a substring of the expected error.
+	Error string `json:"error,omitempty"`
 }
-
-// Source returns the file the test was read from.
-func (rt *ResourceTest) Source() string { return rt.source }
 
 // validate checks the test against the descriptor it names.
 func (rt *ResourceTest) validate(resources map[string]*Resource) problems {
@@ -146,14 +140,10 @@ func (p *problems) testCase(path string, c *TestCase, r *Resource) {
 	}
 	for i, call := range c.Calls {
 		at := fmt.Sprintf("%s.calls[%d]", path, i)
-		if !slices.Contains(methods, call.Expect.Method) {
-			p.add(at+".expect.method", "must be one of %s", strings.Join(methods, ", "))
-		}
+		p.method(at+".expect.method", call.Expect.Method)
 		if !strings.HasPrefix(call.Expect.Path, "/") {
 			p.add(at+".expect.path", "must start with /")
 		}
-		if call.Respond.Status < 100 || call.Respond.Status > 599 {
-			p.add(at+".respond.status", "invalid HTTP status %d", call.Respond.Status)
-		}
+		p.status(at+".respond.status", call.Respond.Status)
 	}
 }
