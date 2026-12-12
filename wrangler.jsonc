@@ -2,9 +2,9 @@
   // The name must match the Worker connected in the Cloudflare dashboard.
   "name": "kbridge",
   "compatibility_date": "2026-12-05",
-  // This command builds the site before every deploy, locally and in Workers Builds alike.
+  // This script builds the site with a pinned Hugo before every deploy, locally and in Workers Builds alike.
   "build": {
-    "command": "hugo --source site --minify --gc"
+    "command": "sh site/build.sh"
   },
   // The Worker authenticates every request before it serves an asset.
   "main": "site/worker/index.mjs",
