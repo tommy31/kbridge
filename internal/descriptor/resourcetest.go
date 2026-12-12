@@ -33,6 +33,8 @@ type ResourceTest struct {
 type ResourceTestSpec struct {
 	// Resource is the provider/name key of the tested descriptor.
 	Resource string `json:"resource"`
+	// Endpoint stands for the endpoint of the ProviderConfig of a self-hosted provider.
+	Endpoint string `json:"endpoint,omitempty"`
 	// Config stands for the values of the ProviderConfig, shared by every case.
 	Config map[string]string `json:"config,omitempty"`
 	Cases  []TestCase        `json:"cases"`
@@ -97,6 +99,10 @@ func (rt *ResourceTest) validate(resources map[string]*Resource) problems {
 	r := resources[rt.Spec.Resource]
 	if r == nil {
 		p.add("spec.resource", "unknown resource %q", rt.Spec.Resource)
+	}
+	// Only a selected resource is resolved against its provider.
+	if r != nil && r.provider != nil && r.provider.Spec.SelfHosted != (rt.Spec.Endpoint != "") {
+		p.add("spec.endpoint", "is required for a self-hosted provider, and only for one")
 	}
 	if len(rt.Spec.Cases) == 0 {
 		p.add("spec.cases", "at least one case is required")

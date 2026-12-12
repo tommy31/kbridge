@@ -36,6 +36,8 @@ type Options struct {
 	Workers int
 	// Transport sends the provider API requests.
 	Transport http.RoundTripper
+	// InsecureTransport sends the requests of the ProviderConfigs that accept any certificate.
+	InsecureTransport http.RoundTripper
 	// CredentialsTTL bounds how long resolved credentials are reused.
 	CredentialsTTL time.Duration
 }
@@ -51,10 +53,10 @@ var relevantChange = predicate.Or(
 
 // Setup registers the metrics and one controller per enabled resource with mgr.
 func Setup(mgr ctrl.Manager, set *descriptor.Set, opts Options) error {
-	if opts.Namespace == "" || opts.Workers < 1 || opts.Transport == nil || opts.CredentialsTTL <= 0 {
-		return errors.New("controller options need a namespace, workers, a transport and a credentials TTL")
+	if opts.Namespace == "" || opts.Workers < 1 || opts.Transport == nil || opts.InsecureTransport == nil || opts.CredentialsTTL <= 0 {
+		return errors.New("controller options need a namespace, workers, both transports and a credentials TTL")
 	}
-	eng := engine.New(opts.Transport)
+	eng := engine.New(opts.Transport, opts.InsecureTransport)
 	drift := newDriftTracker()
 	for _, c := range append(eng.Collectors(), drift.collectors()...) {
 		if err := crmetrics.Registry.Register(c); err != nil {

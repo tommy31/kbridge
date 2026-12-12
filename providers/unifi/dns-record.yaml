@@ -1,0 +1,121 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: dns-record
+spec:
+  provider: unifi
+  crd:
+    group: dns.unifi.kbridge.io
+    version: v1alpha1
+    kind: Record
+    immutable: [type]
+    schema:
+      type: object
+      required: [name, type, content]
+      # Lowercase names and canonical addresses leave UniFi nothing to normalize, which would always look different.
+      x-kubernetes-validations:
+        # UniFi requires a TTL on these three types and accepts none on the others.
+        - rule: (self.type in ["A", "AAAA", "CNAME"]) == has(self.ttl)
+          message: A, AAAA and CNAME records need ttl, which TXT and MX records do not have
+        - rule: (self.type == "MX") == has(self.priority)
+          message: MX records, and only them, need priority
+        - rule: self.type != 'A' || (isIP(self.content) && ip(self.content).family() == 4)
+          message: the content of an A record is an IPv4 address
+        - rule: self.type != 'AAAA' || (isIP(self.content) && ip(self.content).family() == 6 && ip.isCanonical(self.content))
+          message: the content of an AAAA record is an IPv6 address in canonical form, such as 2001:db8::1
+        - rule: '!(self.type in ["CNAME", "MX"]) || self.content.matches("^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")'
+          message: the content of a CNAME or MX record is a lowercase host name without a final dot
+        - rule: '!(self.type in ["CNAME", "MX"]) || size(self.content) <= 127'
+          message: the content of a CNAME or MX record has at most 127 characters
+        - rule: self.type != 'CNAME' || self.content != self.name
+          message: a CNAME record cannot point to itself
+      properties:
+        name:
+          type: string
+          maxLength: 127
+          pattern: '^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+        type:
+          type: string
+          enum: [A, AAAA, CNAME, TXT, MX]
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        ttl:
+          type: integer
+          minimum: 0
+          maximum: 604800
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        enabled:
+          type: boolean
+  params:
+    site: config.siteId
+    policy: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /sites/{site}/dns/policies/{policy}
+          absentOn: [404]
+      # UniFi names the value after the record type, and the spec holds it in one field.
+      observe: >-
+        {
+          "name": steps.get.body.domain,
+          "type": steps.get.body.type.replace("_RECORD", ""),
+          "content": steps.get.body.?ipv4Address
+            .or(steps.get.body.?ipv6Address)
+            .or(steps.get.body.?targetDomain)
+            .or(steps.get.body.?text)
+            .or(steps.get.body.?mailServerDomain)
+            .orValue(""),
+          ?"ttl": steps.get.body.?ttlSeconds,
+          ?"priority": steps.get.body.?priority,
+          "enabled": steps.get.body.enabled
+        }
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /sites/{site}/dns/policies
+          body: >-
+            {
+              "type": spec.type + "_RECORD",
+              "enabled": spec.?enabled.orValue(true),
+              "domain": spec.name,
+              ?"ipv4Address": spec.type == "A" ? optional.of(spec.content) : optional.none(),
+              ?"ipv6Address": spec.type == "AAAA" ? optional.of(spec.content) : optional.none(),
+              ?"targetDomain": spec.type == "CNAME" ? optional.of(spec.content) : optional.none(),
+              ?"text": spec.type == "TXT" ? optional.of(spec.content) : optional.none(),
+              ?"mailServerDomain": spec.type == "MX" ? optional.of(spec.content) : optional.none(),
+              ?"ttlSeconds": spec.?ttl,
+              ?"priority": spec.?priority
+            }
+      # UniFi assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.id
+    update:
+      steps:
+        # UniFi replaces the whole record, so the update sends every field.
+        - method: PUT
+          path: /sites/{site}/dns/policies/{policy}
+          body: >-
+            {
+              "type": spec.type + "_RECORD",
+              "enabled": spec.?enabled.orValue(true),
+              "domain": spec.name,
+              ?"ipv4Address": spec.type == "A" ? optional.of(spec.content) : optional.none(),
+              ?"ipv6Address": spec.type == "AAAA" ? optional.of(spec.content) : optional.none(),
+              ?"targetDomain": spec.type == "CNAME" ? optional.of(spec.content) : optional.none(),
+              ?"text": spec.type == "TXT" ? optional.of(spec.content) : optional.none(),
+              ?"mailServerDomain": spec.type == "MX" ? optional.of(spec.content) : optional.none(),
+              ?"ttlSeconds": spec.?ttl,
+              ?"priority": spec.?priority
+            }
+    delete:
+      steps:
+        - method: DELETE
+          path: /sites/{site}/dns/policies/{policy}
+          accept: [404]

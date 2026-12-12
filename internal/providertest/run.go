@@ -43,17 +43,20 @@ func Run(ctx context.Context, set *descriptor.Set, filter *regexp.Regexp) []Resu
 			if filter != nil && !filter.MatchString(rt.Spec.Resource+": "+c.Name) {
 				continue
 			}
-			out = append(out, Result{Resource: r.Key(), Case: c.Name, Err: runCase(ctx, r, rt.Spec.Config, c)})
+			out = append(out, Result{Resource: r.Key(), Case: c.Name, Err: runCase(ctx, r, &rt.Spec, c)})
 		}
 	}
 	return out
 }
 
 // runCase runs one case and checks the calls and the result.
-func runCase(ctx context.Context, r *descriptor.Resource, config map[string]string, c *descriptor.TestCase) error {
+func runCase(ctx context.Context, r *descriptor.Resource, spec *descriptor.ResourceTestSpec, c *descriptor.TestCase) error {
 	s := &script{encoding: r.Provider().Spec.Encoding, calls: c.Calls}
-	call := engine.Call{Resource: r, Credentials: fakeCredentials(), LimiterKey: r.Key() + "/" + c.Name, Vars: vars(config, c)}
-	got, err := operate(ctx, engine.New(s), call, c.Operation)
+	call := engine.Call{
+		Resource: r, Credentials: fakeCredentials(), LimiterKey: r.Key() + "/" + c.Name,
+		Vars: vars(spec.Config, c), Endpoint: spec.Endpoint,
+	}
+	got, err := operate(ctx, engine.New(s, s), call, c.Operation)
 	problems := append(s.problems, s.missing()...)
 	if len(problems) == 0 {
 		problems = expectations(c.Want, got, err)

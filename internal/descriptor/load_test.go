@@ -163,6 +163,7 @@ func TestLoadValidVariants(t *testing.T) {
 			mutate(t, baseProvider, "type: bearer", "type: awsSigV4"),
 			mutate(t, baseResource, "  headers:\n", "  authParams:\n    service: '\"s3\"'\n    region: '\"eu-west-3\"'\n  headers:\n"),
 		},
+		{"self-hosted", mutate(t, baseProvider, "  endpoint: https://api.acme.test/v1\n  allowedHosts: ['^api\\.acme\\.test$']\n", "  selfHosted: true\n"), baseResource},
 		{"endpoint override", baseProvider, mutate(t, baseResource, "  provider: acme\n", "  provider: acme\n  endpoint: https://{label}.acme.test\n")},
 		{"explicit drift", baseProvider, mutate(t, baseResource, "  operations:\n", "  drift:\n    interval: 1m\n    policy: Alert\n  operations:\n")},
 		{"no update when immutable", baseProvider, mutate(t, mutate(t, baseResource, updateBlock, ""), "immutable: [name]", "immutable: [name, size]")},
@@ -186,6 +187,7 @@ func TestProviderValidation(t *testing.T) {
 	tests := []struct{ name, old, replacement, want string }{
 		{"api version", "apiVersion: kbridge.io/v1alpha1", "apiVersion: kbridge.io/v9", "apiVersion: must be kbridge.io/v1alpha1"},
 		{"name", "name: acme", "name: Acme_", "metadata.name"},
+		{"self-hosted with endpoint", "spec:\n  endpoint:", "spec:\n  selfHosted: true\n  endpoint:", "excludes endpoint and allowedHosts"},
 		{"plain http", "endpoint: https://", "endpoint: http://", "must start with https://"},
 		{"query", "/v1\n", "/v1?x=1\n", "must not contain a query"},
 		{"trailing slash", "/v1\n", "/v1/\n", "must not end with /"},
@@ -412,6 +414,7 @@ func TestLoadResourceTest(t *testing.T) {
 func TestResourceTestValidation(t *testing.T) {
 	tests := []struct{ name, old, replacement, want string }{
 		{"unknown resource", "resource: acme/widget", "resource: acme/nope", `spec.resource: unknown resource "acme/nope"`},
+		{"endpoint", "  config: {region: eu}\n", "  config: {region: eu}\n  endpoint: https://api.acme.test\n", "spec.endpoint: is required for a self-hosted provider, and only for one"},
 		{"strict", "  config: {region: eu}\n", "  config: {region: eu}\n  extra: 1\n", "unknown field"},
 		{"name", "    - name: read\n", "    - name: ' '\n", "spec.cases[0].name: is required"},
 		{"operation", "operation: read", "operation: list", "must be read, create, update, delete or sync"},
@@ -449,5 +452,13 @@ func TestSplitImmutable(t *testing.T) {
 	immutable, mutable := r.SplitImmutable([]string{"name", "size", "tags"})
 	if !slices.Equal(immutable, []string{"name"}) || !slices.Equal(mutable, []string{"size", "tags"}) {
 		t.Fatalf("SplitImmutable() = %v, %v", immutable, mutable)
+	}
+}
+
+func TestSelfHostedResourceHasNoEndpoint(t *testing.T) {
+	provider := mutate(t, baseProvider, "  endpoint: https://api.acme.test/v1\n  allowedHosts: ['^api\\.acme\\.test$']\n", "  selfHosted: true\n")
+	resource := mutate(t, baseResource, "  provider: acme\n", "  provider: acme\n  endpoint: https://other.acme.test\n")
+	if _, err := loadPair(t, provider, resource); err == nil || !strings.Contains(err.Error(), "the ProviderConfig gives the address") {
+		t.Fatalf("error = %v", err)
 	}
 }

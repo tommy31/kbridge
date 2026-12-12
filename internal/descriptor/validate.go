@@ -41,10 +41,7 @@ func (pv *Provider) validate(env *cel.Env) problems {
 	var p problems
 	p.header(pv.Header)
 	s := &pv.Spec
-	if s.Endpoint != "" {
-		s.endpoint = p.endpoint("spec.endpoint", s.Endpoint)
-	}
-	s.allowedHosts = p.hosts("spec.allowedHosts", s.AllowedHosts)
+	p.address(s)
 	if s.Encoding != EncodingJSON && s.Encoding != EncodingXML {
 		p.add("spec.encoding", "must be %s or %s", EncodingJSON, EncodingXML)
 	}
@@ -58,6 +55,20 @@ func (pv *Provider) validate(env *cel.Env) problems {
 	p.statuses("spec.retryable", s.Retryable)
 	p.expr(env, "spec.errorMessage", s.ErrorMessage, cel.StringType)
 	return p
+}
+
+// address checks where the provider takes the address of its API from.
+func (p *problems) address(s *ProviderSpec) {
+	if s.SelfHosted {
+		if s.Endpoint != "" || len(s.AllowedHosts) > 0 {
+			p.add("spec.selfHosted", "excludes endpoint and allowedHosts, which the ProviderConfig replaces")
+		}
+		return
+	}
+	if s.Endpoint != "" {
+		s.endpoint = p.endpoint("spec.endpoint", s.Endpoint)
+	}
+	s.allowedHosts = p.hosts("spec.allowedHosts", s.AllowedHosts)
 }
 
 // validate checks the resource against its provider and compiles every expression.
@@ -210,6 +221,11 @@ func (p *problems) crd(path string, c CRD) {
 // resolveEndpoint returns the resource endpoint, or the provider one when the resource has none.
 func (r *Resource) resolveEndpoint(p *problems) *Template {
 	switch {
+	case r.provider != nil && r.provider.Spec.SelfHosted:
+		if r.Spec.Endpoint != "" {
+			p.add("spec.endpoint", "not allowed: the ProviderConfig gives the address of provider %q", r.Spec.Provider)
+		}
+		return nil
 	case r.Spec.Endpoint != "":
 		return p.endpoint("spec.endpoint", r.Spec.Endpoint)
 	case r.provider == nil:

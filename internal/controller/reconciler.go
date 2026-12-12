@@ -223,7 +223,11 @@ func (r *Reconciler) adopt(ctx context.Context, m managed, call engine.Call) (st
 	if err != nil {
 		return "", err
 	}
-	return id, r.annotate(ctx, m, map[string]*string{api.AnnotationExternalName: &id, api.AnnotationCreatePending: nil})
+	if err := r.annotate(ctx, m, map[string]*string{api.AnnotationExternalName: &id, api.AnnotationCreatePending: nil}); err != nil {
+		return "", err
+	}
+	r.events.Eventf(m.obj, nil, corev1.EventTypeNormal, "Adopted", "Adopt", "adopted external object %s, which an interrupted create left", id)
+	return id, nil
 }
 
 // recreateAfterExternalDeletion reports the deletion and tells whether the policy asks to recreate the object.
@@ -290,8 +294,7 @@ func (r *Reconciler) converge(ctx context.Context, p *pass) error {
 		if fix {
 			changed = slices.Concat(changed, mutable)
 		}
-		var err error
-		if p.obs, err = r.update(ctx, p.call, p.obs, changed); err != nil {
+		if err := r.update(ctx, p, changed); err != nil {
 			return err
 		}
 		if immutable, mutable = r.resource.SplitImmutable(engine.ChangedFields(spec, p.obs.State)); fix && len(mutable) > 0 {
@@ -324,18 +327,24 @@ func (r *Reconciler) syncedCondition(ctx context.Context, p *pass, immutable, mu
 	r.drift.mark(r.gvk.GroupKind(), p.m.key(), drifted)
 }
 
-// update converges the given fields and reads the object back.
-func (r *Reconciler) update(ctx context.Context, call engine.Call, obs engine.Observation, fields []string) (engine.Observation, error) {
+// update converges the given fields and reads the object back; its event names fields, never their values.
+func (r *Reconciler) update(ctx context.Context, p *pass, fields []string) error {
+	call := p.call
 	call.Vars.Changed = fields
-	call.Vars.Observed = obs.State
+	call.Vars.Observed = p.obs.State
 	if err := r.engine.Update(ctx, call); err != nil {
-		return obs, err
+		return err
 	}
+	r.events.Eventf(p.m.obj, nil, corev1.EventTypeNormal, "Updated", "Update", "updated external object %s: %s", call.Vars.ID, strings.Join(fields, ", "))
 	after, err := r.engine.Read(ctx, call)
 	if err == nil && !after.Exists {
 		err = errors.New("external object disappeared during update")
 	}
-	return after, err
+	if err != nil {
+		return err
+	}
+	p.obs = after
+	return nil
 }
 
 // reportDrift names fields, never their values, which may be sensitive; the Ignore policy reports nothing.
@@ -373,7 +382,8 @@ func (r *Reconciler) finalize(ctx context.Context, m managed) (ctrl.Result, erro
 	if !controllerutil.ContainsFinalizer(m.obj, api.Finalizer) {
 		return ctrl.Result{}, nil
 	}
-	if err := r.deleteExternal(ctx, m); err != nil {
+	id, err := r.deleteExternal(ctx, m)
+	if err != nil {
 		st, decodeErr := m.status()
 		st.set(condSynced, false, reasonOf(err), err.Error())
 		if werr := errors.Join(decodeErr, r.writeStatus(ctx, m, st)); werr != nil {
@@ -381,27 +391,33 @@ func (r *Reconciler) finalize(ctx context.Context, m managed) (ctrl.Result, erro
 		}
 		return r.result(ctx, err)
 	}
+	switch name := m.externalName(); {
+	case id != "":
+		r.events.Eventf(m.obj, nil, corev1.EventTypeNormal, "Deleted", "Delete", "deleted external object %s", id)
+	case name != "":
+		r.events.Eventf(m.obj, nil, corev1.EventTypeNormal, "Orphaned", "Orphan", "left external object %s in place; deletion policy Orphan", name)
+	}
 	r.drift.mark(r.gvk.GroupKind(), m.key(), false)
 	controllerutil.RemoveFinalizer(m.obj, api.Finalizer)
 	return ctrl.Result{}, r.client.Update(ctx, m.obj)
 }
 
-// deleteExternal deletes the external object unless the policy orphans it or nothing was created.
-func (r *Reconciler) deleteExternal(ctx context.Context, m managed) error {
+// deleteExternal returns the name of the external object it deleted, or "" when the policy orphans it or nothing was created.
+func (r *Reconciler) deleteExternal(ctx context.Context, m managed) (string, error) {
 	if m.deletionPolicy() == api.DeletionOrphan || (m.externalName() == "" && !m.createPending()) {
-		return nil
+		return "", nil
 	}
 	call, err := r.prepare(ctx, m)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if call.Vars.ID == "" {
 		// A crash interrupted a create: the name is recoverable when it derives from the spec.
 		if call.Vars.ID, err = engine.ExternalName(ctx, call); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return r.engine.Delete(ctx, call)
+	return call.Vars.ID, r.engine.Delete(ctx, call)
 }
 
 // prepare resolves the ProviderConfig and its credentials, then builds the expression variables.
@@ -424,6 +440,9 @@ func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error
 	case !spec.Allows(m.obj.GetNamespace()):
 		return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q does not allow namespace %q", name, m.obj.GetNamespace())
 	}
+	if err := r.checkAddress(name, spec); err != nil {
+		return engine.Call{}, err
+	}
 	creds, err := r.creds.get(ctx, pc, spec, r.resource.Provider().Spec.Auth.Type)
 	if err != nil {
 		return engine.Call{}, err
@@ -432,7 +451,24 @@ func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error
 	if err != nil {
 		return engine.Call{}, err
 	}
-	return engine.Call{Resource: r.resource, Credentials: creds, LimiterKey: name, Vars: m.vars(desired, spec.Values)}, nil
+	return engine.Call{
+		Resource: r.resource, Credentials: creds, LimiterKey: name, Vars: m.vars(desired, spec.Values),
+		Endpoint: spec.Endpoint, InsecureTLS: spec.InsecureSkipTLSVerify,
+	}, nil
+}
+
+// checkAddress lets only a self-hosted provider take its address, and its trust in a certificate, from the ProviderConfig.
+func (r *Reconciler) checkAddress(name string, spec api.ProviderConfigSpec) error {
+	provider := r.resource.Spec.Provider
+	switch selfHosted := r.resource.Provider().Spec.SelfHosted; {
+	case selfHosted && spec.Endpoint == "":
+		return permanent(reasonProviderConfig, "ProviderConfig %q needs endpoint: provider %q is self-hosted", name, provider)
+	case !selfHosted && spec.Endpoint != "":
+		return permanent(reasonProviderConfig, "ProviderConfig %q sets endpoint, which the descriptor of provider %q fixes", name, provider)
+	case !selfHosted && spec.InsecureSkipTLSVerify:
+		return permanent(reasonProviderConfig, "ProviderConfig %q sets insecureSkipTLSVerify, which only a self-hosted provider accepts", name)
+	}
+	return nil
 }
 
 // result makes permanent and non-retryable errors wait for the drift interval, so that they never hot-loop.

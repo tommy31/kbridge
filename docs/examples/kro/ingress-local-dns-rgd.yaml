@@ -1,0 +1,43 @@
+# This IngressLocalDNS API keeps a record of the UniFi gateway on the host of an Ingress that something else deploys.
+# kro only reads the Ingress: a change of its host or of its address updates the Record.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: ingress-local-dns
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: IngressLocalDNS
+    spec:
+      ingress: string | required=true description="Name of the Ingress to watch, in the instance namespace"
+    status:
+      host: ${record.spec.forProvider.name}
+      recordId: ${record.metadata.annotations["kbridge.io/external-name"]}
+  resources:
+    - id: ingress
+      # Wait for an address: a new Ingress has none until its controller assigns it.
+      readyWhen:
+        - ${has(ingress.status.loadBalancer.ingress) && size(ingress.status.loadBalancer.ingress) > 0}
+      externalRef:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          name: ${schema.spec.ingress}
+          namespace: ${schema.metadata.namespace}
+    - id: record
+      readyWhen:
+        - ${record.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: dns.unifi.kbridge.io/v1alpha1
+        kind: Record
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: unifi-home
+          forProvider:
+            name: ${ingress.spec.rules[0].host}
+            # A load balancer named by a host name gets a CNAME, one with an IP address an A record.
+            type: '${has(ingress.status.loadBalancer.ingress[0].hostname) ? "CNAME" : "A"}'
+            content: '${has(ingress.status.loadBalancer.ingress[0].hostname) ? ingress.status.loadBalancer.ingress[0].hostname : ingress.status.loadBalancer.ingress[0].ip}'
+            ttl: 300

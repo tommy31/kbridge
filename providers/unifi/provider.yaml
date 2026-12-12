@@ -1,0 +1,21 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: unifi
+spec:
+  # A UniFi gateway is self-hosted, so the ProviderConfig gives its address.
+  selfHosted: true
+  encoding: json
+  # The Secret value is an API key of the Network application.
+  auth:
+    type: header
+    header: X-API-KEY
+  rateLimit:
+    rps: 5
+    burst: 10
+  timeout: 10s
+  retryable: [429, 502, 503, 504]
+  errorMessage: >-
+    type(response.body) == map && type(response.body.?message.orValue(null)) == string
+      ? (type(response.body.?code.orValue(null)) == string ? response.body.code + ": " : "") + response.body.message
+      : ""

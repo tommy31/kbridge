@@ -70,8 +70,10 @@ type Provider struct {
 
 // ProviderSpec holds the connection settings shared by every resource of a provider.
 type ProviderSpec struct {
+	// SelfHosted says that the ProviderConfig gives the address of the API, in place of endpoint and allowedHosts.
+	SelfHosted   bool            `json:"selfHosted,omitempty"`
 	Endpoint     string          `json:"endpoint,omitempty"`
-	AllowedHosts []string        `json:"allowedHosts"`
+	AllowedHosts []string        `json:"allowedHosts,omitempty"`
 	Encoding     Encoding        `json:"encoding"`
 	Auth         Auth            `json:"auth"`
 	RateLimit    RateLimit       `json:"rateLimit"`

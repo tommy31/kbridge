@@ -1,0 +1,76 @@
+# UniFi DNS records
+
+The `unifi/dns-record` descriptor manages the local DNS records of a UniFi gateway, such as a UDM Pro, as `Record.dns.unifi.kbridge.io` resources. It uses the official UniFi Network API and has run against a real UDM Pro on Network 11.1.61: an A record created, updated, reverted after a change in the UniFi interface, and deleted. The other record types follow the API specification and have not run against a gateway yet.
+
+## Prerequisites
+
+- UniFi Network 10.1 or later, which serves DNS policies in its [official API](https://developer.ui.com).
+- The address of the gateway, which goes in `spec.endpoint` of the `ProviderConfig`, followed by `/proxy/network/integration/v1`.
+- A decision on the certificate. A new gateway has a self-signed certificate for the name `unifi.local`, which kbridge refuses. Install a trusted certificate on the gateway, or set `insecureSkipTLSVerify: true` in the `ProviderConfig` on a network you trust, as [Self-hosted APIs](operating.md#self-hosted-apis) explains.
+- An API key, created in the Network application under *Settings > Control Plane > Integrations*.
+- The site ID, which the API lists:
+
+  ```bash
+  curl -k -H "X-API-KEY: $(cat ./api-key)" https://192.168.1.1/proxy/network/integration/v1/sites
+  ```
+
+## Credentials
+
+Store the key in the controller namespace, then create the `ProviderConfig` with the address of the gateway in `endpoint` and the site ID in `values.siteId`:
+
+```bash
+kubectl -n kbridge create secret generic unifi-api-key --from-file=value=./api-key
+kubectl apply -f docs/examples/providerconfig-unifi.yaml
+```
+
+## Record fields
+
+| Field | Required | Mutable | Description |
+|---|---|---|---|
+| `name` | yes | yes | Full lowercase name, such as `nas.home.arpa`, up to 127 characters. |
+| `type` | yes | no | `A`, `AAAA`, `CNAME`, `TXT` or `MX`. |
+| `content` | yes | yes | An IPv4 address for `A`, a canonical IPv6 address such as `2001:db8::1` for `AAAA`, a lowercase host name without a final dot for `CNAME` and `MX`, up to 1024 characters of text for `TXT`. A `CNAME` cannot point to its own name. |
+| `ttl` | for `A`, `AAAA` and `CNAME` | yes | 0 to 604800 seconds. `TXT` and `MX` records have none. |
+| `priority` | for `MX` | yes | 0 to 65535. Only for `MX`. |
+| `enabled` | no | yes | `false` keeps the record without serving it. kbridge creates a record enabled. |
+
+A field left out is not managed: kbridge neither sets it nor reports a change made to it elsewhere.
+
+Not managed: `SRV` records and forwarded domains.
+
+## Identifiers
+
+UniFi assigns the record ID at creation, and kbridge stores it in the `kbridge.io/external-name` annotation. Two consequences:
+
+- kbridge cannot find an existing record by its name. To manage a record created elsewhere, set the annotation to its ID, which the list of DNS policies of the API gives. Without it, kbridge creates a new record.
+- A create interrupted before kbridge recorded the ID stops with `CreatePending`, as described in [Interrupted creates](operating.md#interrupted-creates).
+
+When someone deletes the record and the drift policy is `Reapply`, kbridge creates a new one and records its new ID.
+
+## Examples
+
+| File | Use |
+|---|---|
+| [`providerconfig-unifi.yaml`](examples/providerconfig-unifi.yaml) | The address of the gateway, the API key and the site ID. |
+| [`unifi-dns-record.yaml`](examples/unifi-dns-record.yaml) | An A record for a host of the local network. |
+| [`kro/ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) and [`kro/ingress-local-dns.yaml`](examples/kro/ingress-local-dns.yaml) | An `IngressLocalDNS` type that watches an existing Ingress and keeps a record on its host. |
+
+## Following an Ingress with kro
+
+The `IngressLocalDNS` example builds a type with kro that publishes, on the local network, the host of an Ingress deployed by anything else, such as Helm or Argo CD:
+
+1. kro reads the Ingress through `externalRef`, and never changes it.
+2. The `Record` takes the name from the first host of the Ingress, and the content from its load balancer: a CNAME for a host name, an A record for an IP address.
+3. When the host or the address changes, kro updates the `Record`, and kbridge sends the change to the gateway. A changed host renames the record in place.
+
+```bash
+kubectl apply -f docs/examples/kro/rbac.yaml
+kubectl apply -f docs/examples/kro/ingress-local-dns-rgd.yaml
+kubectl apply -f docs/examples/kro/ingress-local-dns.yaml
+```
+
+[`rbac.yaml`](examples/kro/rbac.yaml) lets kro read Ingresses, without write access, when kro runs with `rbac.mode=aggregation`. See [Composing with kro](composing-with-kro.md) for the installation.
+
+The record type is immutable. When the load balancer switches between a host name and an IP address, the API server refuses the change from CNAME to A: delete and create the instance again to change the type.
+
+The test suite checks the template of this example against the generated CRD; the example has not run with kro against a gateway yet.

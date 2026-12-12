@@ -178,7 +178,7 @@ func startWidgets(t *testing.T) (*widgetAPI, *Engine, *descriptor.Resource) {
 	srv := httptest.NewTLSServer(api)
 	t.Cleanup(srv.Close)
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", srv.URL, 1), testResource)
-	return api, New(srv.Client().Transport), r
+	return api, New(srv.Client().Transport, srv.Client().Transport), r
 }
 
 func TestLifecycle(t *testing.T) {
@@ -270,7 +270,7 @@ func TestUpdateWithoutOperation(t *testing.T) {
 	update := "    update:\n      steps:\n        - method: PATCH\n          path: /widgets/{id}\n          when: '\"size\" in changed'\n          body: '{\"size\": spec.size}'\n"
 	resource := replaceOnce(t, replaceOnce(t, testResource, update, ""), "immutable: [name]", "immutable: [name, size]")
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), resource)
-	if err := New(http.DefaultTransport).Update(context.Background(), newCall(r, nil, "1")); err == nil {
+	if err := New(http.DefaultTransport, http.DefaultTransport).Update(context.Background(), newCall(r, nil, "1")); err == nil {
 		t.Fatal("Update() without an update operation succeeded")
 	}
 }
@@ -302,7 +302,7 @@ func TestAPIErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, tt.handler), 1), testResource)
-			_, err := New(insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
+			_, err := New(insecureTransport(), insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) {
 				t.Fatalf("error = %v, want *APIError", err)
@@ -336,7 +336,7 @@ func TestErrorMessageExpressionFailure(t *testing.T) {
 		`errorMessage: 'type(response.body) == map && has(response.body.message) ? string(response.body.message) : ""'`,
 		`errorMessage: 'string(response.body.message)'`)
 	r := loadResource(t, provider, testResource)
-	_, err := New(insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
+	_, err := New(insecureTransport(), insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
 	if err == nil || !strings.Contains(err.Error(), "errorMessage expression failed") {
 		t.Fatalf("error = %v", err)
 	}
@@ -365,7 +365,7 @@ func TestTransportFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := replaceOnce(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, tt.handler), 1), "timeout: 5s", "timeout: "+tt.timeout)
 			r := loadResource(t, provider, testResource)
-			_, err := New(insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
+			_, err := New(insecureTransport(), insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}
@@ -375,7 +375,7 @@ func TestTransportFailures(t *testing.T) {
 		srv := httptest.NewTLSServer(http.NotFoundHandler())
 		srv.Close()
 		r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", srv.URL, 1), testResource)
-		e := New(insecureTransport())
+		e := New(insecureTransport(), insecureTransport())
 		if _, err := e.Read(context.Background(), newCall(r, nil, "1")); err == nil {
 			t.Fatal("Read() against a closed server succeeded")
 		}
@@ -387,7 +387,7 @@ func TestTransportFailures(t *testing.T) {
 		r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), testResource)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if _, err := New(insecureTransport()).Read(ctx, newCall(r, nil, "1")); err == nil || !strings.Contains(err.Error(), "rate limit") {
+		if _, err := New(insecureTransport(), insecureTransport()).Read(ctx, newCall(r, nil, "1")); err == nil || !strings.Contains(err.Error(), "rate limit") {
 			t.Fatalf("error = %v", err)
 		}
 	})
@@ -395,7 +395,7 @@ func TestTransportFailures(t *testing.T) {
 
 func TestRequestBuildErrors(t *testing.T) {
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), testResource)
-	e := New(insecureTransport())
+	e := New(insecureTransport(), insecureTransport())
 	ctx := context.Background()
 	noMeta := newCall(r, map[string]any{"name": "w", "size": int64(1)}, "1")
 	noMeta.Vars.Meta = nil
@@ -428,13 +428,13 @@ func TestRenderURL(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.sub+"/"+tt.id, func(t *testing.T) {
-			got, err := renderURL(context.Background(), r, read, descriptor.Vars{Spec: map[string]any{"sub": tt.sub}, ID: tt.id})
+			got, err := renderURL(context.Background(), Call{Resource: r}, read, descriptor.Vars{Spec: map[string]any{"sub": tt.sub}, ID: tt.id})
 			if got != tt.want || (tt.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.err)) {
 				t.Fatalf("renderURL() = %q, %v; want %q, %q", got, err, tt.want, tt.err)
 			}
 		})
 	}
-	if _, err := renderURL(context.Background(), r, read, descriptor.Vars{ID: "1"}); err == nil || !strings.Contains(err.Error(), "param sub") {
+	if _, err := renderURL(context.Background(), Call{Resource: r}, read, descriptor.Vars{ID: "1"}); err == nil || !strings.Contains(err.Error(), "param sub") {
 		t.Fatalf("missing param error = %v", err)
 	}
 }
@@ -451,7 +451,7 @@ func TestXMLProvider(t *testing.T) {
 	resource := replaceOnce(t, testResource, `body: '{"name": spec.name, "size": spec.size}'`, `body: '{"Widget": {"Name": spec.name}}'`)
 	resource = replaceOnce(t, resource, "id: string(steps.post.body.id)", "id: steps.post.body.Result.id")
 	r := loadResource(t, provider, resource)
-	id, err := New(insecureTransport()).Create(context.Background(), newCall(r, map[string]any{"name": "w"}, ""))
+	id, err := New(insecureTransport(), insecureTransport()).Create(context.Background(), newCall(r, map[string]any{"name": "w"}, ""))
 	if err != nil || id != "9" {
 		t.Fatalf("Create() = %q, %v", id, err)
 	}
@@ -461,7 +461,7 @@ func TestXMLProvider(t *testing.T) {
 }
 
 func TestLimiter(t *testing.T) {
-	e := New(http.DefaultTransport)
+	e := New(http.DefaultTransport, http.DefaultTransport)
 	a := e.limiter("k", descriptor.RateLimit{RPS: 1, Burst: 1})
 	if e.limiter("k", descriptor.RateLimit{RPS: 1, Burst: 1}) != a {
 		t.Fatal("limiter was not reused")
@@ -486,10 +486,56 @@ func TestDefaultsAndCollectors(t *testing.T) {
 	if !ok || tr.TLSClientConfig.MinVersion != tls.VersionTLS12 {
 		t.Fatal("DefaultTransport() does not require TLS 1.2")
 	}
-	if n := len(New(tr).Collectors()); n != 2 {
+	if n := len(New(tr, tr).Collectors()); n != 2 {
 		t.Fatalf("Collectors() returned %d collectors", n)
 	}
 	if got := label(3, &descriptor.Step{}); got != "3" {
 		t.Fatalf("label() = %q", got)
+	}
+}
+
+func TestSelfHostedEndpoint(t *testing.T) {
+	provider := replaceOnce(t, testProvider, "  endpoint: ENDPOINT\n  allowedHosts: ['^127\\.0\\.0\\.1:[0-9]+$', '^api\\.acme\\.test$']\n", "  selfHosted: true\n")
+	r := loadResource(t, provider, testResource)
+	read := &r.Spec.Operations.Read.Steps[0]
+	tests := []struct{ endpoint, want, err string }{
+		{"https://192.168.1.1/api", "https://192.168.1.1/api/widgets/1", ""},
+		{"https://gateway.test:8443", "https://gateway.test:8443/widgets/1", ""},
+		{"http://192.168.1.1", "", "is not allowed"},
+		{"", "", "is not allowed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.endpoint, func(t *testing.T) {
+			got, err := renderURL(context.Background(), Call{Resource: r, Endpoint: tt.endpoint}, read, descriptor.Vars{ID: "1"})
+			if got != tt.want || (tt.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.err)) {
+				t.Fatalf("renderURL() = %q, %v; want %q, %q", got, err, tt.want, tt.err)
+			}
+		})
+	}
+}
+
+// countingTransport counts the requests it receives and fails them.
+type countingTransport struct{ calls int }
+
+// RoundTrip counts the request.
+func (c *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	c.calls++
+	return nil, errors.New("no network in this test")
+}
+
+func TestInsecureTLSUsesItsOwnTransport(t *testing.T) {
+	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), testResource)
+	verified, insecure := &countingTransport{}, &countingTransport{}
+	e := New(verified, insecure)
+	call := newCall(r, nil, "1")
+	_, _ = e.Read(context.Background(), call)
+	call.InsecureTLS = true
+	_, _ = e.Read(context.Background(), call)
+	_, _ = e.Read(context.Background(), call)
+	if verified.calls != 1 || insecure.calls != 2 {
+		t.Fatalf("verified transport got %d calls and insecure %d, want 1 and 2", verified.calls, insecure.calls)
+	}
+	if cfg := InsecureTransport().(*http.Transport).TLSClientConfig; !cfg.InsecureSkipVerify {
+		t.Fatal("InsecureTransport() verifies certificates")
 	}
 }
