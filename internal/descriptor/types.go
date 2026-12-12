@@ -172,8 +172,27 @@ type Step struct {
 	Body     *Expr            `json:"body,omitempty"`
 	Accept   []int            `json:"accept,omitempty"`
 	AbsentOn []int            `json:"absentOn,omitempty"`
+	// Wait holds the step until the asynchronous work its call started is over.
+	Wait *Wait `json:"wait,omitempty"`
 
 	path *Template
+}
+
+// Wait polls a path until the asynchronous work a step started is over, as with the tasks of Proxmox VE.
+type Wait struct {
+	// When skips the wait for a response that started no asynchronous work.
+	When *Expr `json:"when,omitempty"`
+	// Params gives the placeholders that only the response of the step can fill, such as a task identifier.
+	Params map[string]*Expr `json:"params,omitempty"`
+	Path   string           `json:"path"`
+	Done   *Expr            `json:"done"`
+	Failed *Expr            `json:"failed,omitempty"`
+	// Message builds the error of a failed wait from the last poll.
+	Message  *Expr           `json:"message,omitempty"`
+	Interval metav1.Duration `json:"interval"`
+	Timeout  metav1.Duration `json:"timeout"`
+
+	poll *Step
 }
 
 // HostAllowed reports whether host (with its port, if any) matches an allowed host pattern.
@@ -224,3 +243,6 @@ func (r *Resource) SplitImmutable(fields []string) (immutable, mutable []string)
 
 // PathTemplate returns the parsed path of the step.
 func (s *Step) PathTemplate() *Template { return s.path }
+
+// Poll returns the request that reads the progress of the awaited work.
+func (w *Wait) Poll() *Step { return w.poll }

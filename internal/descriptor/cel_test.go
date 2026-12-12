@@ -51,6 +51,8 @@ func TestEval(t *testing.T) {
 		{"toList single", `toList("x")`, []any{"x"}},
 		{"toList list", `toList(steps.get.body.items)`, []any{"x", "y"}},
 		{"toList null", `toList(null)`, []any{}},
+		{"urlEncode", `urlEncode("ssh-ed25519 AAAA+b/c= me@host\n")`, "ssh-ed25519%20AAAA%2Bb%2Fc%3D%20me%40host%0A"},
+		{"urlDecode", `urlDecode("ssh-ed25519%20AAAA+b%2Fc%3D%20me@host%0A")`, "ssh-ed25519 AAAA+b/c= me@host\n"},
 		{"merge overrides and keeps", `merge({"a": 1, "b": {"x": 1}}, {"b": {"y": 2}, "c": 3})`, map[string]any{"a": int64(1), "b": map[string]any{"y": int64(2)}, "c": int64(3)}},
 		{"merge decoded body", `merge(steps.get.body, {"name": "new"}).name`, "new"},
 		{"transformMapEntry", `[{"k": "a", "v": "1"}].transformMapEntry(i, e, {e.k: e.v})`, map[string]any{"a": "1"}},
@@ -115,6 +117,7 @@ func TestEvalErrors(t *testing.T) {
 		{"unsupported in map", `{"a": duration("1s")}`, "unsupported result type"},
 		{"non string key", `{1: "a"}`, "is not a string"},
 		{"cost limit", nested(7), "cost limit exceeded"},
+		{"urlDecode of a broken escape", `urlDecode("%zz")`, "urlDecode"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

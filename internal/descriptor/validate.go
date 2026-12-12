@@ -16,6 +16,8 @@ const (
 	defaultDriftInterval = 10 * time.Minute
 	minDriftInterval     = 30 * time.Second
 	maxTimeout           = 5 * time.Minute
+	// maxWait bounds the time one step can hold a worker.
+	maxWait = 30 * time.Minute
 )
 
 var (
@@ -322,6 +324,34 @@ func (p *problems) step(env *cel.Env, path string, s *Step, read bool) {
 	p.expr(env, path+".when", s.When, cel.BoolType)
 	p.expr(env, path+".body", s.Body, cel.DynType)
 	p.headers(env, path+".headers", s.Headers)
+	if s.Wait != nil && read {
+		p.add(path+".wait", "not allowed in read steps")
+	}
+	p.wait(env, path+".wait", s.Wait)
+}
+
+// wait checks the polling of asynchronous work and compiles its expressions.
+func (p *problems) wait(env *cel.Env, path string, w *Wait) {
+	if w == nil {
+		return
+	}
+	for _, k := range slices.Sorted(maps.Keys(w.Params)) {
+		if !identifierRe.MatchString(k) || k == "id" {
+			p.add(path+".params."+k, "must be an identifier other than id")
+		}
+	}
+	p.exprMap(env, path+".params", w.Params, cel.StringType)
+	w.poll = &Step{Method: "GET", Path: w.Path, path: p.stepPath(path+".path", w.Path)}
+	p.expr(env, path+".when", w.When, cel.BoolType)
+	p.requireExpr(env, path+".done", w.Done, cel.BoolType)
+	p.expr(env, path+".failed", w.Failed, cel.BoolType)
+	p.expr(env, path+".message", w.Message, cel.StringType)
+	if w.Interval.Duration <= 0 {
+		p.add(path+".interval", "must be > 0")
+	}
+	if d := w.Timeout.Duration; d < w.Interval.Duration || d > maxWait {
+		p.add(path+".timeout", "must be at least the interval and <= %s", maxWait)
+	}
 }
 
 // stepPath rejects placeholders in the query, because their values are escaped as path segments.
@@ -411,17 +441,39 @@ func (r *Resource) checkPlaceholders(p *problems) {
 				continue
 			}
 			at := fmt.Sprintf("spec.operations.%s.steps[%d].path", op.name, i)
-			for _, name := range s.path.Params() {
-				_, isParam := r.Spec.Params[name]
-				switch {
-				// The external name does not exist before the create operation has run.
-				case name == "id" && op.name == "create":
-					p.add(at, "{id} is not available during create")
-				case name != "id" && !isParam:
-					p.add(at, "unknown placeholder {%s}", name)
-				}
-			}
+			r.checkPath(p, at, s.path, op.name == "create", nil)
+			r.checkWaitPath(p, fmt.Sprintf("spec.operations.%s.steps[%d].wait", op.name, i), s.Wait, op.name == "create")
 		}
+	}
+}
+
+// checkPath verifies the placeholders of one path; extra holds the values a wait adds to the resource params.
+func (r *Resource) checkPath(p *problems, at string, t *Template, create bool, extra map[string]*Expr) {
+	for _, name := range t.Params() {
+		_, isParam := r.Spec.Params[name]
+		_, isExtra := extra[name]
+		switch {
+		// The external name does not exist before the create operation has run.
+		case name == "id" && create:
+			p.add(at, "{id} is not available during create")
+		case name != "id" && !isParam && !isExtra:
+			p.add(at, "unknown placeholder {%s}", name)
+		}
+	}
+}
+
+// checkWaitPath verifies the poll path of a wait, whose own params must not hide those of the resource.
+func (r *Resource) checkWaitPath(p *problems, at string, w *Wait, create bool) {
+	if w == nil {
+		return
+	}
+	for _, k := range slices.Sorted(maps.Keys(w.Params)) {
+		if _, ok := r.Spec.Params[k]; ok {
+			p.add(at+".params."+k, "already a param of the resource")
+		}
+	}
+	if w.poll.path != nil {
+		r.checkPath(p, at+".path", w.poll.path, create, w.Params)
 	}
 }
 
@@ -460,11 +512,16 @@ func (r *Resource) checkSecretUse(p *problems) {
 	check("spec.operations.read.observe", s.Operations.Read.Observe)
 	check("spec.operations.create.id", s.Operations.Create.ID)
 	for _, op := range r.stepLists() {
-		if op.name == "create" || op.name == "update" {
-			continue
-		}
 		for i, st := range op.steps {
 			at := fmt.Sprintf("spec.operations.%s.steps[%d]", op.name, i)
+			// A poll is another request, built from the wait expressions.
+			if w := st.Wait; w != nil {
+				checkMap(at+".wait.params", w.Params)
+				checkMap(at+".wait", map[string]*Expr{"when": w.When, "done": w.Done, "failed": w.Failed, "message": w.Message})
+			}
+			if op.name == "create" || op.name == "update" {
+				continue
+			}
 			check(at+".when", st.When)
 			check(at+".body", st.Body)
 			checkMap(at+".headers", st.Headers)

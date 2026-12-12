@@ -4,7 +4,7 @@ kbridge is a single, generic Kubernetes controller that manages objects in exter
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete.
+Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO and an empty disk: created, updated, reverted after a change in the web interface, and deleted. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete.
 
 ## How it works
 
@@ -30,12 +30,13 @@ cloudflare/dns-record            Record.dns.cloudflare.kbridge.io/v1alpha1
 cloudflare/r2-bucket             Bucket.r2.cloudflare.kbridge.io/v1alpha1
 cloudflare/secrets-store-secret  StoreSecret.secretsstore.cloudflare.kbridge.io/v1alpha1
 proxmox/storage                  Storage.storage.proxmox.kbridge.io/v1alpha1
+proxmox/virtual-machine          VirtualMachine.compute.proxmox.kbridge.io/v1alpha1
 unifi/dns-record                 Record.dns.unifi.kbridge.io/v1alpha1
 unifi/firewall-policy            Policy.firewall.unifi.kbridge.io/v1alpha1
 unifi/firewall-zone              Zone.firewall.unifi.kbridge.io/v1alpha1
 unifi/network                    Network.network.unifi.kbridge.io/v1alpha1
 unifi/traffic-matching-list      TrafficMatchingList.firewall.unifi.kbridge.io/v1alpha1
-10 resource(s) valid
+11 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file:

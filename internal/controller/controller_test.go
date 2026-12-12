@@ -176,7 +176,7 @@ func seed(ctx context.Context) error {
 		providerConfig("cloudflare", "cloudflare", map[string]any{"accountId": "acc-1"}),
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "proxmox", Namespace: controllerNamespace},
 			StringData: map[string]string{"value": pveToken}},
-		providerConfig("proxmox", "proxmox", nil),
+		selfHostedConfig("proxmox", "https://pve.example.internal:8006/api2/json"),
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "widgets", Namespace: controllerNamespace},
 			StringData: map[string]string{"token": "widget-token"}},
 		providerConfig("widgets", "widgets", nil),
@@ -202,6 +202,13 @@ func providerConfig(provider, secret string, values map[string]any) *unstructure
 	pc := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
 	pc.SetGroupVersionKind(api.ProviderConfigGVK)
 	pc.SetName(provider)
+	return pc
+}
+
+// selfHostedConfig builds the ProviderConfig of a provider that takes its address from it.
+func selfHostedConfig(provider, endpoint string) *unstructured.Unstructured {
+	pc := providerConfig(provider, provider, nil)
+	_ = unstructured.SetNestedField(pc.Object, endpoint, "spec", "endpoint")
 	return pc
 }
 
@@ -955,6 +962,9 @@ var kroSamples = map[string]any{
 	"${schema.spec.path}":               "/srv/kb-backups",
 	"${schema.spec.zoneId}":             dnsZone,
 	"${schema.spec.ingress}":            "web",
+	"${schema.spec.vmid}":               int64(201),
+	"${schema.spec.node}":               "pve1",
+	"${schema.spec.address}":            "192.168.2.11",
 	"${schema.spec.storeId}":            storeID,
 	"${schema.spec.name}":               "API_KEY",
 	"${schema.spec.secret}":             "api-key",

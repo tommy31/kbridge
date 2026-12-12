@@ -2,7 +2,7 @@
 
 Descriptors are YAML files with `apiVersion: kbridge.io/v1alpha1` and one document per file. A `Provider` describes how to reach an API. A `Resource` maps one custom resource kind to the API calls that manage its external object. Unknown fields are errors. kbridge validates every descriptor and compiles every expression at startup and in `kbridge validate`, so a broken descriptor never reaches a running controller.
 
-Working examples: [`providers/aws/`](../providers/aws) (XML, SigV4, several calls per operation), [`providers/cloudflare/`](../providers/cloudflare) (JSON, bearer token), [`providers/unifi/`](../providers/unifi) (JSON, names translated to identifiers, read before each update) and [`providers/proxmox/`](../providers/proxmox) (JSON, token header, existence read from a list).
+Working examples: [`providers/aws/`](../providers/aws) (XML, SigV4, several calls per operation), [`providers/cloudflare/`](../providers/cloudflare) (JSON, bearer token), [`providers/unifi/`](../providers/unifi) (JSON, names translated to identifiers, read before each update) and [`providers/proxmox/`](../providers/proxmox) (JSON, token header, existence read from a list, writes that wait for a task).
 
 ## Provider
 
@@ -90,6 +90,7 @@ Each operation runs its steps in order and stops at the first failure.
 | `body` | no | Expression encoded with the provider encoding. `null` sends no body. Not allowed with `GET` or `HEAD`. |
 | `accept` | no | Error statuses handled as success, for example `404` in a delete. The step result carries the status. |
 | `absentOn` | no | Read steps only. These statuses mean the object does not exist: the read stops and reports it absent. |
+| `wait` | no | Not in read steps. Holds the step until the asynchronous work its call started is over. See [Asynchronous work](#asynchronous-work). |
 
 A step result is a map:
 
@@ -98,6 +99,41 @@ A step result is a map:
 | `status` | int | HTTP status. |
 | `headers` | map(string, string) | Response headers, lowercase names. |
 | `body` | dyn | Decoded body, `null` when empty. |
+
+### Asynchronous work
+
+Some APIs answer a write at once and do the work afterwards, as Proxmox VE does with its tasks. `wait` polls another path until that work is over, so that the next step, and the read that follows, see its result:
+
+```yaml
+- method: POST
+  path: /nodes/{node}/qemu
+  body: '{"vmid": spec.vmid}'
+  wait:
+    when: type(response.body.data) == string
+    params:
+      task: string(response.body.data)
+    path: /nodes/{node}/tasks/{task}/status
+    done: response.body.data.status == "stopped"
+    failed: response.body.data.status == "stopped" && response.body.data.exitstatus != "OK"
+    message: string(response.body.data.exitstatus)
+    interval: 2s
+    timeout: 10m
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `when` | no | Boolean expression on the response of the step. The wait is skipped when it returns false, for a call that started nothing. |
+| `params` | no | Map of placeholder name to string expression on the response of the step, such as a task identifier. Names differ from the resource `params` and from `id`. |
+| `path` | yes | Path of the `GET` request of each poll, with the placeholders of the resource and of `params`. |
+| `done` | yes | Boolean expression on the response of a poll. The step ends when it returns true. |
+| `failed` | no | Boolean expression on the response of a poll, checked before `done`. The step fails when it returns true. |
+| `message` | no | String expression that builds the error of a failed wait from the response of the poll. |
+| `interval` | yes | Time between two polls. The first poll follows the call at once. |
+| `timeout` | yes | Longest wait, at least `interval` and at most `30m`. The step fails after it. |
+
+In these expressions `response` is a step result: the one of the step for `when` and `params`, the one of the poll for `done`, `failed` and `message`. A poll counts in the rate limit, and its errors fail the step like those of any call. `secrets` is not available in a wait.
+
+A waiting step holds one worker of its kind, so `--workers` bounds how many objects of a kind wait at once. When the wait times out or kbridge stops, the work goes on in the API: derive `create.id` from the spec, so that the next sync finds the object instead of creating it again.
 
 ### Placeholders
 
@@ -159,10 +195,10 @@ Expressions use [CEL](https://cel.dev). They are type-checked at load time, and 
 | `steps` | map | steps, `observe`, `id` | Results of the named steps already run in the current operation. |
 | `changed` | list(string) | `update` | Mutable fields to converge. |
 | `observed` | map | `update` | Observed state before the update. |
-| `response` | map | provider `errorMessage` | Failed response: `status`, `headers`, `body`. |
+| `response` | map | provider `errorMessage`, `wait` | Failed response for `errorMessage`, step or poll result for `wait`: `status`, `headers`, `body`. |
 | `secrets` | map(string) | `create` and `update` steps | Value of each `secretRefs` field set in the spec. Validation refuses it anywhere else, so that a value never reaches the status, a URL or another call. |
 
-Extensions: optional values (`spec.?field.orValue(x)`, `?"key": spec.?field` in map literals), the string and list libraries, two-variable comprehensions (`transformList`, `transformMap`, `transformMapEntry`), `toList(x)` and `merge(a, b)`. `toList` returns lists unchanged, `[]` for `null`, and wraps any other value in a list. `merge` returns the entries of the map `a` with those of `b` on top, without descending into nested maps: an update of an API that replaces whole objects uses it to send back the fields the spec does not hold.
+Extensions: optional values (`spec.?field.orValue(x)`, `?"key": spec.?field` in map literals), the string and list libraries, two-variable comprehensions (`transformList`, `transformMap`, `transformMapEntry`), `toList(x)`, `merge(a, b)`, `urlEncode(s)` and `urlDecode(s)`. `toList` returns lists unchanged, `[]` for `null`, and wraps any other value in a list. `merge` returns the entries of the map `a` with those of `b` on top, without descending into nested maps: an update of an API that replaces whole objects uses it to send back the fields the spec does not hold. `urlEncode(s)` percent-encodes a string, with `%20` for a space, for the APIs that take an encoded value inside a body field, and `urlDecode(s)` reverses it.
 
 ### Codecs
 

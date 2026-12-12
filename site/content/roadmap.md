@@ -49,7 +49,7 @@ milestones:
   - title: "v0.8: richer engine"
     status: later
     text: |
-      Sensitive values that an API returns, such as a tunnel token, a new access key or a secret of AWS Secrets Manager, go to a Kubernetes Secret that kbridge keeps up to date. Steps can wait for an asynchronous task to finish, as Proxmox VE requires for guests. Reads by list follow pagination, and OAuth2 client credentials join the authentication types.
+      Sensitive values that an API returns, such as a tunnel token, a new access key or a secret of AWS Secrets Manager, go to a Kubernetes Secret that kbridge keeps up to date. Reads by list follow pagination, and OAuth2 client credentials join the authentication types.
   - title: "v0.9: Cloudflare Zero Trust and Workers"
     status: later
     text: |
@@ -58,7 +58,7 @@ milestones:
       The Worker code and its bindings stay with Wrangler and the CI that builds them. kbridge exposes the IDs that the bindings need.
   - title: "v0.10: Proxmox VE guests"
     status: later
-    text: Virtual machines and LXC containers cloned from a template, with their CPU, memory, disks and network, started and stopped as the spec says.
+    text: The virtual machine descriptor runs against a real Proxmox VE cluster. LXC containers and guests cloned from a template follow, with their CPU, memory, disks and network, started and stopped as the spec says.
   - title: "v0.11: composable"
     status: later
     text: |

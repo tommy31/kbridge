@@ -1,0 +1,391 @@
+# The responses follow the API schema of Proxmox VE 9 and have not run against a real cluster.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: virtual-machine
+spec:
+  resource: proxmox/virtual-machine
+  endpoint: https://pve.example.internal:8006/api2/json
+  cases:
+    - name: create from a cloud image, grow the disk and start
+      operation: create
+      spec:
+        vmid: 201
+        node: pve1
+        name: k8s-cp-1
+        cores: 4
+        memory: 8192
+        cpu: host
+        storage: local-lvm
+        diskSize: 40
+        image: local:import/noble-server-cloudimg-amd64.qcow2
+        bridge: vmbr0
+        vlan: 2
+        ciUser: ops
+        sshKeys: [ssh-ed25519 AAAAC3Nz+a/b= ops@laptop]
+        ipConfig: {address: 192.168.2.11/24, gateway: 192.168.2.1}
+        nameserver: 192.168.2.1
+        searchDomain: home.arpa
+        agent: true
+        onboot: true
+        tags: [k8s, control-plane]
+        state: running
+      secrets: {ciPasswordSecretRef: dummy-password}
+      calls:
+        - expect:
+            method: POST
+            host: pve.example.internal:8006
+            path: /api2/json/nodes/pve1/qemu
+            headers: {Authorization: test-token}
+            body:
+              vmid: 201
+              name: k8s-cp-1
+              cores: 4
+              memory: 8192
+              cpu: host
+              ostype: l26
+              scsihw: virtio-scsi-single
+              serial0: socket
+              scsi0: local-lvm:0,import-from=local:import/noble-server-cloudimg-amd64.qcow2
+              ide2: local-lvm:cloudinit
+              boot: order=scsi0
+              net0: virtio,bridge=vmbr0,tag=2
+              ciuser: ops
+              cipassword: dummy-password
+              sshkeys: ssh-ed25519%20AAAAC3Nz%2Ba%2Fb%3D%20ops%40laptop
+              ipconfig0: ip=192.168.2.11/24,gw=192.168.2.1
+              nameserver: 192.168.2.1
+              searchdomain: home.arpa
+              agent: "1"
+              onboot: 1
+              tags: k8s;control-plane
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: running, type: qmcreate, id: "201", node: pve1}}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK, type: qmcreate, id: "201", node: pve1}}}
+        - expect: {method: PUT, path: /api2/json/nodes/pve1/qemu/201/resize, body: {disk: scsi0, size: 40G}}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8B0:01A2B400:675A1B30:resize:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8B0:01A2B400:675A1B30:resize:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+        - expect: {method: POST, path: /api2/json/nodes/pve1/qemu/201/status/start}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8C0:01A2B410:675A1B31:qmstart:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8C0:01A2B410:675A1B31:qmstart:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+      want: {id: "201"}
+
+    - name: create an empty disk with an ISO, left stopped
+      operation: create
+      spec: {vmid: 202, node: pve1, storage: local-lvm, diskSize: 20, iso: "local:iso/debian-13.iso", bridge: vmbr0}
+      calls:
+        - expect:
+            method: POST
+            path: /api2/json/nodes/pve1/qemu
+            body:
+              vmid: 202
+              ostype: l26
+              scsihw: virtio-scsi-single
+              serial0: socket
+              scsi0: local-lvm:20
+              ide2: local-lvm:cloudinit
+              ide0: local:iso/debian-13.iso,media=cdrom
+              boot: order=scsi0;ide0
+              net0: virtio,bridge=vmbr0
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:202:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:202:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+      want: {id: "202"}
+
+    - name: a failed create task fails the create
+      operation: create
+      spec: {vmid: 203, node: pve1, storage: local-lvm, diskSize: 20, bridge: vmbr0}
+      calls:
+        - expect: {method: POST, path: /api2/json/nodes/pve1/qemu}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:203:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:203:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: "unable to create VM 203 - no such logical volume pve/data"}}}
+      want: {error: "wait: task failed: unable to create VM 203 - no such logical volume pve/data"}
+
+    - name: a task that ends with warnings succeeds
+      operation: create
+      spec: {vmid: 204, node: pve1, storage: local-lvm, diskSize: 20, bridge: vmbr0}
+      calls:
+        - expect: {method: POST, path: /api2/json/nodes/pve1/qemu}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:204:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8A1:01A2B3C4:675A1B2C:qmcreate:204:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: "WARNINGS: 1"}}}
+      want: {id: "204"}
+
+    - name: a guest missing from the list reads as absent
+      operation: read
+      spec: {vmid: 201, node: pve1, storage: local-lvm, diskSize: 40, bridge: vmbr0}
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm", headers: {Authorization: test-token}}
+          respond:
+            status: 200
+            body: {data: [{id: qemu/100, type: qemu, vmid: 100, node: pve1, status: running}, {id: lxc/201, type: lxc, vmid: 201, node: pve1, status: running}]}
+      want: {absent: true}
+
+    - name: read the managed options out of the device strings
+      operation: read
+      spec:
+        vmid: 201
+        node: pve1
+        storage: local-lvm
+        diskSize: 40
+        bridge: vmbr0
+        sshKeys: [ssh-ed25519 AAAAC3Nz+a/b= ops@laptop]
+        tags: [k8s, control-plane]
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/201, type: qemu, vmid: 201, node: pve1, status: running, name: k8s-cp-1}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/config}
+          respond:
+            status: 200
+            body:
+              data:
+                name: k8s-cp-1
+                cores: 4
+                memory: "8192"
+                cpu: host
+                ostype: l26
+                scsihw: virtio-scsi-single
+                scsi0: local-lvm:vm-201-disk-0,size=40G
+                ide2: local-lvm:vm-201-cloudinit,media=cdrom
+                boot: order=scsi0
+                net0: virtio=BC:24:11:2A:3B:4C,bridge=vmbr0,tag=2
+                ciuser: ops
+                cipassword: "**********"
+                sshkeys: ssh-ed25519%20AAAAC3Nz%2Ba%2Fb%3D%20ops%40laptop%0A
+                ipconfig0: ip=192.168.2.11/24,gw=192.168.2.1
+                nameserver: 192.168.2.1
+                searchdomain: home.arpa
+                agent: "1"
+                onboot: 1
+                tags: control-plane;k8s
+                digest: 3b0c5cd5a1f1b2c0a1c3f7c5b8d0f6f6c0e1a2b3
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/status/current}
+          respond: {status: 200, body: {data: {status: running, qmpstatus: running}}}
+      want:
+        observed:
+          node: pve1
+          name: k8s-cp-1
+          cores: 4
+          sockets: 1
+          memory: 8192
+          cpu: host
+          storage: local-lvm
+          diskSize: 40
+          iso: ""
+          bridge: vmbr0
+          vlan: 2
+          macAddress: BC:24:11:2A:3B:4C
+          ciUser: ops
+          sshKeys: [ssh-ed25519 AAAAC3Nz+a/b= ops@laptop]
+          ipConfig: {address: 192.168.2.11/24, gateway: 192.168.2.1}
+          nameserver: 192.168.2.1
+          searchDomain: home.arpa
+          agent: true
+          onboot: true
+          tags: [k8s, control-plane]
+          state: running
+
+    - name: read a guest with default values and an ISO
+      operation: read
+      spec: {vmid: 202, node: pve1, storage: local-lvm, diskSize: 20, bridge: vmbr0}
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/202, type: qemu, vmid: 202, node: pve1, status: stopped}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/202/config}
+          respond:
+            status: 200
+            body:
+              data:
+                scsi0: local-lvm:vm-202-disk-0,iothread=1,size=3584M
+                ide0: local:iso/debian-13.iso,media=cdrom,size=780M
+                net0: virtio=BC:24:11:00:00:01,bridge=vmbr0,firewall=1
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/202/status/current}
+          respond: {status: 200, body: {data: {status: stopped, qmpstatus: stopped}}}
+      want:
+        observed:
+          node: pve1
+          name: ""
+          cores: 1
+          sockets: 1
+          memory: 512
+          cpu: kvm64
+          storage: local-lvm
+          diskSize: 3
+          iso: local:iso/debian-13.iso
+          bridge: vmbr0
+          vlan: 0
+          macAddress: BC:24:11:00:00:01
+          ciUser: ""
+          sshKeys: []
+          ipConfig: {}
+          nameserver: ""
+          searchDomain: ""
+          agent: false
+          onboot: false
+          tags: []
+          state: stopped
+
+    - name: a new guest that the list still shows as running reads as stopped
+      operation: read
+      spec: {vmid: 202, node: pve1, storage: local-lvm, diskSize: 1, bridge: vmbr0, state: stopped}
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/202, type: qemu, vmid: 202, node: pve1, status: running}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/202/config}
+          respond: {status: 200, body: {data: {scsi0: "local-lvm:vm-202-disk-0,size=1G", net0: "virtio=BC:24:11:00:00:01,bridge=vmbr0"}}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/202/status/current}
+          respond: {status: 200, body: {data: {status: stopped, qmpstatus: stopped}}}
+      want:
+        observed:
+          node: pve1
+          name: ""
+          cores: 1
+          sockets: 1
+          memory: 512
+          cpu: kvm64
+          storage: local-lvm
+          diskSize: 1
+          iso: ""
+          bridge: vmbr0
+          vlan: 0
+          macAddress: BC:24:11:00:00:01
+          ciUser: ""
+          sshKeys: []
+          ipConfig: {}
+          nameserver: ""
+          searchDomain: ""
+          agent: false
+          onboot: false
+          tags: []
+          state: stopped
+
+    - name: a guest on another node only reports its node
+      operation: read
+      spec: {vmid: 201, node: pve1, storage: local-lvm, diskSize: 40, bridge: vmbr0}
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/201, type: qemu, vmid: 201, node: pve2, status: running}]}}
+      want:
+        observed: {node: pve2}
+
+    - name: sync moves the guest to another VLAN and keeps its MAC address
+      operation: sync
+      spec: {vmid: 201, node: pve1, cores: 4, memory: 8192, storage: local-lvm, diskSize: 40, bridge: vmbr0, vlan: 3, state: running}
+      id: "201"
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/201, type: qemu, vmid: 201, node: pve1, status: running}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/config}
+          respond:
+            status: 200
+            body: {data: {cores: 2, memory: "8192", scsi0: "local-lvm:vm-201-disk-0,size=40G", net0: "virtio=BC:24:11:2A:3B:4C,bridge=vmbr0,firewall=1,tag=2"}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/status/current}
+          respond: {status: 200, body: {data: {status: running, qmpstatus: running}}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/config}
+          respond:
+            status: 200
+            body: {data: {cores: 2, memory: "8192", scsi0: "local-lvm:vm-201-disk-0,size=40G", net0: "virtio=BC:24:11:2A:3B:4C,bridge=vmbr0,firewall=1,tag=2"}}
+        - expect:
+            method: PUT
+            path: /api2/json/nodes/pve1/qemu/201/config
+            body: {cores: 4, net0: "virtio=BC:24:11:2A:3B:4C,firewall=1,bridge=vmbr0,tag=3"}
+          respond: {status: 200, body: {data: null}}
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/201, type: qemu, vmid: 201, node: pve1, status: running}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/config}
+          respond:
+            status: 200
+            body: {data: {cores: 4, memory: "8192", scsi0: "local-lvm:vm-201-disk-0,size=40G", net0: "virtio=BC:24:11:2A:3B:4C,firewall=1,bridge=vmbr0,tag=3"}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/status/current}
+          respond: {status: 200, body: {data: {status: running, qmpstatus: running}}}
+      want:
+        changed: [cores, vlan]
+
+    - name: sync grows the disk and starts a stopped guest
+      operation: sync
+      spec: {vmid: 201, node: pve1, storage: local-lvm, diskSize: 60, bridge: vmbr0, state: running}
+      id: "201"
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/201, type: qemu, vmid: 201, node: pve1, status: stopped}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/config}
+          respond: {status: 200, body: {data: {scsi0: "local-lvm:vm-201-disk-0,size=40G", net0: "virtio=BC:24:11:2A:3B:4C,bridge=vmbr0"}}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/status/current}
+          respond: {status: 200, body: {data: {status: stopped, qmpstatus: stopped}}}
+        - expect: {method: PUT, path: /api2/json/nodes/pve1/qemu/201/resize, body: {disk: scsi0, size: 60G}}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8B0:01A2B400:675A1B30:resize:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8B0:01A2B400:675A1B30:resize:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+        - expect: {method: POST, path: /api2/json/nodes/pve1/qemu/201/status/start}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8C0:01A2B410:675A1B31:qmstart:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8C0:01A2B410:675A1B31:qmstart:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/201, type: qemu, vmid: 201, node: pve1, status: running}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/config}
+          respond: {status: 200, body: {data: {scsi0: "local-lvm:vm-201-disk-0,size=60G", net0: "virtio=BC:24:11:2A:3B:4C,bridge=vmbr0"}}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/201/status/current}
+          respond: {status: 200, body: {data: {status: running, qmpstatus: running}}}
+      want:
+        changed: [diskSize, state]
+
+    - name: stop a running guest, with a power-off if it ignores the request
+      operation: update
+      spec: {vmid: 201, node: pve1, storage: local-lvm, diskSize: 40, bridge: vmbr0, state: stopped}
+      id: "201"
+      changed: [state]
+      calls:
+        - expect: {method: POST, path: /api2/json/nodes/pve1/qemu/201/status/shutdown, body: {forceStop: 1, timeout: 120}}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8D0:01A2B420:675A1B32:qmshutdown:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8D0:01A2B420:675A1B32:qmshutdown:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+
+    - name: a new password and new SSH keys go in one configuration call
+      operation: update
+      spec: {vmid: 201, node: pve1, storage: local-lvm, diskSize: 40, bridge: vmbr0, sshKeys: [ssh-ed25519 AAAA ops@laptop, ssh-ed25519 BBBB ci@runner]}
+      id: "201"
+      secrets: {ciPasswordSecretRef: dummy-password}
+      changed: [ciPasswordSecretRef, sshKeys]
+      calls:
+        - expect:
+            method: PUT
+            path: /api2/json/nodes/pve1/qemu/201/config
+            body: {cipassword: dummy-password, sshkeys: ssh-ed25519%20AAAA%20ops%40laptop%0Assh-ed25519%20BBBB%20ci%40runner}
+          respond: {status: 200, body: {data: null}}
+
+    - name: delete stops a running guest first
+      operation: delete
+      spec: {vmid: 201, node: pve1, storage: local-lvm, diskSize: 40, bridge: vmbr0}
+      id: "201"
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/201, type: qemu, vmid: 201, node: pve1, status: running}]}}
+        - expect: {method: POST, path: /api2/json/nodes/pve1/qemu/201/status/stop}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8E0:01A2B430:675A1B33:qmstop:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8E0:01A2B430:675A1B33:qmstop:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+        - expect: {method: DELETE, path: "/api2/json/nodes/pve1/qemu/201?purge=1&destroy-unreferenced-disks=1"}
+          respond: {status: 200, body: {data: "UPID:pve1:0003E8F0:01A2B440:675A1B34:qmdestroy:201:kbridge@pve!kbridge:"}}
+        - expect: {method: GET, path: "/api2/json/nodes/pve1/tasks/UPID:pve1:0003E8F0:01A2B440:675A1B34:qmdestroy:201:kbridge@pve%21kbridge:/status"}
+          respond: {status: 200, body: {data: {status: stopped, exitstatus: OK}}}
+
+    - name: delete of a guest already gone sends nothing
+      operation: delete
+      spec: {vmid: 201, node: pve1, storage: local-lvm, diskSize: 40, bridge: vmbr0}
+      id: "201"
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: []}}
+
+    - name: a refused parameter reports the field
+      operation: create
+      spec: {vmid: 205, node: pve1, storage: nope, diskSize: 20, bridge: vmbr0}
+      calls:
+        - expect: {method: POST, path: /api2/json/nodes/pve1/qemu}
+          respond: {status: 500, body: {data: null, message: "storage 'nope' does not exist\n"}}
+      want: {error: "HTTP 500: storage 'nope' does not exist"}

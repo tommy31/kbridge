@@ -1,3 +1,4 @@
+# The endpoint is the address of any node of the cluster, followed by /api2/json.
 # The Secret kbridge/proxmox-token (key value) holds the whole Authorization header: PVEAPIToken=kbridge@pve!kbridge=<secret>.
 apiVersion: kbridge.io/v1alpha1
 kind: ProviderConfig
@@ -6,6 +7,7 @@ metadata:
 spec:
   provider: proxmox
   allowedNamespaces: [web]
+  endpoint: https://pve.example.internal:8006/api2/json
   credentials:
     source: Secret
     secretRef:

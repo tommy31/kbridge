@@ -1,0 +1,32 @@
+# This virtual machine boots an Ubuntu cloud image with a static address, ready to join a Kubernetes cluster.
+apiVersion: compute.proxmox.kbridge.io/v1alpha1
+kind: VirtualMachine
+metadata:
+  name: k8s-cp-1
+  namespace: web
+spec:
+  providerConfigRef: proxmox-lab
+  forProvider:
+    vmid: 201
+    node: pve1
+    name: k8s-cp-1
+    cores: 4
+    memory: 8192
+    cpu: host
+    storage: local-lvm
+    diskSize: 40
+    image: local:import/noble-server-cloudimg-amd64.qcow2
+    bridge: vmbr0
+    vlan: 2
+    ciUser: ops
+    sshKeys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOnlyReplaceWithYourOwnPublicKey00 ops@laptop
+    ipConfig:
+      address: 192.168.2.11/24
+      gateway: 192.168.2.1
+    nameserver: 192.168.2.1
+    searchDomain: home.arpa
+    agent: true
+    onboot: true
+    tags: [k8s, control-plane]
+    state: running
