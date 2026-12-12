@@ -53,4 +53,24 @@ When someone deletes the record and the drift policy is `Reapply`, kbridge creat
 |---|---|
 | [`providerconfig-unifi.yaml`](examples/providerconfig-unifi.yaml) | The address of the gateway, the API key and the site ID. |
 | [`unifi-dns-record.yaml`](examples/unifi-dns-record.yaml) | An A record for a host of the local network. |
-| [`kro/local-host-rgd.yaml`](examples/kro/local-host-rgd.yaml) | A `LocalHost` type that names a host and publishes the name in a ConfigMap. |
+| [`kro/ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) and [`kro/ingress-local-dns.yaml`](examples/kro/ingress-local-dns.yaml) | An `IngressLocalDNS` type that watches an existing Ingress and keeps a record on its host. |
+
+## Following an Ingress with kro
+
+The `IngressLocalDNS` example builds a type with kro that publishes, on the local network, the host of an Ingress deployed by anything else, such as Helm or Argo CD:
+
+1. kro reads the Ingress through `externalRef`, and never changes it.
+2. The `Record` takes the name from the first host of the Ingress, and the content from its load balancer: a CNAME for a host name, an A record for an IP address.
+3. When the host or the address changes, kro updates the `Record`, and kbridge sends the change to the gateway. A changed host renames the record in place.
+
+```bash
+kubectl apply -f docs/examples/kro/rbac.yaml
+kubectl apply -f docs/examples/kro/ingress-local-dns-rgd.yaml
+kubectl apply -f docs/examples/kro/ingress-local-dns.yaml
+```
+
+[`rbac.yaml`](examples/kro/rbac.yaml) lets kro read Ingresses, without write access, when kro runs with `rbac.mode=aggregation`. See [Composing with kro](composing-with-kro.md) for the installation.
+
+The record type is immutable. When the load balancer switches between a host name and an IP address, the API server refuses the change from CNAME to A: delete and create the instance again to change the type.
+
+The test suite checks the template of this example against the generated CRD; the example has not run with kro against a gateway yet.

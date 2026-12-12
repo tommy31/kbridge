@@ -1,0 +1,8 @@
+# This instance publishes the host of the Ingress web, deployed separately, on the UniFi gateway.
+apiVersion: kro.run/v1alpha1
+kind: IngressLocalDNS
+metadata:
+  name: web-local
+  namespace: web
+spec:
+  ingress: web
