@@ -47,6 +47,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "UniFi networks and firewall"
     summary = "VLANs, zones, policies and lists of a UniFi gateway, named instead of identified, and the choice of a drift policy."
   [[params.docs]]
+    file = "talos-cluster"
+    title = "Full cluster with UniFi and Talos"
+    summary = "A Kubernetes cluster from one kro resource: UniFi zone and VLAN, Proxmox VE guests and a Talos bootstrap Job."
+  [[params.docs]]
     file = "composing-with-kro"
     title = "Composing with kro"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
