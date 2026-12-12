@@ -1,0 +1,88 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: firewall-zone
+spec:
+  provider: unifi
+  crd:
+    group: firewall.unifi.kbridge.io
+    version: v1alpha1
+    kind: Zone
+    schema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        # A zone without this field leaves its membership to the networks, which name their zone.
+        networks:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+  params:
+    site: config.siteId
+    zone: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /sites/{site}/firewall/zones/{zone}
+          absentOn: [404]
+        - name: networks
+          method: GET
+          path: /sites/{site}/networks?limit=200
+      # A member that the network list does not name keeps its identifier, so that it still shows as drift.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "networks": steps.get.body.networkIds.map(i,
+            steps.networks.body.data.transformMapEntry(j, n, {n.id: n.name})[?i].orValue(i))
+        }.transformMap(k, v, k != "networks" ? v : dyn(
+          spec.?networks.orValue([]).filter(n, n in v) + v.filter(n, !(n in spec.?networks.orValue([])))))
+    create:
+      steps:
+        - name: networks
+          method: GET
+          path: /sites/{site}/networks?limit=200
+        - name: create
+          method: POST
+          path: /sites/{site}/firewall/zones
+          # An unknown network name fails the lookup, which names it in the error.
+          body: >-
+            {
+              "name": spec.name,
+              "networkIds": spec.?networks.orValue([]).map(n,
+                steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n])
+            }
+      # UniFi assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.id
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /sites/{site}/firewall/zones/{zone}
+        - name: networks
+          method: GET
+          path: /sites/{site}/networks?limit=200
+        # UniFi replaces the whole zone, so a zone that does not manage its networks sends back those it has.
+        - method: PUT
+          path: /sites/{site}/firewall/zones/{zone}
+          body: >-
+            {
+              "name": spec.name,
+              "networkIds": has(spec.networks)
+                ? spec.networks.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n])
+                : steps.current.body.networkIds
+            }
+    delete:
+      steps:
+        - method: DELETE
+          path: /sites/{site}/firewall/zones/{zone}
+          accept: [404]

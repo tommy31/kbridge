@@ -1,0 +1,131 @@
+# The network list has the form the real API of UniFi Network 11.1.61 returns; the zone writes follow its specification.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: firewall-zone
+spec:
+  resource: unifi/firewall-zone
+  endpoint: https://unifi.example.internal/proxy/network/integration/v1
+  config: {siteId: 88f7af54-98f8-306a-a1c7-c9349722b1f6}
+  cases:
+    - name: create a zone with a network named in the spec
+      operation: create
+      spec: {name: Lab, networks: [Isolated]}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200", headers: {X-API-KEY: test-token}}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones
+            body: {name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7]}
+          respond:
+            status: 201
+            body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}
+      want: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+
+    - name: create a zone that leaves membership to the networks
+      operation: create
+      spec: {name: Lab}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+        - expect: {method: POST, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones, body: {name: Lab, networkIds: []}}
+          respond:
+            status: 201
+            body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [], metadata: {origin: USER_DEFINED}}
+      want: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+
+    - name: an unknown network name stops the create before the write
+      operation: create
+      spec: {name: Lab, networks: [Missing]}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+      want: {error: "no such key: Missing"}
+
+    - name: read names the networks in spec order and keeps unknown identifiers
+      operation: read
+      spec: {name: Lab, networks: [Isolated, Homelab]}
+      id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond:
+            status: 200
+            body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5, 7f107e59-ef1f-4412-8e06-799b96b39005, bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+      want:
+        observed: {name: Lab, networks: [Isolated, Homelab, 7f107e59-ef1f-4412-8e06-799b96b39005]}
+
+    - name: a deleted zone reads as absent
+      operation: read
+      spec: {name: Lab}
+      id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond:
+            status: 404
+            body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}
+      want: {absent: true}
+
+    - name: sync renames a zone and sends back the networks it does not manage
+      operation: sync
+      spec: {name: Lab}
+      id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Labo, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Labo, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+        - expect:
+            method: PUT
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+            body: {name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7]}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+      want:
+        changed: [name]
+        observed: {name: Lab, networks: [Isolated]}
+
+    - name: sync removes a network added to the zone in the UniFi interface
+      operation: sync
+      spec: {name: Lab, networks: [Isolated]}
+      id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, 55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, 55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+        - expect:
+            method: PUT
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+            body: {name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7]}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond: {status: 200, body: {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [bb0ec985-b9c7-49a1-8f07-ad5672aab2d7], metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: bb0ec985-b9c7-49a1-8f07-ad5672aab2d7, name: Isolated, enabled: true, vlanId: 4, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}]}}
+      want:
+        changed: [networks]
+        observed: {name: Lab, networks: [Isolated]}
+
+    - name: delete accepts a zone already gone
+      operation: delete
+      spec: {name: Lab}
+      id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+      calls:
+        - expect: {method: DELETE, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones/1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10}
+          respond:
+            status: 404
+            body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}

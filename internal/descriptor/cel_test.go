@@ -53,6 +53,8 @@ func TestEval(t *testing.T) {
 		{"toList null", `toList(null)`, []any{}},
 		{"urlEncode", `urlEncode("ssh-ed25519 AAAA+b/c= me@host\n")`, "ssh-ed25519%20AAAA%2Bb%2Fc%3D%20me%40host%0A"},
 		{"urlDecode", `urlDecode("ssh-ed25519%20AAAA+b%2Fc%3D%20me@host%0A")`, "ssh-ed25519 AAAA+b/c= me@host\n"},
+		{"merge overrides and keeps", `merge({"a": 1, "b": {"x": 1}}, {"b": {"y": 2}, "c": 3})`, map[string]any{"a": int64(1), "b": map[string]any{"y": int64(2)}, "c": int64(3)}},
+		{"merge decoded body", `merge(steps.get.body, {"name": "new"}).name`, "new"},
 		{"transformMapEntry", `[{"k": "a", "v": "1"}].transformMapEntry(i, e, {e.k: e.v})`, map[string]any{"a": "1"}},
 		{"transformList on map", `spec.tags.transformList(k, v, k + "=" + v)`, []any{"a=1"}},
 		{"strings extension", `"ABC".lowerAscii()`, "abc"},

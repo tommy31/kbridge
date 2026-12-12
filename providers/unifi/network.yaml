@@ -1,0 +1,215 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: network
+spec:
+  provider: unifi
+  crd:
+    group: network.unifi.kbridge.io
+    version: v1alpha1
+    kind: Network
+    schema:
+      type: object
+      required: [name, vlanId, hostIpAddress, prefixLength]
+      x-kubernetes-validations:
+        - rule: isIP(self.hostIpAddress) && ip(self.hostIpAddress).family() == 4
+          message: hostIpAddress is the IPv4 address of the gateway on the network, such as 10.99.0.1
+        - rule: '!has(self.dhcp) || self.dhcp.mode != "SERVER" || has(self.dhcp.ipAddressRange)'
+          message: a DHCP server needs ipAddressRange
+        - rule: '!has(self.dhcp) || self.dhcp.mode != "RELAY" || has(self.dhcp.dhcpServerIpAddresses)'
+          message: a DHCP relay needs dhcpServerIpAddresses
+        - rule: '!has(self.dhcp) || self.dhcp.mode == "SERVER" || !(has(self.dhcp.ipAddressRange) || has(self.dhcp.leaseTimeSeconds) || has(self.dhcp.dnsServerIpAddressesOverride) || has(self.dhcp.domainName) || has(self.dhcp.pingConflictDetectionEnabled))'
+          message: only a DHCP server takes ipAddressRange, leaseTimeSeconds, dnsServerIpAddressesOverride, domainName and pingConflictDetectionEnabled
+        - rule: '!has(self.dhcp) || self.dhcp.mode == "RELAY" || !has(self.dhcp.dhcpServerIpAddresses)'
+          message: only a DHCP relay takes dhcpServerIpAddresses
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        enabled:
+          type: boolean
+        # VLAN 1 is the default network of the site, which UniFi creates itself.
+        vlanId:
+          type: integer
+          minimum: 2
+          maximum: 4009
+        # The firewall zone, by name; a network without this field stays in the zone UniFi gave it.
+        zone:
+          type: string
+          minLength: 1
+          maxLength: 128
+        internetAccessEnabled:
+          type: boolean
+        isolationEnabled:
+          type: boolean
+        cellularBackupEnabled:
+          type: boolean
+        mdnsForwardingEnabled:
+          type: boolean
+        hostIpAddress:
+          type: string
+        prefixLength:
+          type: integer
+          minimum: 8
+          maximum: 30
+        autoScaleEnabled:
+          type: boolean
+        dhcp:
+          type: object
+          required: [mode]
+          properties:
+            # NONE removes the DHCP service of the network.
+            mode:
+              type: string
+              enum: [SERVER, RELAY, NONE]
+            ipAddressRange:
+              type: object
+              required: [start, stop]
+              properties:
+                start:
+                  type: string
+                  format: ipv4
+                stop:
+                  type: string
+                  format: ipv4
+            leaseTimeSeconds:
+              type: integer
+              minimum: 0
+              maximum: 31536000
+            dnsServerIpAddressesOverride:
+              type: array
+              minItems: 1
+              maxItems: 4
+              items:
+                type: string
+                format: ipv4
+            domainName:
+              type: string
+              maxLength: 253
+            pingConflictDetectionEnabled:
+              type: boolean
+            dhcpServerIpAddresses:
+              type: array
+              minItems: 1
+              maxItems: 8
+              items:
+                type: string
+                format: ipv4
+  params:
+    site: config.siteId
+    network: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /sites/{site}/networks/{network}
+          absentOn: [404]
+        - name: zones
+          when: has(spec.zone)
+          method: GET
+          path: /sites/{site}/firewall/zones?limit=200
+      # The DHCP settings keep only the keys the spec holds, so that those it leaves to UniFi never count as drift.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "enabled": steps.get.body.enabled,
+          "vlanId": steps.get.body.vlanId,
+          ?"zone": has(spec.zone)
+            ? steps.get.body.?zoneId.optMap(i,
+                steps.zones.body.data.transformMapEntry(j, z, {z.id: z.name})[?i].orValue(i))
+            : optional.none(),
+          "internetAccessEnabled": steps.get.body.internetAccessEnabled,
+          "isolationEnabled": steps.get.body.isolationEnabled,
+          "cellularBackupEnabled": steps.get.body.cellularBackupEnabled,
+          ?"mdnsForwardingEnabled": steps.get.body.?mdnsForwardingEnabled,
+          "hostIpAddress": steps.get.body.ipv4Configuration.hostIpAddress,
+          "prefixLength": steps.get.body.ipv4Configuration.prefixLength,
+          "autoScaleEnabled": steps.get.body.ipv4Configuration.autoScaleEnabled,
+          "dhcp": steps.get.body.ipv4Configuration.?dhcpConfiguration.optMap(d,
+              d.transformMapEntry(k, v, k == "mode" || k in spec.?dhcp.orValue({}) ? {k: v} : {}))
+            .orValue({"mode": "NONE"})
+        }
+    create:
+      steps:
+        - name: zones
+          when: has(spec.zone)
+          method: GET
+          path: /sites/{site}/firewall/zones?limit=200
+        - name: create
+          method: POST
+          path: /sites/{site}/networks
+          # An unknown zone name fails the lookup, which names it in the error.
+          body: >-
+            {
+              "management": "GATEWAY",
+              "name": spec.name,
+              "enabled": spec.?enabled.orValue(true),
+              "vlanId": spec.vlanId,
+              "internetAccessEnabled": spec.?internetAccessEnabled.orValue(true),
+              "isolationEnabled": spec.?isolationEnabled.orValue(false),
+              "cellularBackupEnabled": spec.?cellularBackupEnabled.orValue(true),
+              ?"mdnsForwardingEnabled": spec.?mdnsForwardingEnabled,
+              ?"zoneId": spec.?zone.optMap(n,
+                steps.zones.body.data.transformMapEntry(j, z, {z.name: z.id})[n]),
+              "ipv4Configuration": {
+                "hostIpAddress": spec.hostIpAddress,
+                "prefixLength": spec.prefixLength,
+                "autoScaleEnabled": spec.?autoScaleEnabled.orValue(false),
+                ?"dhcpConfiguration": spec.?dhcp.optFlatMap(d, d.mode == "NONE"
+                  ? optional.none()
+                  : optional.of(d.mode == "SERVER"
+                    ? merge({"leaseTimeSeconds": 86400, "pingConflictDetectionEnabled": true}, d)
+                    : d))
+              }
+            }
+      # UniFi assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.id
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /sites/{site}/networks/{network}
+        - name: zones
+          when: has(spec.zone)
+          method: GET
+          path: /sites/{site}/firewall/zones?limit=200
+        # UniFi replaces the whole network, so the update sends back every setting the spec does not hold, such as IPv6.
+        - method: PUT
+          path: /sites/{site}/networks/{network}
+          body: >-
+            merge(
+              steps.current.body.transformMapEntry(k, v, k in ["id", "metadata", "default"] ? {} : {k: v}),
+              {
+                "name": spec.name,
+                "vlanId": spec.vlanId,
+                ?"enabled": spec.?enabled,
+                ?"internetAccessEnabled": spec.?internetAccessEnabled,
+                ?"isolationEnabled": spec.?isolationEnabled,
+                ?"cellularBackupEnabled": spec.?cellularBackupEnabled,
+                ?"mdnsForwardingEnabled": spec.?mdnsForwardingEnabled,
+                ?"zoneId": spec.?zone.optMap(n,
+                  steps.zones.body.data.transformMapEntry(j, z, {z.name: z.id})[n]),
+                "ipv4Configuration": merge(
+                  steps.current.body.ipv4Configuration.transformMapEntry(k, v,
+                    k == "dhcpConfiguration" && spec.?dhcp.?mode.orValue("") == "NONE" ? {} : {k: v}),
+                  {
+                    "hostIpAddress": spec.hostIpAddress,
+                    "prefixLength": spec.prefixLength,
+                    ?"autoScaleEnabled": spec.?autoScaleEnabled,
+                    ?"dhcpConfiguration": spec.?dhcp.optFlatMap(d, d.mode == "NONE"
+                      ? optional.none()
+                      : optional.of(merge(
+                          steps.current.body.ipv4Configuration.?dhcpConfiguration.?mode.orValue("") == d.mode
+                            ? steps.current.body.ipv4Configuration.dhcpConfiguration
+                            : (d.mode == "SERVER" ? {"leaseTimeSeconds": 86400, "pingConflictDetectionEnabled": true} : {}),
+                          d)))
+                  })
+              })
+    delete:
+      steps:
+        # Without force, UniFi refuses to delete a network that something still uses.
+        - method: DELETE
+          path: /sites/{site}/networks/{network}
+          accept: [404]

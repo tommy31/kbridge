@@ -1,5 +1,5 @@
 # The endpoint is the address of the gateway followed by the path of the Network API.
-# The API key comes from the Secret kbridge/unifi-api-key (key value); the DNS descriptor reads the site from values.siteId.
+# The API key comes from the Secret kbridge/unifi-api-key (key value); the UniFi descriptors read the site from values.siteId.
 apiVersion: kbridge.io/v1alpha1
 kind: ProviderConfig
 metadata:

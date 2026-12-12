@@ -1,0 +1,21 @@
+# Orphan keeps the VLAN on the gateway when this resource is deleted, so that a mistake in Kubernetes cannot cut a network.
+apiVersion: network.unifi.kbridge.io/v1alpha1
+kind: Network
+metadata:
+  name: lab
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  deletionPolicy: Orphan
+  forProvider:
+    name: Lab
+    vlanId: 99
+    zone: Lab
+    hostIpAddress: 10.99.0.1
+    prefixLength: 24
+    isolationEnabled: true
+    dhcp:
+      mode: SERVER
+      ipAddressRange:
+        start: 10.99.0.100
+        stop: 10.99.0.254

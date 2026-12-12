@@ -1,0 +1,271 @@
+# The read responses have the form the real API of UniFi Network 11.1.61 returns; the writes follow its specification.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: firewall-policy
+spec:
+  resource: unifi/firewall-policy
+  endpoint: https://unifi.example.internal/proxy/network/integration/v1
+  config: {siteId: 88f7af54-98f8-306a-a1c7-c9349722b1f6}
+  cases:
+    - name: create an allow policy from a network to ports
+      operation: create
+      spec:
+        name: Lab to the web
+        action: ALLOW
+        allowReturnTraffic: true
+        ipVersion: IPV4_AND_IPV6
+        protocol: TCP
+        source: {zone: Lab, networks: [Lab]}
+        destination: {zone: External, ports: ["443", "8000-8100"]}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200", headers: {X-API-KEY: test-token}}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: 6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55, name: Lab, enabled: true, vlanId: 99, metadata: {origin: USER_DEFINED}, zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, default: false}]}}
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies
+            body:
+              enabled: true
+              loggingEnabled: false
+              name: Lab to the web
+              action: {type: ALLOW, allowReturnTraffic: true}
+              ipProtocolScope: {ipVersion: IPV4_AND_IPV6, protocolFilter: {type: NAMED_PROTOCOL, matchOpposite: false, protocol: {name: TCP}}}
+              source: {zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, trafficFilter: {type: NETWORK, networkFilter: {matchOpposite: false, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55]}}}
+              destination: {zoneId: 8b811224-34f0-4e4a-88fa-eabe3ab58748, trafficFilter: {type: PORT, portFilter: {type: PORTS, matchOpposite: false, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}}}
+          respond: {status: 201, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: Lab to the web, index: 10000, action: {type: ALLOW, allowReturnTraffic: true}, source: {zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, trafficFilter: {type: NETWORK, networkFilter: {matchOpposite: false, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55]}}}, destination: {zoneId: 8b811224-34f0-4e4a-88fa-eabe3ab58748, trafficFilter: {type: PORT, portFilter: {type: PORTS, matchOpposite: false, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}}}, ipProtocolScope: {ipVersion: IPV4_AND_IPV6, protocolFilter: {type: NAMED_PROTOCOL, protocol: {name: TCP}, matchOpposite: false}}, loggingEnabled: false, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+      want: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703}
+
+    - name: create a block policy between two lists, for every protocol
+      operation: create
+      spec:
+        name: VPN to protected networks
+        action: BLOCK
+        ipVersion: IPV4
+        protocol: ALL
+        loggingEnabled: true
+        source: {zone: Internal, addressList: VPN external}
+        destination: {zone: Internal, addressList: Protected Networks}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: VPN external, items: [{type: SUBNET, value: 192.168.11.0/24}]}, {type: IPV4_ADDRESSES, id: e30d4af1-0643-4e2c-b3c1-52936466fa14, name: Protected Networks, items: [{type: SUBNET, value: 192.168.1.0/24}]}]}}
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies
+            body:
+              enabled: true
+              loggingEnabled: true
+              name: VPN to protected networks
+              action: {type: BLOCK}
+              ipProtocolScope: {ipVersion: IPV4}
+              source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}
+              destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}
+          respond: {status: 201, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: VPN to protected networks, index: 10000, action: {type: BLOCK}, source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}, destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}, ipProtocolScope: {ipVersion: IPV4}, loggingEnabled: true, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+      want: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703}
+
+    - name: create a policy between zones with addresses, domains and both TCP and UDP
+      operation: create
+      spec:
+        name: DNS to the resolver
+        action: REJECT
+        ipVersion: IPV4
+        protocol: TCP_UDP
+        source: {zone: Lab, addresses: [10.99.0.0/24, 10.99.1.10-10.99.1.20, 10.99.2.5], ports: ["53"]}
+        destination: {zone: External, domains: [dns.example.com]}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies
+            body:
+              enabled: true
+              loggingEnabled: false
+              name: DNS to the resolver
+              action: {type: REJECT}
+              ipProtocolScope: {ipVersion: IPV4, protocolFilter: {type: PRESET, preset: {name: TCP_UDP}}}
+              source:
+                zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10
+                trafficFilter:
+                  type: IP_ADDRESS
+                  ipAddressFilter: {type: IP_ADDRESSES, matchOpposite: false, items: [{type: SUBNET, value: 10.99.0.0/24}, {type: IP_ADDRESS_RANGE, start: 10.99.1.10, stop: 10.99.1.20}, {type: IP_ADDRESS, value: 10.99.2.5}]}
+                  portFilter: {type: PORTS, matchOpposite: false, items: [{type: PORT_NUMBER, value: 53}]}
+              destination: {zoneId: 8b811224-34f0-4e4a-88fa-eabe3ab58748, trafficFilter: {type: DOMAIN, domainFilter: {type: DOMAINS, domains: [dns.example.com]}}}
+          respond: {status: 201, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, name: DNS to the resolver}}
+      want: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703}
+
+    - name: an unknown zone name stops the create before the write
+      operation: create
+      spec: {name: Lab out, action: BLOCK, ipVersion: IPV4, source: {zone: Missing}, destination: {zone: External}}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+      want: {error: "no such key: Missing"}
+
+    - name: read names zones, networks and ports
+      operation: read
+      spec:
+        name: Lab to the web
+        action: ALLOW
+        allowReturnTraffic: true
+        ipVersion: IPV4_AND_IPV6
+        protocol: TCP
+        source: {zone: Lab, networks: [Lab]}
+        destination: {zone: External, ports: ["8000-8100", "443"]}
+      id: b5dd12c1-1531-4978-b1ab-0533de0ec703
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: Lab to the web, index: 10000, action: {type: ALLOW, allowReturnTraffic: true}, source: {zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, trafficFilter: {type: NETWORK, networkFilter: {matchOpposite: false, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55]}}}, destination: {zoneId: 8b811224-34f0-4e4a-88fa-eabe3ab58748, trafficFilter: {type: PORT, portFilter: {type: PORTS, matchOpposite: false, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}}}, ipProtocolScope: {ipVersion: IPV4_AND_IPV6, protocolFilter: {type: NAMED_PROTOCOL, protocol: {name: TCP}, matchOpposite: false}}, loggingEnabled: false, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: 6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55, name: Lab, enabled: true, vlanId: 99, metadata: {origin: USER_DEFINED}, zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, default: false}]}}
+      want:
+        observed:
+          name: Lab to the web
+          enabled: true
+          action: ALLOW
+          allowReturnTraffic: true
+          ipVersion: IPV4_AND_IPV6
+          protocol: TCP
+          loggingEnabled: false
+          source: {zone: Lab, networks: [Lab]}
+          destination: {zone: External, ports: ["8000-8100", "443"]}
+
+    - name: read names lists and reports no protocol filter as ALL
+      operation: read
+      spec:
+        name: VPN to protected networks
+        action: BLOCK
+        ipVersion: IPV4
+        source: {zone: Internal, addressList: VPN external}
+        destination: {zone: Internal, addressList: Protected Networks}
+      id: b5dd12c1-1531-4978-b1ab-0533de0ec703
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: VPN to protected networks, index: 10000, action: {type: BLOCK}, source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}, destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}, ipProtocolScope: {ipVersion: IPV4}, loggingEnabled: true, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: VPN external, items: [{type: SUBNET, value: 192.168.11.0/24}]}, {type: IPV4_ADDRESSES, id: e30d4af1-0643-4e2c-b3c1-52936466fa14, name: Protected Networks, items: [{type: SUBNET, value: 192.168.1.0/24}]}]}}
+      want:
+        observed:
+          name: VPN to protected networks
+          enabled: true
+          action: BLOCK
+          ipVersion: IPV4
+          protocol: ALL
+          loggingEnabled: true
+          source: {zone: Internal, addressList: VPN external}
+          destination: {zone: Internal, addressList: Protected Networks}
+
+    - name: read reports a filter kbridge cannot write
+      operation: read
+      spec: {name: One device, action: BLOCK, ipVersion: IPV4, source: {zone: Internal}, destination: {zone: External}}
+      id: b5dd12c1-1531-4978-b1ab-0533de0ec703
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: One device, index: 10000, action: {type: BLOCK}, source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: MAC_ADDRESS, macAddressFilter: {macAddresses: ["30:c9:22:bd:66:10"]}}}, destination: {zoneId: 8b811224-34f0-4e4a-88fa-eabe3ab58748}, ipProtocolScope: {ipVersion: IPV4}, loggingEnabled: false, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+      want:
+        observed:
+          name: One device
+          enabled: true
+          action: BLOCK
+          ipVersion: IPV4
+          protocol: ALL
+          loggingEnabled: false
+          source: {zone: Internal, unsupported: MAC_ADDRESS}
+          destination: {zone: External}
+
+    - name: a deleted policy reads as absent
+      operation: read
+      spec: {name: Lab out, action: BLOCK, ipVersion: IPV4, source: {zone: Lab}, destination: {zone: External}}
+      id: b5dd12c1-1531-4978-b1ab-0533de0ec703
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 404, body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}}
+      want: {absent: true}
+
+    - name: sync restores the logging and keeps the protocol filter and the settings it does not manage
+      operation: sync
+      spec:
+        name: VPN to protected networks
+        action: BLOCK
+        ipVersion: IPV4
+        loggingEnabled: true
+        source: {zone: Internal, addressList: VPN external}
+        destination: {zone: Internal, addressList: Protected Networks}
+      id: b5dd12c1-1531-4978-b1ab-0533de0ec703
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: VPN to protected networks, index: 10000, action: {type: BLOCK}, source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}, destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}, ipProtocolScope: {ipVersion: IPV4}, loggingEnabled: false, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: VPN external, items: [{type: SUBNET, value: 192.168.11.0/24}]}, {type: IPV4_ADDRESSES, id: e30d4af1-0643-4e2c-b3c1-52936466fa14, name: Protected Networks, items: [{type: SUBNET, value: 192.168.1.0/24}]}]}}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: VPN to protected networks, index: 10000, action: {type: BLOCK}, source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}, destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}, ipProtocolScope: {ipVersion: IPV4}, loggingEnabled: false, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: VPN external, items: [{type: SUBNET, value: 192.168.11.0/24}]}, {type: IPV4_ADDRESSES, id: e30d4af1-0643-4e2c-b3c1-52936466fa14, name: Protected Networks, items: [{type: SUBNET, value: 192.168.1.0/24}]}]}}
+        - expect:
+            method: PUT
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703
+            body:
+              enabled: true
+              name: VPN to protected networks
+              action: {type: BLOCK}
+              source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}
+              destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}
+              ipProtocolScope: {ipVersion: IPV4}
+              loggingEnabled: true
+              reportFlowEnabled: true
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: VPN to protected networks, index: 10000, action: {type: BLOCK}, source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}, destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}, ipProtocolScope: {ipVersion: IPV4}, loggingEnabled: true, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: VPN to protected networks, index: 10000, action: {type: BLOCK}, source: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: bf46122b-2055-4a99-a270-0cf018556b50}}}, destination: {zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, trafficFilter: {type: IP_ADDRESS, ipAddressFilter: {type: TRAFFIC_MATCHING_LIST, matchOpposite: false, trafficMatchingListId: e30d4af1-0643-4e2c-b3c1-52936466fa14}}}, ipProtocolScope: {ipVersion: IPV4}, loggingEnabled: true, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{type: IPV4_ADDRESSES, id: bf46122b-2055-4a99-a270-0cf018556b50, name: VPN external, items: [{type: SUBNET, value: 192.168.11.0/24}]}, {type: IPV4_ADDRESSES, id: e30d4af1-0643-4e2c-b3c1-52936466fa14, name: Protected Networks, items: [{type: SUBNET, value: 192.168.1.0/24}]}]}}
+      want:
+        changed: [loggingEnabled]
+
+    - name: update without protocol sends back the protocol filter of the policy
+      operation: update
+      spec:
+        name: Lab to the web
+        action: ALLOW
+        allowReturnTraffic: false
+        ipVersion: IPV4_AND_IPV6
+        source: {zone: Lab, networks: [Lab]}
+        destination: {zone: External, ports: ["443", "8000-8100"]}
+      id: b5dd12c1-1531-4978-b1ab-0533de0ec703
+      changed: [allowReturnTraffic]
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: Lab to the web, index: 10000, action: {type: ALLOW, allowReturnTraffic: true}, source: {zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, trafficFilter: {type: NETWORK, networkFilter: {matchOpposite: false, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55]}}}, destination: {zoneId: 8b811224-34f0-4e4a-88fa-eabe3ab58748, trafficFilter: {type: PORT, portFilter: {type: PORTS, matchOpposite: false, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}}}, ipProtocolScope: {ipVersion: IPV4_AND_IPV6, protocolFilter: {type: NAMED_PROTOCOL, protocol: {name: TCP}, matchOpposite: false}}, loggingEnabled: false, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/zones?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 3, totalCount: 3, data: [{id: 8b811224-34f0-4e4a-88fa-eabe3ab58748, name: External, networkIds: [], metadata: {origin: SYSTEM_DEFINED, configurable: false}}, {id: 8ec6ae15-42e4-4622-8d38-364510a711f0, name: Internal, networkIds: [55631b05-b26e-44d6-9024-cfc5c58490d5], metadata: {origin: SYSTEM_DEFINED, configurable: true}}, {id: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, name: Lab, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55], metadata: {origin: USER_DEFINED}}]}}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond: {status: 200, body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{management: GATEWAY, id: 55631b05-b26e-44d6-9024-cfc5c58490d5, name: Homelab, enabled: true, vlanId: 2, metadata: {origin: USER_DEFINED}, zoneId: 8ec6ae15-42e4-4622-8d38-364510a711f0, default: false}, {management: GATEWAY, id: 6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55, name: Lab, enabled: true, vlanId: 99, metadata: {origin: USER_DEFINED}, zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, default: false}]}}
+        - expect:
+            method: PUT
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703
+            bodyContains:
+              action: {type: ALLOW, allowReturnTraffic: false}
+              ipProtocolScope: {ipVersion: IPV4_AND_IPV6, protocolFilter: {type: NAMED_PROTOCOL, protocol: {name: TCP}, matchOpposite: false}}
+          respond: {status: 200, body: {id: b5dd12c1-1531-4978-b1ab-0533de0ec703, enabled: true, name: Lab to the web, index: 10000, action: {type: ALLOW, allowReturnTraffic: true}, source: {zoneId: 1d0c6f6a-3a0b-4e0f-9d53-6a5a3c1b2f10, trafficFilter: {type: NETWORK, networkFilter: {matchOpposite: false, networkIds: [6b1e2c0a-9f1d-4a57-8f0e-2d1c7a3b4e55]}}}, destination: {zoneId: 8b811224-34f0-4e4a-88fa-eabe3ab58748, trafficFilter: {type: PORT, portFilter: {type: PORTS, matchOpposite: false, items: [{type: PORT_NUMBER, value: 443}, {type: PORT_NUMBER_RANGE, start: 8000, stop: 8100}]}}}, ipProtocolScope: {ipVersion: IPV4_AND_IPV6, protocolFilter: {type: NAMED_PROTOCOL, protocol: {name: TCP}, matchOpposite: false}}, loggingEnabled: false, reportFlowEnabled: true, metadata: {origin: USER_DEFINED}}}
+
+    - name: delete accepts a policy already gone
+      operation: delete
+      spec: {name: Lab out, action: BLOCK, ipVersion: IPV4, source: {zone: Lab}, destination: {zone: External}}
+      id: b5dd12c1-1531-4978-b1ab-0533de0ec703
+      calls:
+        - expect: {method: DELETE, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/firewall/policies/b5dd12c1-1531-4978-b1ab-0533de0ec703}
+          respond: {status: 404, body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}}

@@ -1,0 +1,10 @@
+# This zone leaves its membership to the networks, which name their zone.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Zone
+metadata:
+  name: lab
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Lab
