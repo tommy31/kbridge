@@ -1,0 +1,30 @@
+{{ define "main" }}
+<section class="section container examples">
+  <div class="section-head">
+    <p class="eyebrow">{{ .Title }}</p>
+    <h1>{{ .Params.headline }}</h1>
+    {{ .Content }}
+  </div>
+  {{ range $e := .Params.examples }}
+  <article class="selector-panel example" id="{{ $e.id }}">
+    <h2>{{ $e.title }}</h2>
+    {{ $.RenderString (dict "display" "block") $e.text }}
+    <p><a href="{{ printf "/docs/%s/" $e.doc | relURL }}">Prerequisites, usage and parameters →</a></p>
+    <div class="subtabs" data-tabs>
+      <div class="subtabs-bar" role="tablist">
+        {{ range $i, $f := $e.files }}
+        <button type="button" role="tab" data-tab="{{ $e.id }}-{{ $i }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}">{{ $f.label }}</button>
+        {{ end }}
+      </div>
+      {{ range $i, $f := $e.files }}
+      {{ $file := resources.Get $f.path }}
+      {{ if not $file }}{{ errorf "%s: example %q names %q, which is not in docs/" $.File.Path $e.id $f.path }}{{ end }}
+      <div class="pane-code tall" role="tabpanel" data-panel="{{ $e.id }}-{{ $i }}"{{ if ne $i 0 }} hidden{{ end }}>
+        {{ transform.Highlight $file.Content $f.lang }}
+      </div>
+      {{ end }}
+    </div>
+  </article>
+  {{ end }}
+</section>
+{{ end }}

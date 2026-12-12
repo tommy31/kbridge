@@ -793,6 +793,10 @@ spec:
                     minLength: 1
                     pattern: ^[^,\s]+$
                     type: string
+                  clone:
+                    maximum: 999999999
+                    minimum: 100
+                    type: integer
                   cores:
                     minimum: 1
                     type: integer
@@ -886,6 +890,8 @@ spec:
                 - message: ipConfig.gateway needs a static ipConfig.address
                   rule: '!has(self.ipConfig) || !has(self.ipConfig.gateway) || self.ipConfig.address
                     != "dhcp"'
+                - message: clone excludes image and iso
+                  rule: '!has(self.clone) || (!has(self.image) && !has(self.iso))'
                 - message: vmid is immutable
                   rule: has(oldSelf.vmid) == has(self.vmid) && (!has(self.vmid) ||
                     self.vmid == oldSelf.vmid)

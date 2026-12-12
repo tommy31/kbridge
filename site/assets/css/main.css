@@ -544,3 +544,7 @@ pre code { padding: 0; background: none; font-size: inherit; }
   .flow-line { animation: none; }
   .card, .btn { transition: none; }
 }
+
+/* Examples stack one panel each, with the space a long file needs. */
+.examples .example { margin-top: 24px; }
+.examples .example h2 { margin-top: 0; font-size: 1.5rem; letter-spacing: 0; }

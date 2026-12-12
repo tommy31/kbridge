@@ -1,0 +1,285 @@
+# A TalosCluster is a UniFi zone and VLAN, Proxmox VE guests cloned from a Talos template, and a Job that turns them into a cluster.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: talos-cluster
+spec:
+  resources:
+    - id: zone
+      readyWhen:
+        - ${zone.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Zone
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          forProvider:
+            name: ${schema.spec.name}
+          providerConfigRef: unifi-home
+    - id: network
+      readyWhen:
+        - ${network.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: network.unifi.kbridge.io/v1alpha1
+        kind: Network
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          deletionPolicy: Orphan
+          forProvider:
+            dhcp:
+              ipAddressRange:
+                start: ${schema.spec.dhcpStart}
+                stop: ${schema.spec.dhcpStop}
+              mode: SERVER
+            hostIpAddress: ${schema.spec.gateway}
+            name: ${schema.spec.name}
+            prefixLength: 24
+            vlanId: ${schema.spec.vlanId}
+            zone: ${zone.status.atProvider.name}
+          providerConfigRef: unifi-home
+    - id: internet
+      readyWhen:
+        - ${internet.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Policy
+        metadata:
+          name: ${schema.metadata.name}-internet
+          namespace: ${schema.metadata.namespace}
+        spec:
+          forProvider:
+            action: ALLOW
+            allowReturnTraffic: false
+            destination:
+              zone: External
+            ipVersion: IPV4
+            name: Allow ${schema.spec.name} to the internet
+            protocol: ALL
+            source:
+              networks:
+                - ${network.status.atProvider.name}
+              zone: ${zone.status.atProvider.name}
+          providerConfigRef: unifi-home
+    - id: management
+      readyWhen:
+        - ${management.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Policy
+        metadata:
+          name: ${schema.metadata.name}-management
+          namespace: ${schema.metadata.namespace}
+        spec:
+          forProvider:
+            action: ALLOW
+            allowReturnTraffic: true
+            destination:
+              networks:
+                - ${network.status.atProvider.name}
+              ports:
+                - "6443"
+                - "50000"
+                - "50001"
+              zone: ${zone.status.atProvider.name}
+            ipVersion: IPV4
+            name: Allow Internal to the ${schema.spec.name} APIs
+            protocol: TCP
+            source:
+              zone: Internal
+          providerConfigRef: unifi-home
+    - forEach:
+        - node: ${schema.spec.controlPlanes}
+      id: controlplanes
+      readyWhen:
+        - ${each.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: compute.proxmox.kbridge.io/v1alpha1
+        kind: VirtualMachine
+        metadata:
+          name: ${schema.metadata.name + "-cp-" + string(node.vmid)}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          forProvider:
+            bridge: ${schema.spec.bridge}
+            clone: ${schema.spec.template}
+            cores: ${schema.spec.controlPlaneCores}
+            diskSize: ${schema.spec.diskSize}
+            ipConfig:
+              address: ${node.ip + "/24"}
+              gateway: ${schema.spec.gateway}
+            memory: ${schema.spec.controlPlaneMemory}
+            name: ${schema.spec.name + "-cp-" + string(node.vmid)}
+            nameserver: 1.1.1.1
+            node: ${schema.spec.proxmoxNode}
+            state: ${schema.spec.power}
+            storage: ${schema.spec.storage}
+            tags:
+              - talos
+              - control-plane
+            vlan: ${network.status.atProvider.vlanId}
+            vmid: ${node.vmid}
+          providerConfigRef: proxmox-lab
+    - forEach:
+        - node: ${schema.spec.workers}
+      id: workers
+      readyWhen:
+        - ${each.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: compute.proxmox.kbridge.io/v1alpha1
+        kind: VirtualMachine
+        metadata:
+          name: ${schema.metadata.name + "-worker-" + string(node.vmid)}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          forProvider:
+            bridge: ${schema.spec.bridge}
+            clone: ${schema.spec.template}
+            cores: ${schema.spec.workerCores}
+            diskSize: ${schema.spec.diskSize}
+            ipConfig:
+              address: ${node.ip + "/24"}
+              gateway: ${schema.spec.gateway}
+            memory: ${schema.spec.workerMemory}
+            name: ${schema.spec.name + "-worker-" + string(node.vmid)}
+            nameserver: 1.1.1.1
+            node: ${schema.spec.proxmoxNode}
+            state: ${schema.spec.power}
+            storage: ${schema.spec.storage}
+            tags:
+              - talos
+              - worker
+            vlan: ${network.status.atProvider.vlanId}
+            vmid: ${node.vmid}
+          providerConfigRef: proxmox-lab
+    - id: serviceaccount
+      template:
+        apiVersion: v1
+        kind: ServiceAccount
+        metadata:
+          name: ${schema.metadata.name}-bootstrap
+          namespace: ${schema.metadata.namespace}
+    - id: rolebinding
+      template:
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: RoleBinding
+        metadata:
+          name: ${schema.metadata.name}-bootstrap
+          namespace: ${schema.metadata.namespace}
+        roleRef:
+          apiGroup: rbac.authorization.k8s.io
+          kind: ClusterRole
+          name: talos-bootstrap
+        subjects:
+          - kind: ServiceAccount
+            name: ${serviceaccount.metadata.name}
+            namespace: ${schema.metadata.namespace}
+    - id: bootstrap
+      includeWhen:
+        - ${schema.spec.power == "running"}
+      readyWhen:
+        - ${has(bootstrap.status.succeeded) && bootstrap.status.succeeded > 0}
+      template:
+        apiVersion: batch/v1
+        kind: Job
+        metadata:
+          labels:
+            app.kubernetes.io/instance: ${schema.metadata.name}
+            app.kubernetes.io/name: talos-bootstrap
+          name: ${schema.metadata.name}-bootstrap
+          namespace: ${schema.metadata.namespace}
+        spec:
+          activeDeadlineSeconds: 3600
+          backoffLimit: 3
+          template:
+            metadata:
+              labels:
+                app.kubernetes.io/instance: ${schema.metadata.name}
+                app.kubernetes.io/name: talos-bootstrap
+            spec:
+              containers:
+                - env:
+                    - name: CLUSTER_NAME
+                      value: ${schema.spec.name}
+                    - name: NAMESPACE
+                      value: ${schema.metadata.namespace}
+                    - name: OWNER_NAME
+                      value: ${schema.metadata.name}
+                    - name: OWNER_UID
+                      value: ${schema.metadata.uid}
+                    - name: INSTALLER_IMAGE
+                      value: ${schema.spec.installerImage}
+                    - name: SERVICE_SUBNET
+                      value: ${schema.spec.serviceSubnet}
+                    - name: CONTROL_PLANES
+                      value: ${schema.spec.controlPlanes.map(n, n.ip).join(" ")}
+                    - name: WORKERS
+                      value: ${schema.spec.workers.map(n, n.ip).join(" ")}
+                    - name: GUESTS
+                      value: ${(controlplanes.map(v, v.metadata.name) + workers.map(v, v.metadata.name)).join(" ")}
+                    - name: HOME
+                      value: /work
+                  image: kbridge-talos-bootstrap:v1.14.1
+                  imagePullPolicy: Never
+                  name: bootstrap
+                  resources:
+                    limits:
+                      cpu: 500m
+                      memory: 256Mi
+                    requests:
+                      cpu: 50m
+                      memory: 64Mi
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                        - ALL
+                    readOnlyRootFilesystem: true
+                  volumeMounts:
+                    - mountPath: /work
+                      name: work
+              restartPolicy: Never
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 10001
+                seccompProfile:
+                  type: RuntimeDefault
+              serviceAccountName: ${rolebinding.subjects[0].name}
+              volumes:
+                - emptyDir: {}
+                  name: work
+  schema:
+    apiVersion: v1alpha1
+    group: kro.run
+    kind: TalosCluster
+    scope: Namespaced
+    spec:
+      bridge: string | default="vmbr0" description="Bridge the guests attach to, tagged with the VLAN"
+      controlPlaneCores: integer | default=2
+      controlPlaneMemory: integer | default=2048 description="Memory in MiB"
+      controlPlanes: '[]Node | required=true'
+      dhcpStart: string | required=true description="First address the DHCP server leases, outside the node addresses"
+      dhcpStop: string | required=true description="Last address the DHCP server leases"
+      diskSize: integer | default=100 description="Disk size in GiB, at least the size of the template disk"
+      gateway: string | required=true description="IPv4 address of the gateway on the network, such as 10.99.0.1; the network is its /24"
+      installerImage: string | required=true description="Talos installer image used for upgrades, such as factory.talos.dev/installer/<schematic>:v1.14.1"
+      name: string | required=true description="Name of the zone, of the network and of the cluster"
+      serviceSubnet: string | default="10.112.0.0/12" description="Kubernetes service subnet, outside the node network"
+      power: string | default="running" enum="running,stopped" description="Power state of every guest; the bootstrap Job only runs on running guests"
+      proxmoxNode: string | default="pve" description="Proxmox VE node that runs the guests"
+      storage: string | default="local-lvm" description="Storage of the guest disks"
+      template: integer | required=true description="Guest ID of the Talos template to clone"
+      vlanId: integer | required=true minimum=2 maximum=4009 description="VLAN of the cluster network"
+      workerCores: integer | default=2
+      workerMemory: integer | default=2048 description="Memory in MiB"
+      workers: '[]Node | default=[]'
+    status:
+      networkId: ${network.metadata.annotations["kbridge.io/external-name"]}
+      zoneId: ${zone.metadata.annotations["kbridge.io/external-name"]}
+    types:
+      Node:
+        ip: string | required=true description="IPv4 address of the node in the cluster network, without its prefix length"
+        vmid: integer | required=true minimum=100 description="Proxmox VE guest ID"
