@@ -33,6 +33,38 @@ kbridge reads Secrets directly from the API server and reuses them for 5 minutes
 
 Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml), [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml), [`providerconfig-proxmox.yaml`](examples/providerconfig-proxmox.yaml), [`providerconfig-unifi.yaml`](examples/providerconfig-unifi.yaml).
 
+### AWS setup
+
+Create the Secret, then the `ProviderConfig` that names it. `allowedNamespaces` lists the namespaces whose buckets may use the credentials. The pods of an EKS cluster can use [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml) instead, which needs no Secret.
+
+```bash
+# The access key pair goes in the controller namespace, under the Secret that the ProviderConfig names.
+read -rs AWS_ACCESS_KEY_ID
+read -rs AWS_SECRET_ACCESS_KEY
+kubectl -n kbridge create secret generic aws-credentials \
+  --from-file=accessKeyId=<(printf '%s' "$AWS_ACCESS_KEY_ID") \
+  --from-file=secretAccessKey=<(printf '%s' "$AWS_SECRET_ACCESS_KEY")
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The AWS credentials come from the Secret kbridge/aws-credentials (keys accessKeyId and secretAccessKey).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: aws-prod
+spec:
+  provider: aws
+  allowedNamespaces: [web]
+  credentials:
+    source: Secret
+    secretRef:
+      name: aws-credentials
+```
+
+
 ### Self-hosted APIs
 
 The Proxmox VE and UniFi providers talk to your own installation, so their address is not known in advance. Their descriptors set `selfHosted`, and `spec.endpoint` of the `ProviderConfig` gives the base URL: `https://<node>:8006/api2/json` for Proxmox VE, with any node of the cluster. Requests then go only to the host of that endpoint.
@@ -44,7 +76,7 @@ kbridge trusts the system certificate authorities only, so it refuses the self-s
 
 A `ProviderConfig` of such a provider can also set `insecureSkipTLSVerify: true`, which accepts a self-signed certificate. The connection stays encrypted, but nothing proves who answers: whoever can intercept it reads the credentials. Keep it for a trusted network, and prefer a trusted certificate or `SSL_CERT_DIR`.
 
-Create a dedicated Proxmox VE user and its token on a node. The role covers storage management only, and [Proxmox VE virtual machines](proxmox-vm.md#credentials) lists what guests need; `Datastore.Audit` lets kbridge see every storage, without it every storage looks absent and creates fail:
+Create a dedicated Proxmox VE user and its token on a node. The role covers storage management only, and [Proxmox VE virtual machines](proxmox-vm.md#creating-the-api-token) lists what guests need; `Datastore.Audit` lets kbridge see every storage, without it every storage looks absent and creates fail:
 
 ```bash
 pveum user add kbridge@pve --comment "kbridge controller"
@@ -56,8 +88,10 @@ pveum user token add kbridge@pve kbridge --privsep 0
 Store the whole header in the Secret, with the token secret that the last command prints:
 
 ```bash
-kubectl -n kbridge create secret generic proxmox-token \
-  --from-literal=value='PVEAPIToken=kbridge@pve!kbridge=<secret>'
+# The Secret holds the whole Authorization header, which kbridge sends as it is.
+read -rs PVE_SECRET
+printf 'PVEAPIToken=kbridge@pve!kbridge=%s' "$PVE_SECRET" | kubectl -n kbridge create secret generic proxmox-token --from-file=value=/dev/stdin
+unset PVE_SECRET
 ```
 
 ## Managed resources

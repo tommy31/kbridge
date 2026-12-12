@@ -2,6 +2,37 @@
 
 The `cloudflare/secrets-store-secret` descriptor manages secrets of the Cloudflare Secrets Store as `StoreSecret.secretsstore.cloudflare.kbridge.io` resources. Workers and AI Gateway read these secrets through a binding. The value comes from a Kubernetes Secret: it never appears in the resource. The descriptor has run against the real Cloudflare API, driven by the kro example below on a local cluster.
 
+## Setup
+
+Create the Secret, then the `ProviderConfig` that names it. `allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret.
+
+```bash
+# The token goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
+read -rs CF_TOKEN
+printf '%s' "$CF_TOKEN" | kubectl -n kbridge create secret generic cloudflare-token --from-file=token=/dev/stdin
+unset CF_TOKEN
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: cloudflare-prod
+spec:
+  provider: cloudflare
+  allowedNamespaces: [web]
+  credentials:
+    source: Secret
+    secretRef:
+      name: cloudflare-token
+  values:
+    accountId: REPLACE_WITH_ACCOUNT_ID
+```
+
+
 ## Prerequisites
 
 - The store ID. An account has one store, created with the first secret in the dashboard or with `wrangler secrets-store store create`. List it with the API token:
@@ -11,7 +42,7 @@ The `cloudflare/secrets-store-secret` descriptor manages secrets of the Cloudfla
     "https://api.cloudflare.com/client/v4/accounts/<account-id>/secrets_store/stores"
   ```
 
-- An API token with the permission *Account > Secrets Store > Edit*. The `ProviderConfig` sets `accountId` and the token Secret as for [R2 buckets](cloudflare-r2.md#credentials); a token can hold both permissions.
+- An API token with the permission *Account > Secrets Store > Edit*. The `ProviderConfig` sets `accountId` and the token Secret as for [R2 buckets](cloudflare-r2.md#setup); a token can hold both permissions.
 
 ## The value
 

@@ -2,10 +2,41 @@
 
 The `cloudflare/dns-record` descriptor manages DNS records of a Cloudflare zone as `Record.dns.cloudflare.kbridge.io` resources. It has run against the real Cloudflare API, driven by the `IngressDNS` example below on a local cluster.
 
+## Setup
+
+Create the Secret, then the `ProviderConfig` that names it. `allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret.
+
+```bash
+# The token goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
+read -rs CF_TOKEN
+printf '%s' "$CF_TOKEN" | kubectl -n kbridge create secret generic cloudflare-token --from-file=token=/dev/stdin
+unset CF_TOKEN
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: cloudflare-prod
+spec:
+  provider: cloudflare
+  allowedNamespaces: [web]
+  credentials:
+    source: Secret
+    secretRef:
+      name: cloudflare-token
+  values:
+    accountId: REPLACE_WITH_ACCOUNT_ID
+```
+
+
 ## Prerequisites
 
 - The zone ID: in the dashboard, on the overview page of the domain, under API.
-- An API token with the permission *Zone > DNS > Edit*, limited to the zones kbridge manages. The `ProviderConfig` and the Secret are set up as for [R2 buckets](cloudflare-r2.md#credentials); a token can hold both permissions.
+- An API token with the permission *Zone > DNS > Edit*, limited to the zones kbridge manages. The `ProviderConfig` and the Secret are set up as for [R2 buckets](cloudflare-r2.md#setup); a token can hold both permissions.
 
 ## Record fields
 

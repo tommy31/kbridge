@@ -7,3 +7,5 @@
 /.dev.vars
 /.wrangler/
 /site/.cache/
+/api-key
+/proxmox-header
