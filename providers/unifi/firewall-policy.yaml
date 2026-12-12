@@ -1,0 +1,495 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: firewall-policy
+spec:
+  provider: unifi
+  crd:
+    group: firewall.unifi.kbridge.io
+    version: v1alpha1
+    kind: Policy
+    schema:
+      type: object
+      required: [name, action, ipVersion, source, destination]
+      x-kubernetes-validations:
+        - rule: (self.action == "ALLOW") == has(self.allowReturnTraffic)
+          message: an ALLOW policy, and only it, needs allowReturnTraffic
+        - rule: '!has(self.protocol) || self.protocol != "ICMP" || self.ipVersion == "IPV4"'
+          message: the ICMP protocol needs ipVersion IPV4
+        - rule: '!has(self.protocol) || self.protocol != "ICMPV6" || self.ipVersion == "IPV6"'
+          message: the ICMPV6 protocol needs ipVersion IPV6
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        enabled:
+          type: boolean
+        action:
+          type: string
+          enum: [ALLOW, BLOCK, REJECT]
+        allowReturnTraffic:
+          type: boolean
+        ipVersion:
+          type: string
+          enum: [IPV4, IPV6, IPV4_AND_IPV6]
+        # ALL removes the protocol filter; a policy without this field keeps the one it has.
+        protocol:
+          type: string
+          enum: [ALL, TCP, UDP, TCP_UDP, ICMP, ICMPV6]
+        loggingEnabled:
+          type: boolean
+        # Zones, networks and lists are named, and kbridge looks up their identifiers at each sync.
+        source:
+          type: object
+          required: [zone]
+          x-kubernetes-validations:
+            - rule: '(has(self.networks) ? 1 : 0) + (has(self.addresses) ? 1 : 0) + (has(self.addressList) ? 1 : 0) + (has(self.domains) ? 1 : 0) <= 1'
+              message: networks, addresses, addressList and domains exclude one another
+            - rule: '!(has(self.ports) && has(self.portList))'
+              message: ports and portList exclude each other
+            - rule: >-
+                !has(self.addresses) || self.addresses.all(i,
+                  (isIP(i) && ip.isCanonical(i))
+                  || (isCIDR(i) && string(cidr(i).masked()) == i)
+                  || (i.split('-').size() == 2 && i.split('-').all(a, isIP(a) && ip(a).family() == 4)))
+              message: an address is an IP address or a subnet in canonical form, or an IPv4 range such as 10.0.0.10-10.0.0.20
+            - rule: >-
+                !has(self.ports) || self.ports.all(i,
+                  i.matches('^[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?$') && i.split('-').all(p, int(p) <= 65535))
+              message: a port is a number from 1 to 65535, or a range such as 8000-8100
+          properties:
+            zone:
+              type: string
+              minLength: 1
+              maxLength: 128
+            networks:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, minLength: 1, maxLength: 128}
+            addresses:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 43}
+            addressList:
+              type: string
+              minLength: 1
+              maxLength: 128
+            domains:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 253, pattern: '^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'}
+            ports:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 11}
+            portList:
+              type: string
+              minLength: 1
+              maxLength: 128
+        destination:
+          type: object
+          required: [zone]
+          x-kubernetes-validations:
+            - rule: '(has(self.networks) ? 1 : 0) + (has(self.addresses) ? 1 : 0) + (has(self.addressList) ? 1 : 0) + (has(self.domains) ? 1 : 0) <= 1'
+              message: networks, addresses, addressList and domains exclude one another
+            - rule: '!(has(self.ports) && has(self.portList))'
+              message: ports and portList exclude each other
+            - rule: >-
+                !has(self.addresses) || self.addresses.all(i,
+                  (isIP(i) && ip.isCanonical(i))
+                  || (isCIDR(i) && string(cidr(i).masked()) == i)
+                  || (i.split('-').size() == 2 && i.split('-').all(a, isIP(a) && ip(a).family() == 4)))
+              message: an address is an IP address or a subnet in canonical form, or an IPv4 range such as 10.0.0.10-10.0.0.20
+            - rule: >-
+                !has(self.ports) || self.ports.all(i,
+                  i.matches('^[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?$') && i.split('-').all(p, int(p) <= 65535))
+              message: a port is a number from 1 to 65535, or a range such as 8000-8100
+          properties:
+            zone:
+              type: string
+              minLength: 1
+              maxLength: 128
+            networks:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, minLength: 1, maxLength: 128}
+            addresses:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 43}
+            addressList:
+              type: string
+              minLength: 1
+              maxLength: 128
+            domains:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 253, pattern: '^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'}
+            ports:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 11}
+            portList:
+              type: string
+              minLength: 1
+              maxLength: 128
+  params:
+    site: config.siteId
+    policy: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /sites/{site}/firewall/policies/{policy}
+          absentOn: [404]
+        - name: zones
+          method: GET
+          path: /sites/{site}/firewall/zones?limit=200
+        - name: networks
+          when: '[steps.get.body.source, steps.get.body.destination].exists(s, s.?trafficFilter.?networkFilter.hasValue())'
+          method: GET
+          path: /sites/{site}/networks?limit=200
+        - name: lists
+          when: >-
+            [steps.get.body.source, steps.get.body.destination].exists(s,
+              s.?trafficFilter.?ipAddressFilter.?type.orValue("") == "TRAFFIC_MATCHING_LIST"
+              || s.?trafficFilter.?portFilter.?type.orValue("") == "TRAFFIC_MATCHING_LIST")
+          method: GET
+          path: /sites/{site}/traffic-matching-lists?limit=200
+      # A name that the lists no longer hold keeps its identifier, and a filter kbridge cannot write shows as unsupported: both count as drift.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "enabled": steps.get.body.enabled,
+          "action": steps.get.body.action.type,
+          ?"allowReturnTraffic": steps.get.body.action.?allowReturnTraffic,
+          "ipVersion": steps.get.body.ipProtocolScope.ipVersion,
+          "protocol": steps.get.body.ipProtocolScope.?protocolFilter.optMap(f,
+              f.type == "PRESET" ? f.preset.name
+              : (f.type == "NAMED_PROTOCOL" && !f.matchOpposite ? f.protocol.name : "OTHER"))
+            .orValue("ALL"),
+          "loggingEnabled": steps.get.body.loggingEnabled,
+          "source": {
+            "zone": steps.zones.body.data.transformMapEntry(j, z, {z.id: z.name})[?steps.get.body.source.zoneId].orValue(steps.get.body.source.zoneId),
+            ?"networks": steps.get.body.source.?trafficFilter.?networkFilter.optMap(f, f.networkIds.map(i,
+              steps.networks.body.data.transformMapEntry(j, n, {n.id: n.name})[?i].orValue(i))),
+            ?"addresses": steps.get.body.source.?trafficFilter.?ipAddressFilter.optFlatMap(f, f.type != "IP_ADDRESSES"
+              ? optional.none()
+              : optional.of(f.items.map(i, i.type.endsWith("_RANGE") ? i.start + "-" + i.stop : i.value))),
+            ?"addressList": steps.get.body.source.?trafficFilter.?ipAddressFilter.optFlatMap(f, f.type != "TRAFFIC_MATCHING_LIST"
+              ? optional.none()
+              : optional.of(steps.lists.body.data.transformMapEntry(j, l, {l.id: l.name})[?f.trafficMatchingListId]
+                  .orValue(f.trafficMatchingListId))),
+            ?"domains": steps.get.body.source.?trafficFilter.?domainFilter.?domains,
+            ?"ports": steps.get.body.source.?trafficFilter.?portFilter.optFlatMap(f, f.type != "PORTS"
+              ? optional.none()
+              : optional.of(f.items.map(i, i.type.endsWith("_RANGE")
+                  ? string(i.start) + "-" + string(i.stop)
+                  : string(i.value)))),
+            ?"portList": steps.get.body.source.?trafficFilter.?portFilter.optFlatMap(f, f.type != "TRAFFIC_MATCHING_LIST"
+              ? optional.none()
+              : optional.of(steps.lists.body.data.transformMapEntry(j, l, {l.id: l.name})[?f.trafficMatchingListId]
+                  .orValue(f.trafficMatchingListId))),
+            ?"unsupported": steps.get.body.source.?trafficFilter.optFlatMap(f,
+              f.type in ["NETWORK", "IP_ADDRESS", "DOMAIN", "PORT"] ? optional.none() : optional.of(f.type))
+          }.transformMap(k, v, !(k in ["networks", "addresses", "domains", "ports"]) ? v : dyn(
+            spec.source[?k].orValue([]).filter(i, i in v) + v.filter(i, !(i in spec.source[?k].orValue([]))))),
+          "destination": {
+            "zone": steps.zones.body.data.transformMapEntry(j, z, {z.id: z.name})[?steps.get.body.destination.zoneId].orValue(steps.get.body.destination.zoneId),
+            ?"networks": steps.get.body.destination.?trafficFilter.?networkFilter.optMap(f, f.networkIds.map(i,
+              steps.networks.body.data.transformMapEntry(j, n, {n.id: n.name})[?i].orValue(i))),
+            ?"addresses": steps.get.body.destination.?trafficFilter.?ipAddressFilter.optFlatMap(f, f.type != "IP_ADDRESSES"
+              ? optional.none()
+              : optional.of(f.items.map(i, i.type.endsWith("_RANGE") ? i.start + "-" + i.stop : i.value))),
+            ?"addressList": steps.get.body.destination.?trafficFilter.?ipAddressFilter.optFlatMap(f, f.type != "TRAFFIC_MATCHING_LIST"
+              ? optional.none()
+              : optional.of(steps.lists.body.data.transformMapEntry(j, l, {l.id: l.name})[?f.trafficMatchingListId]
+                  .orValue(f.trafficMatchingListId))),
+            ?"domains": steps.get.body.destination.?trafficFilter.?domainFilter.?domains,
+            ?"ports": steps.get.body.destination.?trafficFilter.?portFilter.optFlatMap(f, f.type != "PORTS"
+              ? optional.none()
+              : optional.of(f.items.map(i, i.type.endsWith("_RANGE")
+                  ? string(i.start) + "-" + string(i.stop)
+                  : string(i.value)))),
+            ?"portList": steps.get.body.destination.?trafficFilter.?portFilter.optFlatMap(f, f.type != "TRAFFIC_MATCHING_LIST"
+              ? optional.none()
+              : optional.of(steps.lists.body.data.transformMapEntry(j, l, {l.id: l.name})[?f.trafficMatchingListId]
+                  .orValue(f.trafficMatchingListId))),
+            ?"unsupported": steps.get.body.destination.?trafficFilter.optFlatMap(f,
+              f.type in ["NETWORK", "IP_ADDRESS", "DOMAIN", "PORT"] ? optional.none() : optional.of(f.type))
+          }.transformMap(k, v, !(k in ["networks", "addresses", "domains", "ports"]) ? v : dyn(
+            spec.destination[?k].orValue([]).filter(i, i in v) + v.filter(i, !(i in spec.destination[?k].orValue([])))))
+        }
+    create:
+      steps:
+        - name: zones
+          method: GET
+          path: /sites/{site}/firewall/zones?limit=200
+        - name: networks
+          when: has(spec.source.networks) || has(spec.destination.networks)
+          method: GET
+          path: /sites/{site}/networks?limit=200
+        - name: lists
+          when: '[spec.source, spec.destination].exists(s, has(s.addressList) || has(s.portList))'
+          method: GET
+          path: /sites/{site}/traffic-matching-lists?limit=200
+        - name: create
+          method: POST
+          path: /sites/{site}/firewall/policies
+          # An unknown name fails its lookup, which names it in the error.
+          body: >-
+            merge(
+              steps.?current.?body.orValue({"enabled": true, "loggingEnabled": false})
+                .transformMapEntry(k, v, k in ["id", "index", "metadata"] ? {} : {k: v}),
+              {
+                "name": spec.name,
+                ?"enabled": spec.?enabled,
+                ?"loggingEnabled": spec.?loggingEnabled,
+                "action": {"type": spec.action, ?"allowReturnTraffic": spec.?allowReturnTraffic},
+                "ipProtocolScope": {
+                  "ipVersion": spec.ipVersion,
+                  ?"protocolFilter": !has(spec.protocol)
+                    ? steps.?current.?body.?ipProtocolScope.?protocolFilter
+                    : (spec.protocol == "ALL"
+                      ? optional.none()
+                      : optional.of(spec.protocol == "TCP_UDP"
+                        ? dyn({"type": "PRESET", "preset": {"name": "TCP_UDP"}})
+                        : dyn({"type": "NAMED_PROTOCOL", "matchOpposite": false, "protocol": {"name": spec.protocol}})))
+                },
+                "source": {
+                  "zoneId": steps.zones.body.data.transformMapEntry(j, z, {z.name: z.id})[spec.source.zone],
+                  ?"trafficFilter": !(["networks", "addresses", "addressList", "domains", "ports", "portList"].exists(k, k in spec.source))
+                    ? optional.none()
+                    : optional.of({
+                        "type": has(spec.source.networks) ? "NETWORK"
+                          : (has(spec.source.addresses) || has(spec.source.addressList) ? "IP_ADDRESS"
+                          : (has(spec.source.domains) ? "DOMAIN" : "PORT")),
+                        ?"networkFilter": spec.source.?networks.optMap(l, {
+                          "matchOpposite": false,
+                          "networkIds": l.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n])
+                        }),
+                        ?"ipAddressFilter": has(spec.source.addresses)
+                          ? optional.of(dyn({
+                              "type": "IP_ADDRESSES",
+                              "matchOpposite": false,
+                              "items": spec.source.addresses.map(i, i.contains("/")
+                                ? {"type": "SUBNET", "value": i}
+                                : (i.contains("-")
+                                  ? {"type": "IP_ADDRESS_RANGE", "start": i.split("-")[0], "stop": i.split("-")[1]}
+                                  : {"type": "IP_ADDRESS", "value": i}))
+                            }))
+                          : spec.source.?addressList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            })),
+                        ?"domainFilter": spec.source.?domains.optMap(d, {"type": "DOMAINS", "domains": d}),
+                        ?"portFilter": has(spec.source.ports)
+                          ? optional.of(dyn({
+                              "type": "PORTS",
+                              "matchOpposite": false,
+                              "items": spec.source.ports.map(i, i.contains("-")
+                                ? {"type": "PORT_NUMBER_RANGE", "start": int(i.split("-")[0]), "stop": int(i.split("-")[1])}
+                                : {"type": "PORT_NUMBER", "value": int(i)})
+                            }))
+                          : spec.source.?portList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            }))
+                      })
+                },
+                "destination": {
+                  "zoneId": steps.zones.body.data.transformMapEntry(j, z, {z.name: z.id})[spec.destination.zone],
+                  ?"trafficFilter": !(["networks", "addresses", "addressList", "domains", "ports", "portList"].exists(k, k in spec.destination))
+                    ? optional.none()
+                    : optional.of({
+                        "type": has(spec.destination.networks) ? "NETWORK"
+                          : (has(spec.destination.addresses) || has(spec.destination.addressList) ? "IP_ADDRESS"
+                          : (has(spec.destination.domains) ? "DOMAIN" : "PORT")),
+                        ?"networkFilter": spec.destination.?networks.optMap(l, {
+                          "matchOpposite": false,
+                          "networkIds": l.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n])
+                        }),
+                        ?"ipAddressFilter": has(spec.destination.addresses)
+                          ? optional.of(dyn({
+                              "type": "IP_ADDRESSES",
+                              "matchOpposite": false,
+                              "items": spec.destination.addresses.map(i, i.contains("/")
+                                ? {"type": "SUBNET", "value": i}
+                                : (i.contains("-")
+                                  ? {"type": "IP_ADDRESS_RANGE", "start": i.split("-")[0], "stop": i.split("-")[1]}
+                                  : {"type": "IP_ADDRESS", "value": i}))
+                            }))
+                          : spec.destination.?addressList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            })),
+                        ?"domainFilter": spec.destination.?domains.optMap(d, {"type": "DOMAINS", "domains": d}),
+                        ?"portFilter": has(spec.destination.ports)
+                          ? optional.of(dyn({
+                              "type": "PORTS",
+                              "matchOpposite": false,
+                              "items": spec.destination.ports.map(i, i.contains("-")
+                                ? {"type": "PORT_NUMBER_RANGE", "start": int(i.split("-")[0]), "stop": int(i.split("-")[1])}
+                                : {"type": "PORT_NUMBER", "value": int(i)})
+                            }))
+                          : spec.destination.?portList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            }))
+                      })
+                }
+              })
+      # UniFi assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.id
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /sites/{site}/firewall/policies/{policy}
+        - name: zones
+          method: GET
+          path: /sites/{site}/firewall/zones?limit=200
+        - name: networks
+          when: has(spec.source.networks) || has(spec.destination.networks)
+          method: GET
+          path: /sites/{site}/networks?limit=200
+        - name: lists
+          when: '[spec.source, spec.destination].exists(s, has(s.addressList) || has(s.portList))'
+          method: GET
+          path: /sites/{site}/traffic-matching-lists?limit=200
+        # UniFi replaces the whole policy, so the update sends back what the spec does not hold, such as a schedule.
+        - method: PUT
+          path: /sites/{site}/firewall/policies/{policy}
+          body: >-
+            merge(
+              steps.?current.?body.orValue({"enabled": true, "loggingEnabled": false})
+                .transformMapEntry(k, v, k in ["id", "index", "metadata"] ? {} : {k: v}),
+              {
+                "name": spec.name,
+                ?"enabled": spec.?enabled,
+                ?"loggingEnabled": spec.?loggingEnabled,
+                "action": {"type": spec.action, ?"allowReturnTraffic": spec.?allowReturnTraffic},
+                "ipProtocolScope": {
+                  "ipVersion": spec.ipVersion,
+                  ?"protocolFilter": !has(spec.protocol)
+                    ? steps.?current.?body.?ipProtocolScope.?protocolFilter
+                    : (spec.protocol == "ALL"
+                      ? optional.none()
+                      : optional.of(spec.protocol == "TCP_UDP"
+                        ? dyn({"type": "PRESET", "preset": {"name": "TCP_UDP"}})
+                        : dyn({"type": "NAMED_PROTOCOL", "matchOpposite": false, "protocol": {"name": spec.protocol}})))
+                },
+                "source": {
+                  "zoneId": steps.zones.body.data.transformMapEntry(j, z, {z.name: z.id})[spec.source.zone],
+                  ?"trafficFilter": !(["networks", "addresses", "addressList", "domains", "ports", "portList"].exists(k, k in spec.source))
+                    ? optional.none()
+                    : optional.of({
+                        "type": has(spec.source.networks) ? "NETWORK"
+                          : (has(spec.source.addresses) || has(spec.source.addressList) ? "IP_ADDRESS"
+                          : (has(spec.source.domains) ? "DOMAIN" : "PORT")),
+                        ?"networkFilter": spec.source.?networks.optMap(l, {
+                          "matchOpposite": false,
+                          "networkIds": l.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n])
+                        }),
+                        ?"ipAddressFilter": has(spec.source.addresses)
+                          ? optional.of(dyn({
+                              "type": "IP_ADDRESSES",
+                              "matchOpposite": false,
+                              "items": spec.source.addresses.map(i, i.contains("/")
+                                ? {"type": "SUBNET", "value": i}
+                                : (i.contains("-")
+                                  ? {"type": "IP_ADDRESS_RANGE", "start": i.split("-")[0], "stop": i.split("-")[1]}
+                                  : {"type": "IP_ADDRESS", "value": i}))
+                            }))
+                          : spec.source.?addressList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            })),
+                        ?"domainFilter": spec.source.?domains.optMap(d, {"type": "DOMAINS", "domains": d}),
+                        ?"portFilter": has(spec.source.ports)
+                          ? optional.of(dyn({
+                              "type": "PORTS",
+                              "matchOpposite": false,
+                              "items": spec.source.ports.map(i, i.contains("-")
+                                ? {"type": "PORT_NUMBER_RANGE", "start": int(i.split("-")[0]), "stop": int(i.split("-")[1])}
+                                : {"type": "PORT_NUMBER", "value": int(i)})
+                            }))
+                          : spec.source.?portList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            }))
+                      })
+                },
+                "destination": {
+                  "zoneId": steps.zones.body.data.transformMapEntry(j, z, {z.name: z.id})[spec.destination.zone],
+                  ?"trafficFilter": !(["networks", "addresses", "addressList", "domains", "ports", "portList"].exists(k, k in spec.destination))
+                    ? optional.none()
+                    : optional.of({
+                        "type": has(spec.destination.networks) ? "NETWORK"
+                          : (has(spec.destination.addresses) || has(spec.destination.addressList) ? "IP_ADDRESS"
+                          : (has(spec.destination.domains) ? "DOMAIN" : "PORT")),
+                        ?"networkFilter": spec.destination.?networks.optMap(l, {
+                          "matchOpposite": false,
+                          "networkIds": l.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n])
+                        }),
+                        ?"ipAddressFilter": has(spec.destination.addresses)
+                          ? optional.of(dyn({
+                              "type": "IP_ADDRESSES",
+                              "matchOpposite": false,
+                              "items": spec.destination.addresses.map(i, i.contains("/")
+                                ? {"type": "SUBNET", "value": i}
+                                : (i.contains("-")
+                                  ? {"type": "IP_ADDRESS_RANGE", "start": i.split("-")[0], "stop": i.split("-")[1]}
+                                  : {"type": "IP_ADDRESS", "value": i}))
+                            }))
+                          : spec.destination.?addressList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            })),
+                        ?"domainFilter": spec.destination.?domains.optMap(d, {"type": "DOMAINS", "domains": d}),
+                        ?"portFilter": has(spec.destination.ports)
+                          ? optional.of(dyn({
+                              "type": "PORTS",
+                              "matchOpposite": false,
+                              "items": spec.destination.ports.map(i, i.contains("-")
+                                ? {"type": "PORT_NUMBER_RANGE", "start": int(i.split("-")[0]), "stop": int(i.split("-")[1])}
+                                : {"type": "PORT_NUMBER", "value": int(i)})
+                            }))
+                          : spec.destination.?portList.optMap(n, dyn({
+                              "type": "TRAFFIC_MATCHING_LIST",
+                              "matchOpposite": false,
+                              "trafficMatchingListId": steps.lists.body.data.transformMapEntry(j, l, {l.name: l.id})[n]
+                            }))
+                      })
+                }
+              })
+    delete:
+      steps:
+        - method: DELETE
+          path: /sites/{site}/firewall/policies/{policy}
+          accept: [404]

@@ -1,0 +1,19 @@
+# Under Alert, kbridge reports a change made in the UniFi interface and leaves it in place, so that an urgent fix survives.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Policy
+metadata:
+  name: lab-to-internal
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  driftPolicy: Alert
+  forProvider:
+    name: Block Lab to Internal
+    action: BLOCK
+    ipVersion: IPV4
+    protocol: ALL
+    loggingEnabled: true
+    source:
+      zone: Lab
+    destination:
+      zone: Internal

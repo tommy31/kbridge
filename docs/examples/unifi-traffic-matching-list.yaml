@@ -1,0 +1,14 @@
+# Firewall policies name this list of addresses, so that a changed subnet is edited in one place.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: TrafficMatchingList
+metadata:
+  name: lab-servers
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Lab servers
+    type: IPV4_ADDRESSES
+    items:
+      - 10.99.0.0/24
+      - 10.99.1.10-10.99.1.20

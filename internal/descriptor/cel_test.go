@@ -51,6 +51,8 @@ func TestEval(t *testing.T) {
 		{"toList single", `toList("x")`, []any{"x"}},
 		{"toList list", `toList(steps.get.body.items)`, []any{"x", "y"}},
 		{"toList null", `toList(null)`, []any{}},
+		{"merge overrides and keeps", `merge({"a": 1, "b": {"x": 1}}, {"b": {"y": 2}, "c": 3})`, map[string]any{"a": int64(1), "b": map[string]any{"y": int64(2)}, "c": int64(3)}},
+		{"merge decoded body", `merge(steps.get.body, {"name": "new"}).name`, "new"},
 		{"transformMapEntry", `[{"k": "a", "v": "1"}].transformMapEntry(i, e, {e.k: e.v})`, map[string]any{"a": "1"}},
 		{"transformList on map", `spec.tags.transformList(k, v, k + "=" + v)`, []any{"a=1"}},
 		{"strings extension", `"ABC".lowerAscii()`, "abc"},

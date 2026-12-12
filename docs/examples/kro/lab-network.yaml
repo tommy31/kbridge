@@ -1,0 +1,12 @@
+# This instance uses the LabNetwork API defined in lab-network-rgd.yaml.
+apiVersion: kro.run/v1alpha1
+kind: LabNetwork
+metadata:
+  name: lab
+  namespace: web
+spec:
+  name: Lab
+  vlanId: 99
+  gateway: 10.99.0.1
+  dhcpStart: 10.99.0.100
+  dhcpStop: 10.99.0.254

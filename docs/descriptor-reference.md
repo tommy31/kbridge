@@ -2,7 +2,7 @@
 
 Descriptors are YAML files with `apiVersion: kbridge.io/v1alpha1` and one document per file. A `Provider` describes how to reach an API. A `Resource` maps one custom resource kind to the API calls that manage its external object. Unknown fields are errors. kbridge validates every descriptor and compiles every expression at startup and in `kbridge validate`, so a broken descriptor never reaches a running controller.
 
-Working examples: [`providers/aws/`](../providers/aws) (XML, SigV4, several calls per operation), [`providers/cloudflare/`](../providers/cloudflare) (JSON, bearer token) and [`providers/proxmox/`](../providers/proxmox) (JSON, token header, existence read from a list).
+Working examples: [`providers/aws/`](../providers/aws) (XML, SigV4, several calls per operation), [`providers/cloudflare/`](../providers/cloudflare) (JSON, bearer token), [`providers/unifi/`](../providers/unifi) (JSON, names translated to identifiers, read before each update) and [`providers/proxmox/`](../providers/proxmox) (JSON, token header, existence read from a list).
 
 ## Provider
 
@@ -162,7 +162,7 @@ Expressions use [CEL](https://cel.dev). They are type-checked at load time, and 
 | `response` | map | provider `errorMessage` | Failed response: `status`, `headers`, `body`. |
 | `secrets` | map(string) | `create` and `update` steps | Value of each `secretRefs` field set in the spec. Validation refuses it anywhere else, so that a value never reaches the status, a URL or another call. |
 
-Extensions: optional values (`spec.?field.orValue(x)`, `?"key": spec.?field` in map literals), the string and list libraries, two-variable comprehensions (`transformList`, `transformMap`, `transformMapEntry`), and `toList(x)`. `toList` returns lists unchanged, `[]` for `null`, and wraps any other value in a list.
+Extensions: optional values (`spec.?field.orValue(x)`, `?"key": spec.?field` in map literals), the string and list libraries, two-variable comprehensions (`transformList`, `transformMap`, `transformMapEntry`), `toList(x)` and `merge(a, b)`. `toList` returns lists unchanged, `[]` for `null`, and wraps any other value in a list. `merge` returns the entries of the map `a` with those of `b` on top, without descending into nested maps: an update of an API that replaces whole objects uses it to send back the fields the spec does not hold.
 
 ### Codecs
 

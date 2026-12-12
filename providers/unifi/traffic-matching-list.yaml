@@ -1,0 +1,112 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: traffic-matching-list
+spec:
+  provider: unifi
+  crd:
+    group: firewall.unifi.kbridge.io
+    version: v1alpha1
+    kind: TrafficMatchingList
+    immutable: [type]
+    schema:
+      type: object
+      required: [name, type, items]
+      # Canonical items leave UniFi nothing to normalize, which would always look different.
+      x-kubernetes-validations:
+        - rule: >-
+            self.type != 'IPV4_ADDRESSES' || self.items.all(i,
+              (isIP(i) && ip(i).family() == 4)
+              || (isCIDR(i) && cidr(i).ip().family() == 4 && string(cidr(i).masked()) == i)
+              || (i.split('-').size() == 2 && i.split('-').all(a, isIP(a) && ip(a).family() == 4)))
+          message: an IPv4 item is an address, a subnet such as 10.0.0.0/24, or a range such as 10.0.0.10-10.0.0.20
+        - rule: >-
+            self.type != 'IPV6_ADDRESSES' || self.items.all(i,
+              (isIP(i) && ip(i).family() == 6 && ip.isCanonical(i))
+              || (isCIDR(i) && cidr(i).ip().family() == 6 && string(cidr(i).masked()) == i))
+          message: an IPv6 item is an address or a subnet in canonical form, such as 2001:db8::1 or 2001:db8::/64
+        - rule: >-
+            self.type != 'PORTS' || self.items.all(i,
+              i.matches('^[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?$') && i.split('-').all(p, int(p) <= 65535))
+          message: a port item is a port from 1 to 65535, or a range such as 8000-8100
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        type:
+          type: string
+          enum: [IPV4_ADDRESSES, IPV6_ADDRESSES, PORTS]
+        items:
+          type: array
+          minItems: 1
+          maxItems: 256
+          x-kubernetes-list-type: set
+          items:
+            type: string
+            maxLength: 43
+  params:
+    site: config.siteId
+    list: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /sites/{site}/traffic-matching-lists/{list}
+          absentOn: [404]
+      # UniFi may return the items in any order, so observe lists them in spec order, lest order alone count as drift.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "type": steps.get.body.type,
+          "items": steps.get.body.items.map(i, i.type.endsWith("_RANGE")
+              ? string(i.start) + "-" + string(i.stop)
+              : string(i.value))
+        }.transformMap(k, v, k != "items" ? v : dyn(
+          spec.items.filter(i, i in v) + v.filter(i, !(i in spec.items))))
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /sites/{site}/traffic-matching-lists
+          body: >-
+            {
+              "type": spec.type,
+              "name": spec.name,
+              "items": spec.items.map(i, spec.type == "PORTS"
+                ? (i.contains("-")
+                  ? dyn({"type": "PORT_NUMBER_RANGE", "start": int(i.split("-")[0]), "stop": int(i.split("-")[1])})
+                  : dyn({"type": "PORT_NUMBER", "value": int(i)}))
+                : (i.contains("/")
+                  ? dyn({"type": "SUBNET", "value": i})
+                  : (i.contains("-")
+                    ? dyn({"type": "IP_ADDRESS_RANGE", "start": i.split("-")[0], "stop": i.split("-")[1]})
+                    : dyn({"type": "IP_ADDRESS", "value": i}))))
+            }
+      # UniFi assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.id
+    update:
+      steps:
+        # UniFi replaces the whole list, so the update sends every field.
+        - method: PUT
+          path: /sites/{site}/traffic-matching-lists/{list}
+          body: >-
+            {
+              "type": spec.type,
+              "name": spec.name,
+              "items": spec.items.map(i, spec.type == "PORTS"
+                ? (i.contains("-")
+                  ? dyn({"type": "PORT_NUMBER_RANGE", "start": int(i.split("-")[0]), "stop": int(i.split("-")[1])})
+                  : dyn({"type": "PORT_NUMBER", "value": int(i)}))
+                : (i.contains("/")
+                  ? dyn({"type": "SUBNET", "value": i})
+                  : (i.contains("-")
+                    ? dyn({"type": "IP_ADDRESS_RANGE", "start": i.split("-")[0], "stop": i.split("-")[1]})
+                    : dyn({"type": "IP_ADDRESS", "value": i}))))
+            }
+    delete:
+      steps:
+        - method: DELETE
+          path: /sites/{site}/traffic-matching-lists/{list}
+          accept: [404]

@@ -39,6 +39,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "UniFi DNS records"
     summary = "API key, site, record fields and identifiers on a UniFi gateway such as a UDM Pro."
   [[params.docs]]
+    file = "unifi-network"
+    title = "UniFi networks and firewall"
+    summary = "VLANs, zones, policies and lists of a UniFi gateway, named instead of identified, and the choice of a drift policy."
+  [[params.docs]]
     file = "composing-with-kro"
     title = "Composing with kro"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
@@ -104,6 +108,46 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "API key header"
     encoding = "JSON"
     calls = "One call per operation; UniFi assigns the record ID"
+  [[params.providers]]
+    id = "unifi-network"
+    category = "UniFi"
+    name = "Network"
+    descriptor = "providers/unifi/network.yaml"
+    example = "examples/unifi-network.yaml"
+    kro = "examples/kro/lab-network-rgd.yaml"
+    auth = "API key header"
+    encoding = "JSON"
+    calls = "The zone list to translate a name; a read before each update, which sends back the unmanaged settings"
+  [[params.providers]]
+    id = "unifi-zone"
+    category = "UniFi"
+    name = "Firewall zone"
+    descriptor = "providers/unifi/firewall-zone.yaml"
+    example = "examples/unifi-firewall-zone.yaml"
+    kro = "examples/kro/lab-network-rgd.yaml"
+    auth = "API key header"
+    encoding = "JSON"
+    calls = "The network list to translate names; a read before each update"
+  [[params.providers]]
+    id = "unifi-policy"
+    category = "UniFi"
+    name = "Firewall policy"
+    descriptor = "providers/unifi/firewall-policy.yaml"
+    example = "examples/unifi-firewall-policy.yaml"
+    kro = "examples/kro/lab-network-rgd.yaml"
+    auth = "API key header"
+    encoding = "JSON"
+    calls = "Zone, network and list lists to translate names, read only when the policy uses them"
+  [[params.providers]]
+    id = "unifi-list"
+    category = "UniFi"
+    name = "Traffic matching list"
+    descriptor = "providers/unifi/traffic-matching-list.yaml"
+    example = "examples/unifi-traffic-matching-list.yaml"
+    kro = "examples/kro/lab-network-rgd.yaml"
+    auth = "API key header"
+    encoding = "JSON"
+    calls = "One call per operation; UniFi assigns the list ID"
 
 [markup]
   [markup.highlight]
