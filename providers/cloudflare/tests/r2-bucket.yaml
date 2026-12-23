@@ -75,3 +75,23 @@ spec:
         - expect: {method: GET, path: /client/v4/accounts/acc-1/r2/buckets/acme-static}
           respond: {status: 400, body: {success: false, errors: [{code: 9106, message: Authentication failed (status 400)}]}}
       want: {error: "9106: Authentication failed"}
+
+    - name: discover the buckets of both jurisdictions
+      operation: discover
+      calls:
+        - expect: {"method": "GET", "path": "/client/v4/accounts/acc-1/r2/buckets?per_page=1000", "headers": {"cf-r2-jurisdiction": "default"}}
+          respond: {"status": 200, "body": {"success": true, "result": {"buckets": [{"name": "acme-static"}]}}}
+        - expect: {"method": "GET", "path": "/client/v4/accounts/acc-1/r2/buckets/acme-static", "headers": {"cf-r2-jurisdiction": "default"}}
+          respond: {"status": 200, "body": {"success": true, "result": {"name": "acme-static", "jurisdiction": "default", "storage_class": "Standard"}}}
+        - expect: {"method": "GET", "path": "/client/v4/accounts/acc-1/r2/buckets?per_page=1000", "headers": {"cf-r2-jurisdiction": "eu"}}
+          respond: {"status": 200, "body": {"success": true, "result": {"buckets": [{"name": "acme-eu"}]}}}
+        - expect: {"method": "GET", "path": "/client/v4/accounts/acc-1/r2/buckets/acme-eu", "headers": {"cf-r2-jurisdiction": "eu"}}
+          respond: {"status": 200, "body": {"success": true, "result": {"name": "acme-eu", "jurisdiction": "eu", "storage_class": "Standard"}}}
+      want:
+        discovered:
+          - id: "acme-static"
+            name: "acme-static"
+            forProvider: {"name": "acme-static", "storageClass": "Standard"}
+          - id: "acme-eu"
+            name: "acme-eu"
+            forProvider: {"name": "acme-eu", "jurisdiction": "eu", "storageClass": "Standard"}

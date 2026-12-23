@@ -19,6 +19,8 @@ const (
 	TestUpdate TestOperation = "update"
 	TestDelete TestOperation = "delete"
 	TestSync   TestOperation = "sync"
+	// TestDiscover runs the discovery of the resource: the listing calls, then one read per item.
+	TestDiscover TestOperation = "discover"
 )
 
 // ResourceTest holds the test cases of one resource descriptor.
@@ -88,7 +90,18 @@ type TestWant struct {
 	Observed map[string]any `json:"observed,omitempty"`
 	Absent   bool           `json:"absent,omitempty"`
 	Changed  []string       `json:"changed,omitempty"`
+	// Discovered lists the objects a discover case must find, in order.
+	Discovered []TestDiscovered `json:"discovered,omitempty"`
 	// Error is a substring of the expected error.
+	Error string `json:"error,omitempty"`
+}
+
+// TestDiscovered is one object a discover case must find.
+type TestDiscovered struct {
+	ID          string         `json:"id"`
+	Name        string         `json:"name,omitempty"`
+	ForProvider map[string]any `json:"forProvider,omitempty"`
+	// Error is a substring of the error of this object, which the other objects do not prevent.
 	Error string `json:"error,omitempty"`
 }
 
@@ -124,8 +137,17 @@ func (rt *ResourceTest) validate(resources map[string]*Resource) problems {
 // testCase checks the operation, the inputs and the expectations of one case.
 func (p *problems) testCase(path string, c *TestCase, r *Resource) {
 	op := c.Operation
-	if !slices.Contains([]TestOperation{TestRead, TestCreate, TestUpdate, TestDelete, TestSync}, op) {
-		p.add(path+".operation", "must be read, create, update, delete or sync")
+	if !slices.Contains([]TestOperation{TestRead, TestCreate, TestUpdate, TestDelete, TestSync, TestDiscover}, op) {
+		p.add(path+".operation", "must be read, create, update, delete, sync or discover")
+	}
+	if op == TestDiscover && r != nil && r.Spec.Discovery == nil {
+		p.add(path+".operation", "%s describes no discovery", r.Key())
+	}
+	if op == TestDiscover && (c.Spec != nil || c.ID != "") {
+		p.add(path, "spec and id do not apply to discover, which finds them")
+	}
+	if c.Want.Discovered != nil && op != TestDiscover {
+		p.add(path+".want.discovered", "only applies to discover")
 	}
 	if (len(c.Changed) > 0 || c.Observed != nil) && op != TestUpdate {
 		p.add(path, "changed and observed only apply to update")

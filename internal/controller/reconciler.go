@@ -422,28 +422,7 @@ func (r *Reconciler) deleteExternal(ctx context.Context, m managed) (string, err
 
 // prepare resolves the ProviderConfig and its credentials, then builds the expression variables.
 func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error) {
-	name := m.providerConfigRef()
-	pc := &unstructured.Unstructured{}
-	pc.SetGroupVersionKind(api.ProviderConfigGVK)
-	if err := r.client.Get(ctx, client.ObjectKey{Name: name}, pc); err != nil {
-		if apierrors.IsNotFound(err) {
-			return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q not found", name)
-		}
-		return engine.Call{}, err
-	}
-	spec, err := providerConfigSpec(pc)
-	switch {
-	case err != nil:
-		return engine.Call{}, permanent(reasonProviderConfig, "%w", err)
-	case spec.Provider != r.resource.Spec.Provider:
-		return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q is for provider %q, not %q", name, spec.Provider, r.resource.Spec.Provider)
-	case !spec.Allows(m.obj.GetNamespace()):
-		return engine.Call{}, permanent(reasonProviderConfig, "ProviderConfig %q does not allow namespace %q", name, m.obj.GetNamespace())
-	}
-	if err := r.checkAddress(name, spec); err != nil {
-		return engine.Call{}, err
-	}
-	creds, err := r.creds.get(ctx, pc, spec, r.resource.Provider().Spec.Auth.Type)
+	call, spec, err := connect(ctx, r.client, r.creds, r.resource, m.providerConfigRef(), m.obj.GetNamespace())
 	if err != nil {
 		return engine.Call{}, err
 	}
@@ -451,16 +430,51 @@ func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error
 	if err != nil {
 		return engine.Call{}, err
 	}
+	call.Vars = m.vars(desired, spec.Values)
+	return call, nil
+}
+
+// connect resolves the ProviderConfig name for a resource kind in namespace: the base call carries its address and credentials.
+func connect(ctx context.Context, reader client.Reader, creds *credentialStore, res *descriptor.Resource, name, namespace string) (engine.Call, api.ProviderConfigSpec, error) {
+	pc := &unstructured.Unstructured{}
+	pc.SetGroupVersionKind(api.ProviderConfigGVK)
+	if err := reader.Get(ctx, client.ObjectKey{Name: name}, pc); err != nil {
+		if apierrors.IsNotFound(err) {
+			return engine.Call{}, api.ProviderConfigSpec{}, permanent(reasonProviderConfig, "ProviderConfig %q not found", name)
+		}
+		return engine.Call{}, api.ProviderConfigSpec{}, err
+	}
+	spec, err := providerConfigSpec(pc)
+	switch {
+	case err != nil:
+		return engine.Call{}, spec, permanent(reasonProviderConfig, "%w", err)
+	case spec.Provider != res.Spec.Provider:
+		return engine.Call{}, spec, permanent(reasonProviderConfig, "ProviderConfig %q is for provider %q, not %q", name, spec.Provider, res.Spec.Provider)
+	case !spec.Allows(namespace):
+		return engine.Call{}, spec, permanent(reasonProviderConfig, "ProviderConfig %q does not allow namespace %q", name, namespace)
+	}
+	if err := checkAddress(res, name, spec); err != nil {
+		return engine.Call{}, spec, err
+	}
+	values, err := creds.get(ctx, pc, spec, res.Provider().Spec.Auth.Type)
+	if err != nil {
+		return engine.Call{}, spec, err
+	}
 	return engine.Call{
-		Resource: r.resource, Credentials: creds, LimiterKey: name, Vars: m.vars(desired, spec.Values),
+		Resource: res, Credentials: values, LimiterKey: name,
 		Endpoint: spec.Endpoint, InsecureTLS: spec.InsecureSkipTLSVerify,
-	}, nil
+	}, spec, nil
 }
 
 // checkAddress lets only a self-hosted provider take its address, and its trust in a certificate, from the ProviderConfig.
 func (r *Reconciler) checkAddress(name string, spec api.ProviderConfigSpec) error {
-	provider := r.resource.Spec.Provider
-	switch selfHosted := r.resource.Provider().Spec.SelfHosted; {
+	return checkAddress(r.resource, name, spec)
+}
+
+// checkAddress lets only a self-hosted provider take its address, and its trust in a certificate, from the ProviderConfig.
+func checkAddress(res *descriptor.Resource, name string, spec api.ProviderConfigSpec) error {
+	provider := res.Spec.Provider
+	switch selfHosted := res.Provider().Spec.SelfHosted; {
 	case selfHosted && spec.Endpoint == "":
 		return permanent(reasonProviderConfig, "ProviderConfig %q needs endpoint: provider %q is self-hosted", name, provider)
 	case !selfHosted && spec.Endpoint != "":

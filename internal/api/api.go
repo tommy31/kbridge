@@ -4,6 +4,7 @@ package api
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -30,6 +31,25 @@ const (
 	AnnotationCreatePending = "kbridge.io/external-create-pending"
 	// AnnotationAllowExport is the opt-in of a Secret owner: without it, no managed resource can export the Secret.
 	AnnotationAllowExport = "kbridge.io/allow-export"
+	// LabelDiscoveredBy names the ProviderConfig whose discovery created a managed resource.
+	LabelDiscoveredBy = "kbridge.io/discovered-by"
+	// AnnotationDiscoveryHash records the discovery settings a discovery workload runs with.
+	AnnotationDiscoveryHash = "kbridge.io/discovery-hash"
+)
+
+// A ProviderConfig runs its discovery in one of these modes.
+const (
+	// DiscoveryOnce runs one Job, again only when the discovery settings change.
+	DiscoveryOnce = "Once"
+	// DiscoveryContinuous runs a Deployment that looks for new external objects at every interval.
+	DiscoveryContinuous = "Continuous"
+)
+
+// Discovery defaults keep the external objects safe: drift is reported, never reverted, and deletion leaves them in place.
+const (
+	DefaultDiscoveryInterval = 10 * time.Minute
+	MinDiscoveryInterval     = time.Minute
+	DefaultDiscoveryDrift    = "Alert"
 )
 
 // A managed resource follows one of these deletion policies.
@@ -64,6 +84,50 @@ type ProviderConfigSpec struct {
 	// InsecureSkipTLSVerify accepts the self-signed certificate of a self-hosted provider.
 	InsecureSkipTLSVerify bool              `json:"insecureSkipTLSVerify,omitempty"`
 	Values                map[string]string `json:"values,omitempty"`
+	// Discovery creates a managed resource for each external object that exists.
+	Discovery *DiscoverySpec `json:"discovery,omitempty"`
+}
+
+// DiscoverySpec says how and where the external objects of a ProviderConfig become managed resources.
+type DiscoverySpec struct {
+	Mode string `json:"mode"`
+	// Namespace receives the managed resources; the ProviderConfig must allow it.
+	Namespace string `json:"namespace"`
+	// Resources lists the resource names of the provider to discover, such as virtual-machine; empty means all.
+	Resources []string `json:"resources,omitempty"`
+	// Interval separates two passes in Continuous mode.
+	Interval       string `json:"interval,omitempty"`
+	DriftPolicy    string `json:"driftPolicy,omitempty"`
+	DeletionPolicy string `json:"deletionPolicy,omitempty"`
+}
+
+// IntervalOrDefault returns the interval between two passes; an invalid value is rejected by the CRD schema.
+func (d DiscoverySpec) IntervalOrDefault() time.Duration {
+	if v, err := time.ParseDuration(d.Interval); err == nil && v >= MinDiscoveryInterval {
+		return v
+	}
+	return DefaultDiscoveryInterval
+}
+
+// DriftPolicyOrDefault returns the drift policy of the discovered resources.
+func (d DiscoverySpec) DriftPolicyOrDefault() string {
+	if d.DriftPolicy != "" {
+		return d.DriftPolicy
+	}
+	return DefaultDiscoveryDrift
+}
+
+// DeletionPolicyOrDefault returns the deletion policy of the discovered resources, Orphan unless set.
+func (d DiscoverySpec) DeletionPolicyOrDefault() string {
+	if d.DeletionPolicy != "" {
+		return d.DeletionPolicy
+	}
+	return DeletionOrphan
+}
+
+// Includes reports whether discovery covers the named resource of the provider.
+func (d DiscoverySpec) Includes(resource string) bool {
+	return len(d.Resources) == 0 || slices.Contains(d.Resources, resource)
 }
 
 // CredentialsSpec says where the credentials of a ProviderConfig come from.

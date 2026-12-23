@@ -120,3 +120,16 @@ spec:
           respond:
             status: 404
             body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}
+
+    - name: discover the lists
+      operation: discover
+      calls:
+        - expect: {"method": "GET", "path": "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists?limit=200"}
+          respond: {"status": 200, "body": {"offset": 0, "limit": 200, "count": 1, "totalCount": 1, "data": [{"type": "IPV4_ADDRESSES", "id": "bf46122b-2055-4a99-a270-0cf018556b50", "name": "VPN external", "items": [{"type": "SUBNET", "value": "192.168.11.0/24"}, {"type": "SUBNET", "value": "192.168.12.0/24"}]}]}}
+        - expect: {"method": "GET", "path": "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/traffic-matching-lists/bf46122b-2055-4a99-a270-0cf018556b50"}
+          respond: {"status": 200, "body": {"type": "IPV4_ADDRESSES", "id": "bf46122b-2055-4a99-a270-0cf018556b50", "name": "VPN external", "items": [{"type": "SUBNET", "value": "192.168.11.0/24"}, {"type": "SUBNET", "value": "192.168.12.0/24"}]}}
+      want:
+        discovered:
+          - id: "bf46122b-2055-4a99-a270-0cf018556b50"
+            name: "VPN external"
+            forProvider: {"name": "VPN external", "type": "IPV4_ADDRESSES", "items": ["192.168.11.0/24", "192.168.12.0/24"]}

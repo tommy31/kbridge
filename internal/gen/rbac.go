@@ -21,6 +21,25 @@ var namespaceRules = []rbacv1.PolicyRule{
 	{APIGroups: []string{""}, Resources: []string{"events"}, Verbs: []string{"create", "patch"}},
 }
 
+// discoveryRules let the controller read its own pod and run the discovery Jobs and Deployments next to it.
+var discoveryRules = []rbacv1.PolicyRule{
+	{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get"}},
+	{APIGroups: []string{"batch"}, Resources: []string{"jobs"}, Verbs: []string{"get", "create", "delete"}},
+	{APIGroups: []string{"apps"}, Resources: []string{"deployments"}, Verbs: []string{"get", "create", "update", "delete"}},
+}
+
+// discoverable reports whether a resource describes a discovery.
+func discoverable(r *descriptor.Resource) bool { return r.Spec.Discovery != nil }
+
+// roleRules adds the discovery workloads only when an enabled resource can be discovered.
+func roleRules(set *descriptor.Set) []rbacv1.PolicyRule {
+	rules := slices.Clone(namespaceRules)
+	if slices.ContainsFunc(set.Resources, discoverable) {
+		rules = append(rules, discoveryRules...)
+	}
+	return rules
+}
+
 // rbac returns the cluster-wide and namespaced permissions of the controller and their bindings.
 func rbac(set *descriptor.Set, opts Options) []runtime.Object {
 	subjects := []rbacv1.Subject{{Kind: "ServiceAccount", Name: opts.ServiceAccount, Namespace: opts.Namespace}}
@@ -35,7 +54,7 @@ func rbac(set *descriptor.Set, opts Options) []runtime.Object {
 	return []runtime.Object{
 		&rbacv1.ClusterRole{TypeMeta: typeMeta("ClusterRole"), ObjectMeta: meta, Rules: clusterRules(set)},
 		&rbacv1.ClusterRoleBinding{TypeMeta: typeMeta("ClusterRoleBinding"), ObjectMeta: meta, RoleRef: ref("ClusterRole"), Subjects: subjects},
-		&rbacv1.Role{TypeMeta: typeMeta("Role"), ObjectMeta: namespaced, Rules: namespaceRules},
+		&rbacv1.Role{TypeMeta: typeMeta("Role"), ObjectMeta: namespaced, Rules: roleRules(set)},
 		&rbacv1.RoleBinding{TypeMeta: typeMeta("RoleBinding"), ObjectMeta: namespaced, RoleRef: ref("Role"), Subjects: subjects},
 	}
 }
@@ -44,9 +63,13 @@ func rbac(set *descriptor.Set, opts Options) []runtime.Object {
 func clusterRules(set *descriptor.Set) []rbacv1.PolicyRule {
 	crdNames := []string{api.ProviderConfigCRD}
 	byGroup := map[string][]string{}
+	creatable := map[string][]string{}
 	for _, r := range set.Resources {
 		c := r.Spec.CRD
 		byGroup[c.Group] = append(byGroup[c.Group], api.Plural(c.Kind))
+		if discoverable(r) {
+			creatable[c.Group] = append(creatable[c.Group], api.Plural(c.Kind))
+		}
 		crdNames = append(crdNames, api.CRDName(c.Kind, c.Group))
 	}
 	var rules []rbacv1.PolicyRule
@@ -57,6 +80,10 @@ func clusterRules(set *descriptor.Set) []rbacv1.PolicyRule {
 			rbacv1.PolicyRule{APIGroups: []string{group}, Resources: suffixed(plurals, "/status"), Verbs: []string{"get", "update", "patch"}},
 			rbacv1.PolicyRule{APIGroups: []string{group}, Resources: suffixed(plurals, "/finalizers"), Verbs: []string{"update"}},
 		)
+		// Discovery creates the managed resources of the kinds that describe one, and only those.
+		if names := creatable[group]; len(names) > 0 {
+			rules = append(rules, rbacv1.PolicyRule{APIGroups: []string{group}, Resources: slices.Sorted(slices.Values(names)), Verbs: []string{"create"}})
+		}
 	}
 	if slices.ContainsFunc(set.Resources, func(r *descriptor.Resource) bool { return len(r.Spec.SecretRefs) > 0 }) {
 		// Values referenced by secretRefs live in the namespace of each resource, hence a cluster-wide get, without list or watch.

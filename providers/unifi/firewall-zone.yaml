@@ -86,3 +86,13 @@ spec:
         - method: DELETE
           path: /sites/{site}/firewall/zones/{zone}
           accept: [404]
+  # Discovery takes over the zones that a user created, not the built-in ones such as Internal.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /sites/{site}/firewall/zones?limit=200
+    items: 'steps.list.body.data.filter(o, o.?metadata.?origin.orValue("USER_DEFINED") == "USER_DEFINED").map(o, {"zoneId": o.id})'
+    id: spec.zoneId
+    forProvider: '{"name": observed.name, ?"networks": size(observed.networks) > 0 ? optional.of(observed.networks) : optional.none()}'
+    name: observed.name

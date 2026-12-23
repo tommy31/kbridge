@@ -115,3 +115,18 @@ spec:
         - expect: {method: DELETE, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08}
           respond: {status: 404, body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}}
       want: {}
+
+    - name: discover the records of the types that the descriptor manages
+      operation: discover
+      calls:
+        - expect: {"method": "GET", "path": "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies?limit=200"}
+          respond: {"status": 200, "body": {"offset": 0, "limit": 200, "count": 2, "totalCount": 2, "data": [{"type": "A_RECORD", "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08", "enabled": true, "metadata": {"origin": "USER_DEFINED"}, "domain": "nas.home.arpa", "ipv4Address": "192.168.1.10", "ttlSeconds": 300}, {"type": "SRV_RECORD", "id": "597f6eca-6276-4993-bfeb-53cbbbba6f08", "enabled": true, "metadata": {"origin": "USER_DEFINED"}, "domain": "_sip._tcp.home.arpa"}]}}
+        - expect: {"method": "GET", "path": "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/497f6eca-6276-4993-bfeb-53cbbbba6f08"}
+          respond: {"status": 200, "body": {"type": "A_RECORD", "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08", "enabled": true, "metadata": {"origin": "USER_DEFINED"}, "domain": "nas.home.arpa", "ipv4Address": "192.168.1.10", "ttlSeconds": 300}}
+        - expect: {"method": "GET", "path": "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/dns/policies/597f6eca-6276-4993-bfeb-53cbbbba6f08"}
+          respond: {"status": 200, "body": {"type": "SRV_RECORD", "id": "597f6eca-6276-4993-bfeb-53cbbbba6f08", "enabled": true, "metadata": {"origin": "USER_DEFINED"}, "domain": "_sip._tcp.home.arpa"}}
+      want:
+        discovered:
+          - id: "497f6eca-6276-4993-bfeb-53cbbbba6f08"
+            name: "nas.home.arpa-a-497f6eca"
+            forProvider: {"name": "nas.home.arpa", "type": "A", "content": "192.168.1.10", "ttl": 300, "enabled": true}

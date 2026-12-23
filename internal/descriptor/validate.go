@@ -95,9 +95,47 @@ func (r *Resource) validate(env *cel.Env, providers map[string]*Provider) proble
 	p.drift("spec.drift", &s.Drift)
 	r.checkSecretRefs(&p)
 	p.operations(env, "spec.operations", &s.Operations, append(mutableFields(s.CRD), s.SecretRefs...))
+	r.validateDiscovery(env, &p)
 	r.checkPlaceholders(&p)
 	r.checkSecretUse(&p)
 	return p
+}
+
+// validateDiscovery checks the listing calls and compiles the expressions that turn their results into managed resources.
+func (r *Resource) validateDiscovery(env *cel.Env, p *problems) {
+	d := r.Spec.Discovery
+	if d == nil {
+		return
+	}
+	const path = "spec.discovery"
+	if d.Endpoint != "" {
+		if r.provider != nil && r.provider.Spec.SelfHosted {
+			p.add(path+".endpoint", "not allowed for a self-hosted provider, whose ProviderConfig gives the address")
+		}
+		d.endpoint = p.endpoint(path+".endpoint", d.Endpoint)
+	}
+	if d.Scope != nil {
+		if len(d.Scope.Steps) > 0 {
+			p.steps(env, path+".scope.steps", d.Scope.Steps, false)
+		}
+		p.noWait(path+".scope.steps", d.Scope.Steps)
+		p.requireExpr(env, path+".scope.items", d.Scope.Items, cel.DynType)
+	}
+	p.steps(env, path+".steps", d.Steps, false)
+	p.noWait(path+".steps", d.Steps)
+	p.requireExpr(env, path+".items", d.Items, cel.DynType)
+	p.expr(env, path+".id", d.ID, cel.StringType)
+	p.requireExpr(env, path+".forProvider", d.ForProvider, cel.DynType)
+	p.expr(env, path+".name", d.Name, cel.StringType)
+}
+
+// noWait rejects waits, because listing starts no asynchronous work.
+func (p *problems) noWait(path string, steps []Step) {
+	for i := range steps {
+		if steps[i].Wait != nil {
+			p.add(fmt.Sprintf("%s[%d].wait", path, i), "not allowed in discovery steps")
+		}
+	}
 }
 
 // header checks the apiVersion and name shared by every document.
@@ -435,6 +473,24 @@ func (r *Resource) checkPlaceholders(p *problems) {
 			}
 		}
 	}
+	if d := r.Spec.Discovery; d != nil {
+		if d.endpoint != nil {
+			// The scope steps use the endpoint too, and they have no spec.
+			r.checkDiscoveryPath(p, "spec.discovery.endpoint", d.endpoint, d.Scope != nil && len(d.Scope.Steps) == 0)
+		}
+		if d.Scope != nil {
+			for i, s := range d.Scope.Steps {
+				if s.path != nil {
+					r.checkDiscoveryPath(p, fmt.Sprintf("spec.discovery.scope.steps[%d].path", i), s.path, false)
+				}
+			}
+		}
+		for i, s := range d.Steps {
+			if s.path != nil {
+				r.checkDiscoveryPath(p, fmt.Sprintf("spec.discovery.steps[%d].path", i), s.path, d.Scope != nil)
+			}
+		}
+	}
 	for _, op := range r.stepLists() {
 		for i, s := range op.steps {
 			if s.path == nil {
@@ -458,6 +514,23 @@ func (r *Resource) checkPath(p *problems, at string, t *Template, create bool, e
 			p.add(at, "{id} is not available during create")
 		case name != "id" && !isParam && !isExtra:
 			p.add(at, "unknown placeholder {%s}", name)
+		}
+	}
+}
+
+// checkDiscoveryPath allows only the params that a listing call can fill: never id, and spec only within a scope.
+func (r *Resource) checkDiscoveryPath(p *problems, at string, t *Template, spec bool) {
+	for _, name := range t.Params() {
+		param, isParam := r.Spec.Params[name]
+		switch {
+		case name == "id":
+			p.add(at, "{id} is not available during discovery")
+		case !isParam:
+			p.add(at, "unknown placeholder {%s}", name)
+		case param.uses("id"):
+			p.add(at, "placeholder {%s} reads id, which discovery does not have", name)
+		case param.uses("spec") && !spec:
+			p.add(at, "placeholder {%s} reads spec, which only the listing steps of a scope have", name)
 		}
 	}
 }
@@ -511,6 +584,22 @@ func (r *Resource) checkSecretUse(p *problems) {
 	checkMap("spec.authParams", s.AuthParams)
 	check("spec.operations.read.observe", s.Operations.Read.Observe)
 	check("spec.operations.create.id", s.Operations.Create.ID)
+	if d := s.Discovery; d != nil {
+		checkMap("spec.discovery", map[string]*Expr{"items": d.Items, "id": d.ID, "forProvider": d.ForProvider, "name": d.Name})
+		lists := map[string][]Step{"spec.discovery.steps": d.Steps}
+		if d.Scope != nil {
+			check("spec.discovery.scope.items", d.Scope.Items)
+			lists["spec.discovery.scope.steps"] = d.Scope.Steps
+		}
+		for path, steps := range lists {
+			for i, st := range steps {
+				at := fmt.Sprintf("%s[%d]", path, i)
+				check(at+".when", st.When)
+				check(at+".body", st.Body)
+				checkMap(at+".headers", st.Headers)
+			}
+		}
+	}
 	for _, op := range r.stepLists() {
 		for i, st := range op.steps {
 			at := fmt.Sprintf("spec.operations.%s.steps[%d]", op.name, i)

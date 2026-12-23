@@ -122,3 +122,34 @@ spec:
         - method: DELETE
           path: /zones/{zone}/dns_records/{record}
           accept: [404]
+  # Discovery takes over the records of every zone that the token can read.
+  discovery:
+    scope:
+      steps:
+        - name: zones
+          method: GET
+          path: /zones?per_page=50
+      items: 'steps.zones.body.result.map(z, {"zoneId": z.id})'
+    steps:
+      - name: records
+        method: GET
+        path: /zones/{zone}/dns_records?per_page=5000
+    # The other record types have no kind in this descriptor.
+    items: >-
+      steps.records.body.result.filter(r, r.type in ["A", "AAAA", "CNAME", "TXT", "MX", "NS"])
+        .map(r, {"zoneId": spec.zoneId, "recordId": r.id})
+    id: spec.recordId
+    # Cloudflare returns null for an unset comment or priority.
+    forProvider: >-
+      {
+        "zoneId": spec.zoneId,
+        "name": observed.name,
+        "type": observed.type,
+        "content": observed.content,
+        "ttl": observed.ttl,
+        "proxied": observed.proxied,
+        ?"priority": observed.?priority.optFlatMap(p, p == null ? optional.none() : optional.of(p)),
+        ?"comment": observed.?comment.optFlatMap(c, c == null ? optional.none() : optional.of(c))
+      }
+    # Several records can share a name and a type, so the start of the identifier tells them apart.
+    name: 'observed.name + "-" + observed.type.lowerAscii() + "-" + id.substring(0, 8)'

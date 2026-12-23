@@ -43,6 +43,8 @@ type Call struct {
 	Vars       descriptor.Vars
 	// pathValues fills the placeholders that a wait takes from the response of its step.
 	pathValues map[string]string
+	// endpoint replaces the resource endpoint, for the listing calls of a discovery.
+	endpoint *descriptor.Template
 }
 
 // Observation is the outcome of a read operation.

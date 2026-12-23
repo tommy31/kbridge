@@ -69,9 +69,10 @@ func runCase(ctx context.Context, r *descriptor.Resource, spec *descriptor.Resou
 
 // outcome is what an operation produced.
 type outcome struct {
-	id      string
-	obs     engine.Observation
-	changed []string
+	id         string
+	obs        engine.Observation
+	changed    []string
+	discovered []engine.Discovered
 }
 
 // operate runs the operation of a case with the real engine.
@@ -89,6 +90,8 @@ func operate(ctx context.Context, e *engine.Engine, call engine.Call, op descrip
 		err = e.Delete(ctx, call)
 	case descriptor.TestSync:
 		out, err = syncOnce(ctx, e, call)
+	case descriptor.TestDiscover:
+		out.discovered, err = e.Discover(ctx, call)
 	}
 	return out, err
 }
@@ -164,6 +167,43 @@ func expectations(want descriptor.TestWant, got outcome, err error) []string {
 	}
 	if want.Changed != nil && !slices.Equal(got.changed, want.Changed) {
 		problems = append(problems, fmt.Sprintf("changed %v, want %v", got.changed, want.Changed))
+	}
+	if want.Discovered != nil {
+		problems = append(problems, discoveredProblems(want.Discovered, got.discovered)...)
+	}
+	return problems
+}
+
+// discoveredProblems compares the objects a discovery found with those expected, in order.
+func discoveredProblems(want []descriptor.TestDiscovered, got []engine.Discovered) []string {
+	var problems []string
+	if len(got) != len(want) {
+		ids := make([]string, len(got))
+		for i, g := range got {
+			ids[i] = g.ID
+		}
+		return []string{fmt.Sprintf("discovered %d object(s) %v, want %d", len(got), ids, len(want))}
+	}
+	for i, w := range want {
+		g := got[i]
+		at := fmt.Sprintf("discovered[%d]", i)
+		switch {
+		case g.ID != w.ID:
+			problems = append(problems, fmt.Sprintf("%s: id %q, want %q", at, g.ID, w.ID))
+		case w.Error != "":
+			if g.Err == nil || !strings.Contains(g.Err.Error(), w.Error) {
+				problems = append(problems, fmt.Sprintf("%s: error %v, want one containing %q", at, g.Err, w.Error))
+			}
+		case g.Err != nil:
+			problems = append(problems, fmt.Sprintf("%s: unexpected error: %v", at, g.Err))
+		default:
+			if w.Name != "" && g.Name != w.Name {
+				problems = append(problems, fmt.Sprintf("%s: name %q, want %q", at, g.Name, w.Name))
+			}
+			if w.ForProvider != nil && !engine.Equal(w.ForProvider, g.ForProvider) {
+				problems = append(problems, fmt.Sprintf("%s: forProvider %s, want %s", at, show(g.ForProvider), show(w.ForProvider)))
+			}
+		}
 	}
 	return problems
 }

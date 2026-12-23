@@ -466,7 +466,7 @@ func TestResourceTestValidation(t *testing.T) {
 		{"endpoint", "  config: {region: eu}\n", "  config: {region: eu}\n  endpoint: https://api.acme.test\n", "spec.endpoint: is required for a self-hosted provider, and only for one"},
 		{"strict", "  config: {region: eu}\n", "  config: {region: eu}\n  extra: 1\n", "unknown field"},
 		{"name", "    - name: read\n", "    - name: ' '\n", "spec.cases[0].name: is required"},
-		{"operation", "operation: read", "operation: list", "must be read, create, update, delete or sync"},
+		{"operation", "operation: read", "operation: list", "must be read, create, update, delete, sync or discover"},
 		{"changed outside update", "      id: w1\n", "      id: w1\n      changed: [size]\n", "changed and observed only apply to update"},
 		{"want id", "want: {observed: {size: 1}}", "want: {id: w1}", "want.id: only applies to create and sync"},
 		{"want observed", "operation: read", "operation: delete", "observed and absent only apply to read and sync"},

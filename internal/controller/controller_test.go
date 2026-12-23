@@ -42,6 +42,7 @@ const (
 	controllerNamespace = "kbridge"
 	testNamespace       = "web"
 	waitTimeout         = 30 * time.Second
+	testImage           = "registry.example/kbridge:test"
 )
 
 var (
@@ -150,7 +151,10 @@ func startManager(cfg *rest.Config, set *descriptor.Set, stops *[]func()) error 
 		close(done)
 		return err
 	}
-	opts := Options{Namespace: controllerNamespace, Workers: 2, Transport: cloud.transport(), InsecureTransport: cloud.transport(), CredentialsTTL: time.Minute}
+	opts := Options{
+		Namespace: controllerNamespace, Workers: 2, Transport: cloud.transport(), InsecureTransport: cloud.transport(), CredentialsTTL: time.Minute,
+		Discovery: &WorkloadOptions{Image: testImage, ServiceAccount: "kbridge", Args: []string{"--descriptors=/providers"}},
+	}
 	if err := Setup(mgr, set, opts); err != nil {
 		close(done)
 		return err

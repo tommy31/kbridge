@@ -16,6 +16,7 @@ A `ProviderConfig` (cluster-scoped, `kbridge.io/v1alpha1`) connects one provider
 | `spec.credentials.stsRegion` | with `WebIdentity` or `assumeRoleARN` | Region of the STS endpoint. kbridge never guesses it. |
 | `spec.endpoint` | for a self-hosted provider | Base URL of the API, such as `https://192.168.1.1/proxy/network/integration/v1`: HTTPS, without query or final slash. Only a provider whose descriptor sets `selfHosted` takes it. |
 | `spec.insecureSkipTLSVerify` | no | `true` accepts any certificate from the API. Only for a self-hosted provider. See [Self-hosted APIs](#self-hosted-apis). |
+| `spec.discovery` | no | Creates a managed resource for each external object that exists and has none. See [Discovering existing objects](discovery.md). |
 | `spec.values` | no | String values exposed to descriptor expressions as `config`, for example the Cloudflare `accountId`. |
 
 Secret keys by provider authentication type:
@@ -200,6 +201,8 @@ To adopt the object, set its identifier as the external name. For S3 and R2 buck
 kubectl -n web annotate buckets.s3.aws.kbridge.io media kbridge.io/external-name=acme-web-media
 ```
 
+[Discovery](discovery.md) writes such resources for you, from the objects that exist.
+
 kbridge then converges the object to the spec. With `deletionPolicy: Delete`, it also deletes the object when the resource is deleted.
 
 ## Interrupted creates
@@ -237,6 +240,7 @@ Alert on `kbridge_resources_drifted > 0` and on `increase(kbridge_drift_detected
 
 - Credentials live only in Secrets of the controller namespace.
 - When an enabled kind has write-only values (`secretRefs`, such as the Cloudflare Secrets Store secret), the controller can `get` Secrets in every namespace. It reads only the Secret a resource names, in the namespace of that resource, without a cache, and sends a value only if the Secret carries `kbridge.io/allow-export: "true"`. The annotation lets the owner of a Secret decide: someone allowed to create a resource but not to read the Secret cannot export it. Without such a kind, the controller can `get` Secrets of its own namespace only.
+- With a kind that describes a discovery, the controller can create resources of that kind in every namespace, and manage Jobs and Deployments in its own. Discovery creates resources only in the namespace that the `ProviderConfig` names, which `allowedNamespaces` must hold.
 - `allowedNamespaces` decides which application namespaces may spend a `ProviderConfig`'s credentials.
 - Requests go over HTTPS, only to hosts that the provider's `allowedHosts` patterns match, or to the host of the `ProviderConfig` endpoint for a self-hosted provider. kbridge verifies certificates unless such a `ProviderConfig` sets `insecureSkipTLSVerify`. Redirects are never followed, and responses are capped at 4 MiB.
 - Logs, events and conditions never contain secret values or field values.

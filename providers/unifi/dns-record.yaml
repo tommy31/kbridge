@@ -119,3 +119,23 @@ spec:
         - method: DELETE
           path: /sites/{site}/dns/policies/{policy}
           accept: [404]
+  # Discovery takes over the records that a user created, not those of the console.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /sites/{site}/dns/policies?limit=200
+    items: 'steps.list.body.data.filter(o, o.?metadata.?origin.orValue("USER_DEFINED") == "USER_DEFINED").map(o, {"recordId": o.id})'
+    id: spec.recordId
+    # The other record types have no kind in this descriptor.
+    forProvider: >-
+      observed.type in ["A", "AAAA", "CNAME", "TXT", "MX"] ? dyn({
+        "name": observed.name,
+        "type": observed.type,
+        "content": observed.content,
+        ?"ttl": observed.?ttl,
+        ?"priority": observed.?priority,
+        "enabled": observed.enabled
+      }) : dyn(null)
+    # Several records can share a name and a type, so the start of the identifier tells them apart.
+    name: 'observed.name + "-" + observed.type.lowerAscii() + "-" + id.substring(0, 8)'

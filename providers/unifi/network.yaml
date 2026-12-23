@@ -213,3 +213,15 @@ spec:
         - method: DELETE
           path: /sites/{site}/networks/{network}
           accept: [404]
+  # Discovery takes over the networks that a user created and that the gateway routes: the others have no IPv4 settings.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /sites/{site}/networks?limit=200
+    # A zone in the item makes the read name the zone of the network.
+    items: 'steps.list.body.data.filter(o, o.management == "GATEWAY" && o.?metadata.?origin.orValue("USER_DEFINED") == "USER_DEFINED").map(o, {"networkId": o.id, "zone": ""})'
+    id: spec.networkId
+    # The read keeps the DHCP mode only, so the other DHCP settings stay unmanaged.
+    forProvider: 'observed.transformMapEntry(k, v, k == "zone" && string(v) == "" ? {} : {k: v})'
+    name: observed.name

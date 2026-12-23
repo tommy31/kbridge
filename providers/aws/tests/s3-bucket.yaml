@@ -133,3 +133,27 @@ spec:
         - expect: {method: DELETE, path: /}
           respond: {status: 403}
       want: {error: "403"}
+
+    - name: discover the buckets of the account in their own region
+      operation: discover
+      calls:
+        - expect: {"method": "GET", "path": "/?max-buckets=10000", "host": "s3.us-east-1.amazonaws.com"}
+          respond: {"status": 200, "body": "<ListAllMyBucketsResult><Buckets><Bucket><Name>acme-media</Name><BucketRegion>eu-west-3</BucketRegion></Bucket></Buckets></ListAllMyBucketsResult>"}
+        - expect: {"method": "HEAD", "path": "/", "host": "acme-media.s3.eu-west-3.amazonaws.com"}
+          respond: {"status": 200, "headers": {"x-amz-bucket-region": "eu-west-3"}}
+        - expect: {"method": "GET", "path": "/?versioning=", "host": "acme-media.s3.eu-west-3.amazonaws.com"}
+          respond: {"status": 200, "body": "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>"}
+        - expect: {"method": "GET", "path": "/?tagging=", "host": "acme-media.s3.eu-west-3.amazonaws.com"}
+          respond: {"status": 200, "body": "<Tagging><TagSet><Tag><Key>team</Key><Value>sre</Value></Tag></TagSet></Tagging>"}
+      want:
+        discovered:
+          - id: "acme-media"
+            name: "acme-media"
+            forProvider: {"name": "acme-media", "region": "eu-west-3", "versioning": "Enabled", "tags": {"team": "sre"}}
+
+    - name: discover nothing in an account without a bucket
+      operation: discover
+      calls:
+        - expect: {method: GET, host: s3.us-east-1.amazonaws.com, path: "/?max-buckets=10000"}
+          respond: {status: 200, body: "<ListAllMyBucketsResult><Buckets/></ListAllMyBucketsResult>"}
+      want: {discovered: []}

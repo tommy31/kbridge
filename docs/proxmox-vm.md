@@ -58,6 +58,10 @@ pveum user token add kbridge@pve kbridge --privsep 0
 
 `VM.Audit` lets kbridge see the guests: without it every guest looks absent and creates fail. Store the token secret that the last command prints in the Secret of [Setup](#setup).
 
+## Existing guests
+
+kbridge can create the resources of the guests that the cluster already runs, without starting, stopping or changing them: see [Discovering existing objects](discovery.md).
+
 ## Guest fields
 
 | Field | Required | Mutable | Description |

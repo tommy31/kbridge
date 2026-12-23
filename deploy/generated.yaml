@@ -33,7 +33,9 @@ spec:
                 description: Namespaces allowed to use this ProviderConfig; "*" allows
                   all.
                 items:
+                  maxLength: 63
                   type: string
+                maxItems: 1024
                 minItems: 1
                 type: array
               credentials:
@@ -69,6 +71,60 @@ spec:
                 - message: stsRegion is required for WebIdentity and assumeRoleARN
                   rule: '!(self.source == ''WebIdentity'' || has(self.assumeRoleARN))
                     || has(self.stsRegion)'
+              discovery:
+                description: Creates a managed resource for each external object that
+                  exists and has none yet.
+                properties:
+                  deletionPolicy:
+                    description: Deletion policy of the managed resources that discovery
+                      creates. Default Orphan, which never deletes a discovered object.
+                    enum:
+                    - Delete
+                    - Orphan
+                    type: string
+                  driftPolicy:
+                    description: Drift policy of the managed resources that discovery
+                      creates. Default Alert.
+                    enum:
+                    - Reapply
+                    - Alert
+                    - Ignore
+                    type: string
+                  interval:
+                    description: Time between two passes in Continuous mode, such
+                      as 10m; at least 1m. Default 10m.
+                    maxLength: 32
+                    pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                    type: string
+                  mode:
+                    description: Once runs a Job, again when these settings change;
+                      Continuous runs a Deployment that looks for new objects at every
+                      interval.
+                    enum:
+                    - Once
+                    - Continuous
+                    type: string
+                  namespace:
+                    description: Namespace of the managed resources that discovery
+                      creates. It must be one of allowedNamespaces.
+                    maxLength: 63
+                    pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  resources:
+                    description: Resource names of the provider to discover, such
+                      as virtual-machine; empty means every resource that describes
+                      a discovery.
+                    items:
+                      minLength: 1
+                      type: string
+                    type: array
+                required:
+                - mode
+                - namespace
+                type: object
+                x-kubernetes-validations:
+                - message: interval must be at least 1m
+                  rule: '!has(self.interval) || duration(self.interval) >= duration(''1m'')'
               endpoint:
                 description: Base URL of the API, for a provider whose descriptor
                   is self-hosted. HTTPS, without query or final slash.
@@ -91,6 +147,10 @@ spec:
             - allowedNamespaces
             - credentials
             type: object
+            x-kubernetes-validations:
+            - message: discovery.namespace must be one of allowedNamespaces
+              rule: '!has(self.discovery) || self.allowedNamespaces.exists(n, n ==
+                ''*'' || n == self.discovery.namespace)'
         required:
         - spec
         type: object
@@ -1722,6 +1782,12 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines
+  verbs:
+  - create
+- apiGroups:
   - dns.cloudflare.kbridge.io
   resources:
   - records
@@ -1746,6 +1812,12 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records
+  verbs:
+  - create
+- apiGroups:
   - dns.unifi.kbridge.io
   resources:
   - records
@@ -1769,6 +1841,12 @@ rules:
   - records/finalizers
   verbs:
   - update
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records
+  verbs:
+  - create
 - apiGroups:
   - firewall.unifi.kbridge.io
   resources:
@@ -1800,6 +1878,14 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - firewall.unifi.kbridge.io
+  resources:
+  - policies
+  - trafficmatchinglists
+  - zones
+  verbs:
+  - create
+- apiGroups:
   - network.unifi.kbridge.io
   resources:
   - networks
@@ -1824,6 +1910,12 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - network.unifi.kbridge.io
+  resources:
+  - networks
+  verbs:
+  - create
+- apiGroups:
   - r2.cloudflare.kbridge.io
   resources:
   - buckets
@@ -1848,6 +1940,12 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - create
+- apiGroups:
   - s3.aws.kbridge.io
   resources:
   - buckets
@@ -1871,6 +1969,12 @@ rules:
   - buckets/finalizers
   verbs:
   - update
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - create
 - apiGroups:
   - secretsstore.cloudflare.kbridge.io
   resources:
@@ -1919,6 +2023,12 @@ rules:
   - storages/finalizers
   verbs:
   - update
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages
+  verbs:
+  - create
 - apiGroups:
   - ""
   resources:
@@ -2004,6 +2114,29 @@ rules:
   verbs:
   - create
   - patch
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - get
+  - create
+  - delete
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - get
+  - create
+  - update
+  - delete
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

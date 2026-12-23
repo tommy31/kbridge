@@ -120,6 +120,8 @@ type ResourceSpec struct {
 	SecretRefs []string   `json:"secretRefs,omitempty"`
 	Drift      Drift      `json:"drift"`
 	Operations Operations `json:"operations"`
+	// Discovery lists the external objects that exist, so that kbridge can create a managed resource for each.
+	Discovery *Discovery `json:"discovery,omitempty"`
 }
 
 // CRD describes the custom resource generated for a Resource.
@@ -161,6 +163,37 @@ type CreateOperation struct {
 	Steps []Step `json:"steps"`
 	ID    *Expr  `json:"id"`
 }
+
+// Discovery finds the external objects of a kind and describes the managed resource that takes each over.
+type Discovery struct {
+	// Endpoint replaces the resource endpoint for the listing calls, when listing needs another host, as S3 does.
+	Endpoint string `json:"endpoint,omitempty"`
+	// Scope runs the listing once per scope item, such as once per DNS zone; each item is the spec of its listing calls.
+	Scope *DiscoveryScope `json:"scope,omitempty"`
+	// Steps list the external objects; they read config, the step results and, with a scope, its item as spec, never id.
+	Steps []Step `json:"steps"`
+	// Items turns the step results into one map per object: the spec fields that the read operation needs.
+	Items *Expr `json:"items"`
+	// ID gives the external name of an item from spec; without it, the create id expression does.
+	ID *Expr `json:"id,omitempty"`
+	// ForProvider builds spec.forProvider from observed, the read projection of the item, or null to skip it.
+	ForProvider *Expr `json:"forProvider"`
+	// Name gives the name of the managed resource; without it, the external name does.
+	Name *Expr `json:"name,omitempty"`
+
+	endpoint *Template
+}
+
+// DiscoveryScope lists the scopes that the listing of a discovery runs in.
+type DiscoveryScope struct {
+	// Steps are optional: items may derive the scopes from config alone.
+	Steps []Step `json:"steps,omitempty"`
+	// Items gives one map per scope, the spec of the listing calls in that scope.
+	Items *Expr `json:"items"`
+}
+
+// EndpointTemplate returns the parsed endpoint of the listing calls, or nil when they use the resource endpoint.
+func (d *Discovery) EndpointTemplate() *Template { return d.endpoint }
 
 // Step is one HTTP call of an operation.
 type Step struct {
