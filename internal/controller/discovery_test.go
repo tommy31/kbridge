@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,10 +13,14 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
@@ -28,6 +33,8 @@ var vmGVK = schema.GroupVersionKind{Group: "compute.proxmox.kbridge.io", Version
 type guestAPI struct {
 	mu     sync.Mutex
 	guests map[string]map[string]any
+	// reads counts the calls that read one guest, which a pass must spare for the guests it does not take over.
+	reads int
 }
 
 // ServeHTTP answers the listing, the configuration and the status of the guests.
@@ -57,6 +64,7 @@ func (g *guestAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if parts[4] == "config" {
+		g.reads++
 		reply(g.guests[parts[3]])
 		return
 	}
@@ -137,7 +145,7 @@ func TestDiscoverCreatesMissingResources(t *testing.T) {
 	if err != nil || len(res.Errors) > 0 || res.Managed != 1 || len(res.Objects) != 1 || res.Interval != api.DefaultDiscoveryInterval {
 		t.Fatalf("dry pass = %+v, %v", res, err)
 	}
-	if fetch(t, vmObject("disc-a")) != nil {
+	if fetch(t, vmObject("disc-a-300")) != nil {
 		t.Fatal("a pass without Apply created a resource")
 	}
 
@@ -145,9 +153,12 @@ func TestDiscoverCreatesMissingResources(t *testing.T) {
 	if res, err = d.Pass(ctx); err != nil || len(res.Errors) > 0 || len(res.Objects) != 1 {
 		t.Fatalf("applied pass = %+v, %v", res, err)
 	}
-	got := fetch(t, vmObject("disc-a"))
+	got := fetch(t, vmObject("disc-a-300"))
 	if got == nil {
-		t.Fatal("disc-a was not created")
+		t.Fatal("disc-a-300 was not created")
+	}
+	if pc := fetch(t, discoveryConfig("proxmox", nil)); !conditionIs(pc, api.ConditionDiscovered, "True", reasonDiscoveryComplete) {
+		t.Fatalf("ProviderConfig status after a complete pass = %v", pc.Object["status"])
 	}
 	t.Cleanup(func() { deleteAndWait(t, got) })
 	spec, _, _ := unstructured.NestedMap(got.Object, "spec")
@@ -158,19 +169,99 @@ func TestDiscoverCreatesMissingResources(t *testing.T) {
 		t.Fatalf("created resource = %v", got.Object)
 	}
 
-	// A second pass finds both guests managed.
-	if res, err = d.Pass(ctx); err != nil || len(res.Objects) != 0 || res.Managed != 2 {
-		t.Fatalf("second pass = %+v, %v", res, err)
+	// A second pass finds both guests managed, and reads neither of them again.
+	reads := guests.reads
+	if res, err = d.Pass(ctx); err != nil || len(res.Objects) != 0 || res.Managed != 2 || guests.reads != reads {
+		t.Fatalf("second pass = %+v, %v, after %d reads of managed guests", res, err, guests.reads-reads)
 	}
 
 	// A guest whose name another resource holds is reported, and the others go on.
-	guests.add("302", "already-managed")
+	existingVM(t, "taken-302", "999")
+	guests.add("302", "taken")
 	guests.add("303", "disc-d")
 	res, err = d.Pass(ctx)
 	if err != nil || len(res.Objects) != 1 || len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error(), "already exists for another object") {
 		t.Fatalf("pass with a name conflict = %+v, %v", res, err)
 	}
-	t.Cleanup(func() { deleteAndWait(t, vmObject("disc-d")) })
+	t.Cleanup(func() { deleteAndWait(t, vmObject("disc-d-303")) })
+	if pc := fetch(t, discoveryConfig("proxmox", nil)); !conditionIs(pc, api.ConditionDiscovered, "False", reasonDiscoveryIncomplete) {
+		t.Fatalf("ProviderConfig status after an incomplete pass = %v", pc.Object["status"])
+	}
+}
+
+func TestDiscoverExcludesAndWaits(t *testing.T) {
+	requireEnv(t)
+	ctx := context.Background()
+	guests := &guestAPI{guests: map[string]map[string]any{}}
+	guests.add("400", "left-alone")
+	guests.add("401", "same-name")
+	guests.add("402", "same-name")
+	pc := discoveryConfig("pve-exclude", map[string]any{
+		"mode": api.DiscoveryOnce, "namespace": testNamespace,
+		"exclude": []any{map[string]any{"resource": "virtual-machine", "externalNames": []any{"400"}}},
+	})
+	create(t, pc)
+	t.Cleanup(func() { _ = suiteClient.Delete(ctx, pc) })
+
+	// The excluded guest is neither read nor taken over, and two guests of the same name get a resource each.
+	dry := newDiscoverer(t, guests, DiscoverOptions{ProviderConfig: "pve-exclude"})
+	res, err := dry.Pass(ctx)
+	if err != nil || len(res.Errors) > 0 || res.Excluded != 1 || len(res.Objects) != 2 ||
+		res.Objects[0].GetName() == res.Objects[1].GetName() || guests.reads != 2 {
+		t.Fatalf("pass with an exclusion = %+v, %v, after %d reads", res, err, guests.reads)
+	}
+
+}
+
+// A create whose result is unknown may be any guest, so every unknown guest waits, under one error that names the resource.
+func TestDiscoverWaitsForPendingCreate(t *testing.T) {
+	guests := &guestAPI{guests: map[string]map[string]any{}}
+	guests.add("500", "a")
+	guests.add("501", "b")
+	// The fake client checks no schema, which lets a guest without vmid stand for a kind whose identifier the API assigns.
+	pending := managedObject(vmGVK, "interrupted", "proxmox", map[string]any{"node": "pve1"}, nil)
+	pending.SetAnnotations(map[string]string{api.AnnotationCreatePending: "2026-01-01T00:00:00Z"})
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "proxmox", Namespace: controllerNamespace}, Data: map[string][]byte{"value": []byte(pveToken)}}
+	pc := selfHostedConfig("proxmox", "https://pve.example.internal:8006/api2/json")
+	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithObjects(secret, pc, pending).Build()
+	set, err := descriptor.Load("../../providers", []string{"proxmox/virtual-machine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := handlerTransport{guests}
+	d, err := NewDiscoverer(c, set, DiscoverOptions{
+		Namespace: controllerNamespace, ProviderConfig: "proxmox", TargetNamespace: testNamespace, Transport: transport, InsecureTransport: transport,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.Pass(context.Background())
+	if err != nil || len(res.Objects) != 0 || len(res.Errors) != 1 || guests.reads != 0 ||
+		!strings.Contains(res.Errors[0].Error(), "2 external objects wait: "+testNamespace+"/interrupted") {
+		t.Fatalf("pass with a pending create = %+v, %v, after %d reads", res, err, guests.reads)
+	}
+}
+
+func TestOutcome(t *testing.T) {
+	obj := []*unstructured.Unstructured{{}}
+	tests := []struct {
+		name   string
+		res    DiscoveryResult
+		err    error
+		ok     bool
+		reason string
+		want   string
+	}{
+		{"complete", DiscoveryResult{Objects: obj, Managed: 2, Excluded: 3}, nil, true, reasonDiscoveryComplete, "1 created, 2 already managed, 3 excluded"},
+		{"incomplete", DiscoveryResult{Errors: []error{errors.New("object 7: refused")}}, nil, false, reasonDiscoveryIncomplete, "1 not taken over"},
+		{"failed", DiscoveryResult{}, errors.New("no namespace"), false, reasonDiscoveryFailed, "no namespace"},
+	}
+	for _, tt := range tests {
+		ok, reason, message := outcome(tt.res, tt.err)
+		if ok != tt.ok || reason != tt.reason || !strings.Contains(message, tt.want) {
+			t.Errorf("%s: outcome() = %v, %q, %q", tt.name, ok, reason, message)
+		}
+	}
 }
 
 func TestClaimedID(t *testing.T) {

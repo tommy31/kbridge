@@ -35,6 +35,8 @@ const (
 	LabelDiscoveredBy = "kbridge.io/discovered-by"
 	// AnnotationDiscoveryHash records the discovery settings a discovery workload runs with.
 	AnnotationDiscoveryHash = "kbridge.io/discovery-hash"
+	// ConditionDiscovered tells, on a ProviderConfig, how its last discovery pass ended.
+	ConditionDiscovered = "Discovered"
 )
 
 // A ProviderConfig runs its discovery in one of these modes.
@@ -99,6 +101,23 @@ type DiscoverySpec struct {
 	Interval       string `json:"interval,omitempty"`
 	DriftPolicy    string `json:"driftPolicy,omitempty"`
 	DeletionPolicy string `json:"deletionPolicy,omitempty"`
+	// Exclude names the external objects that discovery leaves without a managed resource.
+	Exclude []DiscoveryExclusion `json:"exclude,omitempty"`
+}
+
+// DiscoveryExclusion names external objects of one resource kind that discovery must leave alone.
+type DiscoveryExclusion struct {
+	// Resource is a resource name of the provider, such as virtual-machine.
+	Resource string `json:"resource"`
+	// ExternalNames are the identifiers of the objects, as kbridge.io/external-name records them.
+	ExternalNames []string `json:"externalNames"`
+}
+
+// Excludes reports whether discovery must leave the external object id of the named resource alone.
+func (d DiscoverySpec) Excludes(resource, id string) bool {
+	return slices.ContainsFunc(d.Exclude, func(e DiscoveryExclusion) bool {
+		return e.Resource == resource && slices.Contains(e.ExternalNames, id)
+	})
 }
 
 // IntervalOrDefault returns the interval between two passes; an invalid value is rejected by the CRD schema.

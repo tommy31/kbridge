@@ -300,8 +300,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if discoverable(set) {
 		opts.Discovery, err = ownWorkload(ctx, reader, o.namespace, os.Getenv("POD_NAME"), o.selection)
 		if err != nil {
-			// The controllers still run; only spec.discovery of the ProviderConfigs stays unused.
-			logger.WarnContext(ctx, "discovery workloads disabled", "error", err.Error())
+			// The controllers still run, as outside a cluster; a ProviderConfig that sets spec.discovery reports the error in its status.
+			logger.WarnContext(ctx, "discovery workloads unavailable", "error", err.Error())
+			opts.Discovery, opts.DiscoveryUnavailable = nil, err
 		}
 	}
 	if err := controller.Setup(mgr, set, opts); err != nil {
@@ -332,11 +333,36 @@ func ownWorkload(ctx context.Context, reader client.Reader, namespace, podName s
 	if i := slices.IndexFunc(pod.Spec.Containers, func(c corev1.Container) bool { return c.Name == "kbridge" }); i >= 0 {
 		c = pod.Spec.Containers[i]
 	}
+	volumes, mounts := mountedVolumes(pod.Spec.Volumes, c.VolumeMounts)
 	return &controller.WorkloadOptions{
 		Image: c.Image, ImagePullPolicy: c.ImagePullPolicy, ImagePullSecrets: pod.Spec.ImagePullSecrets,
 		ServiceAccount: pod.Spec.ServiceAccountName, PodSecurityContext: pod.Spec.SecurityContext,
 		SecurityContext: c.SecurityContext, Args: selection,
+		Env: c.Env, EnvFrom: c.EnvFrom, Volumes: volumes, VolumeMounts: mounts,
+		NodeSelector: pod.Spec.NodeSelector, Tolerations: pod.Spec.Tolerations, Affinity: pod.Spec.Affinity,
+		PriorityClassName: pod.Spec.PriorityClassName,
 	}, nil
+}
+
+// serviceAccountVolume prefixes the token volume that Kubernetes adds to every pod, under a name of its own each time.
+const serviceAccountVolume = "kube-api-access-"
+
+// mountedVolumes keeps the volumes that the controller container mounts: the volumes of the other containers are not for discovery,
+// and Kubernetes gives the discovery pod its own service account token.
+func mountedVolumes(volumes []corev1.Volume, mounts []corev1.VolumeMount) ([]corev1.Volume, []corev1.VolumeMount) {
+	var keptMounts []corev1.VolumeMount
+	for _, m := range mounts {
+		if !strings.HasPrefix(m.Name, serviceAccountVolume) {
+			keptMounts = append(keptMounts, m)
+		}
+	}
+	var keptVolumes []corev1.Volume
+	for _, v := range volumes {
+		if slices.ContainsFunc(keptMounts, func(m corev1.VolumeMount) bool { return m.Name == v.Name }) {
+			keptVolumes = append(keptVolumes, v)
+		}
+	}
+	return keptVolumes, keptMounts
 }
 
 // discoverOptions holds the flags of the discover command.
@@ -441,7 +467,7 @@ func report(ctx context.Context, logger *slog.Logger, stdout io.Writer, o discov
 		}
 	}
 	logger.InfoContext(ctx, "discovery pass", "providerConfig", o.ProviderConfig, "applied", o.Apply,
-		"new", len(res.Objects), "alreadyManaged", res.Managed, "failed", len(res.Errors))
+		"new", len(res.Objects), "alreadyManaged", res.Managed, "excluded", res.Excluded, "failed", len(res.Errors))
 	if len(res.Errors) > 0 {
 		return errDiscoveryIncomplete
 	}

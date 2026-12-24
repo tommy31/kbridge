@@ -350,7 +350,7 @@ func TestReport(t *testing.T) {
 					t.Errorf("stderr lacks %q:\n%s", e, stderr.String())
 				}
 			}
-			if !strings.Contains(stderr.String(), `"new":1,"alreadyManaged":2`) {
+			if !strings.Contains(stderr.String(), `"new":1,"alreadyManaged":2,"excluded":0`) {
 				t.Errorf("stderr lacks the summary:\n%s", stderr.String())
 			}
 		})
@@ -387,7 +387,20 @@ func TestDiscoverInCluster(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "kbridge-0", Namespace: "kbridge"},
 		Spec: corev1.PodSpec{
 			ServiceAccountName: "kbridge", ImagePullSecrets: []corev1.LocalObjectReference{{Name: "registry"}},
-			Containers: []corev1.Container{{Name: "sidecar", Image: "proxy:1"}, {Name: "kbridge", Image: "kbridge:1"}},
+			NodeSelector: map[string]string{"pool": "infra"},
+			Volumes: []corev1.Volume{
+				{Name: "descriptors", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+				{Name: "proxy-config", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+				{Name: "kube-api-access-abcde", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+			},
+			Containers: []corev1.Container{
+				{Name: "sidecar", Image: "proxy:1", VolumeMounts: []corev1.VolumeMount{{Name: "proxy-config", MountPath: "/etc/proxy"}}},
+				{Name: "kbridge", Image: "kbridge:1", Env: []corev1.EnvVar{{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}},
+					VolumeMounts: []corev1.VolumeMount{
+						{Name: "descriptors", MountPath: "/providers"},
+						{Name: "kube-api-access-abcde", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount"},
+					}},
+			},
 		},
 	}
 	if err := c.Create(context.Background(), pod); err != nil {
@@ -399,6 +412,10 @@ func TestDiscoverInCluster(t *testing.T) {
 	}
 	if w.Image != "kbridge:1" || w.ServiceAccount != "kbridge" || len(w.ImagePullSecrets) != 1 || len(w.Args) != 1 {
 		t.Errorf("ownWorkload() = %+v", w)
+	}
+	// Discovery gets the descriptors and the proxy of the controller, neither the volume of a sidecar nor the token of this pod.
+	if len(w.Volumes) != 1 || w.Volumes[0].Name != "descriptors" || len(w.VolumeMounts) != 1 || len(w.Env) != 1 || w.NodeSelector["pool"] != "infra" {
+		t.Errorf("ownWorkload() copied volumes %+v, mounts %+v, env %+v", w.Volumes, w.VolumeMounts, w.Env)
 	}
 	for _, name := range []string{"", "gone"} {
 		if _, err := ownWorkload(context.Background(), c, "kbridge", name, nil); err == nil {

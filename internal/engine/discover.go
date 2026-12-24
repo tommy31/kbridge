@@ -21,9 +21,34 @@ type Discovered struct {
 	Err error
 }
 
+// Listed is one external object that the listing found, before it is read.
+type Listed struct {
+	// ID is the external name of the object.
+	ID string
+	// Err tells why this object, or its whole scope, could not be listed; the others still are.
+	Err error
+	// item holds the spec fields that the read operation needs.
+	item map[string]any
+}
+
 // Discover lists the external objects of a resource and describes, for each, the managed resource that matches it.
 // An item that the read finds absent, or that forProvider skips with null, is left out.
 func (e *Engine) Discover(ctx context.Context, c Call) ([]Discovered, error) {
+	listed, err := e.List(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	var out []Discovered
+	for _, l := range listed {
+		if found, keep := e.Describe(ctx, c, l); keep {
+			out = append(out, found)
+		}
+	}
+	return out, nil
+}
+
+// List finds the external objects of a resource with the listing calls alone, so that a caller reads only those it needs.
+func (e *Engine) List(ctx context.Context, c Call) ([]Listed, error) {
 	d := c.Resource.Spec.Discovery
 	if d == nil {
 		return nil, errors.New("resource has no discovery")
@@ -31,23 +56,23 @@ func (e *Engine) Discover(ctx context.Context, c Call) ([]Discovered, error) {
 	// The listing calls know no object yet.
 	c.Vars.Spec, c.Vars.ID = nil, ""
 	if d.Scope == nil {
-		return e.discoverIn(ctx, c, nil)
+		return e.listIn(ctx, c, nil)
 	}
 	scopes, err := e.list(ctx, c, "discovery scope", d.Scope.Steps, d.Scope.Items)
 	if err != nil {
 		return nil, err
 	}
-	var out []Discovered
+	var out []Listed
 	for i, raw := range scopes {
 		scope, ok := raw.(map[string]any)
 		if !ok {
-			out = append(out, Discovered{Err: fmt.Errorf("discovery scope %d: got %T, want a map", i, raw)})
+			out = append(out, Listed{Err: fmt.Errorf("discovery scope %d: got %T, want a map", i, raw)})
 			continue
 		}
-		found, err := e.discoverIn(ctx, c, scope)
+		found, err := e.listIn(ctx, c, scope)
 		if err != nil {
 			// One scope that fails, such as a zone the token cannot read, leaves the others.
-			out = append(out, Discovered{Err: fmt.Errorf("discovery scope %d: %w", i, err)})
+			out = append(out, Listed{Err: fmt.Errorf("discovery scope %d: %w", i, err)})
 			continue
 		}
 		out = append(out, found...)
@@ -55,25 +80,24 @@ func (e *Engine) Discover(ctx context.Context, c Call) ([]Discovered, error) {
 	return out, nil
 }
 
-// discoverIn runs the listing in one scope, whose item is the spec of the listing calls, and describes each object.
-func (e *Engine) discoverIn(ctx context.Context, c Call, scope map[string]any) ([]Discovered, error) {
+// listIn runs the listing in one scope, whose item is the spec of the listing calls, and names each object.
+func (e *Engine) listIn(ctx context.Context, c Call, scope map[string]any) ([]Listed, error) {
 	d := c.Resource.Spec.Discovery
 	c.Vars.Spec = scope
 	items, err := e.list(ctx, c, "discovery", d.Steps, d.Items)
 	if err != nil {
 		return nil, err
 	}
-	var out []Discovered
+	out := make([]Listed, 0, len(items))
 	for i, raw := range items {
 		item, ok := raw.(map[string]any)
 		if !ok {
-			out = append(out, Discovered{Err: fmt.Errorf("discovery item %d: got %T, want a map", i, raw)})
+			out = append(out, Listed{Err: fmt.Errorf("discovery item %d: got %T, want a map", i, raw)})
 			continue
 		}
-		found, keep := e.describe(ctx, c, item)
-		if keep {
-			out = append(out, found)
-		}
+		c.Vars.Spec = item
+		id, err := discoveredID(ctx, c)
+		out = append(out, Listed{ID: id, Err: err, item: item})
 	}
 	return out, nil
 }
@@ -98,16 +122,15 @@ func (e *Engine) list(ctx context.Context, c Call, op string, steps []descriptor
 	return list, nil
 }
 
-// describe reads one item and builds its managed resource; keep is false for an object to leave out.
-func (e *Engine) describe(ctx context.Context, c Call, item map[string]any) (found Discovered, keep bool) {
-	d := c.Resource.Spec.Discovery
-	c.Vars.Spec = maps.Clone(item)
-	id, err := discoveredID(ctx, c)
-	if err != nil {
-		return Discovered{Err: err}, true
+// Describe reads one listed object and builds its managed resource; keep is false for an object to leave out.
+func (e *Engine) Describe(ctx context.Context, c Call, l Listed) (found Discovered, keep bool) {
+	if l.Err != nil {
+		return Discovered{Err: l.Err}, true
 	}
+	d := c.Resource.Spec.Discovery
+	id := l.ID
 	found.ID = id
-	c.Vars.ID = id
+	c.Vars.Spec, c.Vars.ID = maps.Clone(l.item), id
 	obs, err := e.Read(ctx, c)
 	if err != nil {
 		found.Err = fmt.Errorf("read %s: %w", id, err)

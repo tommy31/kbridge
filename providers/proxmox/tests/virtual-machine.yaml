@@ -485,7 +485,7 @@ spec:
       want:
         discovered:
           - id: "100"
-            name: K8S-Worker-01
+            name: K8S-Worker-01-100
             forProvider:
               vmid: 100
               node: pve1

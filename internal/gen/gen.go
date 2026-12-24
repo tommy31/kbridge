@@ -180,6 +180,8 @@ func providerConfigCRD() *apiextv1.CustomResourceDefinition {
 				AdditionalProperties: &apiextv1.JSONSchemaPropsOrBool{Allows: true, Schema: &apiextv1.JSONSchemaProps{Type: "string"}}},
 			"discovery": discoverySchema(),
 		}),
+		// The Discovered condition tells how the last discovery pass ended.
+		"status": {Type: "object", XPreserveUnknownFields: ptr(true)},
 	})
 	schema.Properties["spec"] = withRules(schema.Properties["spec"], apiextv1.ValidationRules{{
 		Rule:    "!has(self.discovery) || self.allowedNamespaces.exists(n, n == '" + api.AllNamespaces + "' || n == self.discovery.namespace)",
@@ -187,10 +189,14 @@ func providerConfigCRD() *apiextv1.CustomResourceDefinition {
 	}})
 	return crd(crdSpec{
 		group: api.Group, version: api.Version, kind: api.ProviderConfigKind, plural: api.ProviderConfigPlural,
-		scope:   apiextv1.ClusterScoped,
-		schema:  schema,
-		columns: []apiextv1.CustomResourceColumnDefinition{{Name: "Provider", Type: "string", JSONPath: ".spec.provider"}, ageColumn},
-		labels:  labels(""),
+		scope:  apiextv1.ClusterScoped,
+		schema: schema,
+		columns: []apiextv1.CustomResourceColumnDefinition{
+			{Name: "Provider", Type: "string", JSONPath: ".spec.provider"},
+			{Name: "Discovered", Type: "string", JSONPath: `.status.conditions[?(@.type=="` + api.ConditionDiscovered + `")].status`},
+			ageColumn,
+		},
+		labels: labels(""),
 	})
 }
 
@@ -209,6 +215,12 @@ func discoverySchema() apiextv1.JSONSchemaProps {
 			string(descriptor.DriftReapply), string(descriptor.DriftAlert), string(descriptor.DriftIgnore)),
 		"deletionPolicy": enum("Deletion policy of the managed resources that discovery creates. Default "+api.DeletionOrphan+", which never deletes a discovered object.",
 			api.DeletionDelete, api.DeletionOrphan),
+		"exclude": {Type: "array", MaxItems: ptr[int64](64), Description: "External objects that discovery leaves without a managed resource.",
+			Items: &apiextv1.JSONSchemaPropsOrArray{Schema: ptr(object([]string{"resource", "externalNames"}, map[string]apiextv1.JSONSchemaProps{
+				"resource": {Type: "string", MinLength: ptr[int64](1), Description: "Resource name of the provider, such as virtual-machine."},
+				"externalNames": {Type: "array", MinItems: ptr[int64](1), Description: "Identifiers of the objects, as the kbridge.io/external-name annotation records them.",
+					Items: &apiextv1.JSONSchemaPropsOrArray{Schema: &apiextv1.JSONSchemaProps{Type: "string", MinLength: ptr[int64](1)}}},
+			}))}},
 	})
 	s.XValidations = apiextv1.ValidationRules{{Rule: "!has(self.interval) || duration(self.interval) >= duration('1m')", Message: "interval must be at least 1m"}}
 	s.Description = "Creates a managed resource for each external object that exists and has none yet."

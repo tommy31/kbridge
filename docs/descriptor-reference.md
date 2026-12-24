@@ -164,7 +164,7 @@ kbridge cannot see a change of the value made outside it, since the API does not
 
 ### Discovery
 
-`discovery` lists the external objects of a kind, so that kbridge can [create a managed resource](discovery.md) for each. kbridge reads every object listed with `operations.read`, then builds its spec from `observed`.
+`discovery` lists the external objects of a kind, so that kbridge can [create a managed resource](discovery.md) for each. kbridge reads each listed object that has no managed resource with `operations.read`, then builds its spec from `observed`. With a `scope`, every scope is listed before any object is read.
 
 ```yaml
 spec:

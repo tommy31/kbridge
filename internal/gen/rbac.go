@@ -89,6 +89,10 @@ func clusterRules(set *descriptor.Set) []rbacv1.PolicyRule {
 		// Values referenced by secretRefs live in the namespace of each resource, hence a cluster-wide get, without list or watch.
 		rules = append(rules, rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"get"}})
 	}
+	if slices.ContainsFunc(set.Resources, discoverable) {
+		// Discovery records how its last pass ended in the status of the ProviderConfig.
+		rules = append(rules, rbacv1.PolicyRule{APIGroups: []string{api.Group}, Resources: []string{api.ProviderConfigPlural + "/status"}, Verbs: []string{"get", "patch"}})
+	}
 	return append(rules,
 		rbacv1.PolicyRule{APIGroups: []string{api.Group}, Resources: []string{api.ProviderConfigPlural}, Verbs: []string{"get", "list", "watch"}},
 		rbacv1.PolicyRule{APIGroups: []string{"events.k8s.io"}, Resources: []string{"events"}, Verbs: []string{"create", "patch"}},

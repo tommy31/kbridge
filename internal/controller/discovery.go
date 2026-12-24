@@ -53,6 +53,8 @@ type DiscoveryResult struct {
 	Objects []*unstructured.Unstructured
 	// Managed counts the external objects that already have a managed resource.
 	Managed int
+	// Excluded counts the external objects that spec.discovery.exclude leaves alone.
+	Excluded int
 	// Errors lists the objects that could not be taken over, and why; the others were.
 	Errors []error
 	// Interval is the time to wait before the next pass in Continuous mode.
@@ -73,12 +75,26 @@ func NewDiscoverer(c client.Client, set *descriptor.Set, opts DiscoverOptions) (
 }
 
 // Pass runs discovery once for every enabled resource of the provider that describes one.
+// A pass that applies records how it ended in the Discovered condition of the ProviderConfig.
 func (d *Discoverer) Pass(ctx context.Context) (DiscoveryResult, error) {
 	pc := &unstructured.Unstructured{}
 	pc.SetGroupVersionKind(api.ProviderConfigGVK)
 	if err := d.client.Get(ctx, client.ObjectKey{Name: d.opts.ProviderConfig}, pc); err != nil {
 		return DiscoveryResult{}, fmt.Errorf("ProviderConfig %q: %w", d.opts.ProviderConfig, err)
 	}
+	res, err := d.pass(ctx, pc)
+	if !d.opts.Apply {
+		return res, err
+	}
+	ok, reason, message := outcome(res, err)
+	if serr := setDiscovered(ctx, d.client, pc, ok, reason, message); serr != nil {
+		err = errors.Join(err, serr)
+	}
+	return res, err
+}
+
+// pass discovers the resources that the settings of the ProviderConfig select.
+func (d *Discoverer) pass(ctx context.Context, pc *unstructured.Unstructured) (DiscoveryResult, error) {
 	spec, err := providerConfigSpec(pc)
 	if err != nil {
 		return DiscoveryResult{}, err
@@ -96,6 +112,44 @@ func (d *Discoverer) Pass(ctx context.Context) (DiscoveryResult, error) {
 		d.discover(ctx, r, spec, settings, &res)
 	}
 	return res, nil
+}
+
+// Reasons of the Discovered condition of a ProviderConfig.
+const (
+	reasonDiscoveryComplete    = "Complete"
+	reasonDiscoveryIncomplete  = "Incomplete"
+	reasonDiscoveryFailed      = "Failed"
+	reasonDiscoveryUnavailable = "WorkloadUnavailable"
+)
+
+// outcome turns the result of a pass into the Discovered condition: true only when no external object was left out by an error.
+func outcome(res DiscoveryResult, err error) (ok bool, reason, message string) {
+	counts := fmt.Sprintf("%d created, %d already managed, %d excluded", len(res.Objects), res.Managed, res.Excluded)
+	switch {
+	case err != nil:
+		return false, reasonDiscoveryFailed, err.Error()
+	case len(res.Errors) > 0:
+		return false, reasonDiscoveryIncomplete, fmt.Sprintf("%d not taken over, %s; first error: %s", len(res.Errors), counts, res.Errors[0])
+	}
+	return true, reasonDiscoveryComplete, counts
+}
+
+// setDiscovered writes the Discovered condition of a ProviderConfig, which is how an operator sees a discovery that does not work.
+func setDiscovered(ctx context.Context, c client.Client, pc *unstructured.Unstructured, ok bool, reason, message string) error {
+	base := pc.DeepCopy()
+	m := managed{obj: pc}
+	st, err := m.status()
+	if err != nil {
+		return fmt.Errorf("ProviderConfig %q: %w", pc.GetName(), err)
+	}
+	st.set(api.ConditionDiscovered, ok, reason, message)
+	if err := m.setStatus(st); err != nil {
+		return fmt.Errorf("ProviderConfig %q: %w", pc.GetName(), err)
+	}
+	if err := c.Status().Patch(ctx, pc, client.MergeFrom(base)); err != nil {
+		return fmt.Errorf("record the discovery of ProviderConfig %q: %w", pc.GetName(), err)
+	}
+	return nil
 }
 
 // settings returns the discovery settings of the ProviderConfig, with the target namespace of the options on top.
@@ -145,7 +199,7 @@ func (d *Discoverer) discover(ctx context.Context, r *descriptor.Resource, spec 
 		return
 	}
 	call.Vars = descriptor.Vars{Config: spec.Values}
-	found, err := d.engine.Discover(ctx, call)
+	listed, err := d.engine.List(ctx, call)
 	if err != nil {
 		fail(err)
 		return
@@ -157,36 +211,66 @@ func (d *Discoverer) discover(ctx context.Context, r *descriptor.Resource, spec 
 		fail(err)
 		return
 	}
-	for _, f := range found {
+	waiting := 0
+	for _, l := range listed {
 		switch {
-		case f.Err != nil:
-			fail(f.Err)
-			continue
-		case known.ids[f.ID]:
+		case l.Err != nil:
+			fail(l.Err)
+		case known.ids[l.ID]:
 			res.Managed++
-			continue
+		case s.Excludes(r.Metadata.Name, l.ID):
+			res.Excluded++
 		case known.pending != "":
-			fail(fmt.Errorf("external object %s: %s is being created and may be this object; the next pass tells", f.ID, known.pending))
-			continue
-		}
-		obj, err := d.object(gvk, f, s)
-		if err == nil && known.names[obj.GetName()] {
-			err = fmt.Errorf("external object %s: %s/%s already exists for another object; give it another name", f.ID, s.Namespace, obj.GetName())
-		}
-		if err == nil {
-			err = d.create(ctx, obj)
-		}
-		switch {
-		case apierrors.IsAlreadyExists(err):
-			// Another pass took it over in the meantime.
-			res.Managed++
-		case err != nil:
-			fail(err)
+			waiting++
 		default:
-			known.names[obj.GetName()] = true
-			res.Objects = append(res.Objects, obj)
+			// Only an object that no resource names is read, so that a pass costs the listing calls once every object is managed.
+			if err := d.takeOver(ctx, kindPass{gvk: gvk, call: call, settings: s, known: known}, l, res); err != nil {
+				fail(err)
+			}
 		}
 	}
+	if waiting > 0 {
+		fail(fmt.Errorf("%d external objects wait: %s started a create whose result is unknown, and may be one of them; "+
+			"set %s on it or remove %s, then the next pass takes them over", waiting, known.pending, api.AnnotationExternalName, api.AnnotationCreatePending))
+	}
+}
+
+// kindPass carries what a pass knows about one resource kind.
+type kindPass struct {
+	gvk      schema.GroupVersionKind
+	call     engine.Call
+	settings api.DiscoverySpec
+	known    knownObjects
+}
+
+// takeOver reads one external object and creates its managed resource, unless the descriptor leaves the object out.
+func (d *Discoverer) takeOver(ctx context.Context, k kindPass, l engine.Listed, res *DiscoveryResult) error {
+	f, keep := d.engine.Describe(ctx, k.call, l)
+	switch {
+	case !keep:
+		return nil
+	case f.Err != nil:
+		return f.Err
+	}
+	obj, err := d.object(k.gvk, f, k.settings)
+	if err != nil {
+		return err
+	}
+	if k.known.names[obj.GetName()] {
+		return fmt.Errorf("external object %s: %s/%s already exists for another object; write its resource under another name, or add it to discovery.exclude",
+			f.ID, k.settings.Namespace, obj.GetName())
+	}
+	switch err := d.create(ctx, obj); {
+	case apierrors.IsAlreadyExists(err):
+		// Another pass took it over in the meantime.
+		res.Managed++
+	case err != nil:
+		return err
+	default:
+		k.known.names[obj.GetName()] = true
+		res.Objects = append(res.Objects, obj)
+	}
+	return nil
 }
 
 // knownObjects are the managed resources of one kind that exist: their external names, and their names in the target namespace.

@@ -110,10 +110,10 @@ spec:
           respond: {"status": 200, "body": {"success": true, "result": [{"id": "0123456789abcdef0123456789abcdef", "name": "example.com"}, {"id": "ffffffffffffffffffffffffffffffff", "name": "example.org"}]}}
         - expect: {"method": "GET", "path": "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records?per_page=5000"}
           respond: {"status": 200, "body": {"success": true, "result": [{"id": "3d4f0c2a9b8e7d6c5b4a39281706f5e4", "name": "www.example.com", "type": "CNAME", "content": "lb.example.net", "ttl": 1, "proxied": true, "comment": null}, {"id": "99999999999999999999999999999999", "type": "SRV", "name": "_sip.example.com"}]}}
-        - expect: {"method": "GET", "path": "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4"}
-          respond: {"status": 200, "body": {"success": true, "result": {"id": "3d4f0c2a9b8e7d6c5b4a39281706f5e4", "name": "www.example.com", "type": "CNAME", "content": "lb.example.net", "ttl": 1, "proxied": true, "comment": null}}}
         - expect: {"method": "GET", "path": "/client/v4/zones/ffffffffffffffffffffffffffffffff/dns_records?per_page=5000"}
           respond: {"status": 200, "body": {"success": true, "result": []}}
+        - expect: {"method": "GET", "path": "/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/3d4f0c2a9b8e7d6c5b4a39281706f5e4"}
+          respond: {"status": 200, "body": {"success": true, "result": {"id": "3d4f0c2a9b8e7d6c5b4a39281706f5e4", "name": "www.example.com", "type": "CNAME", "content": "lb.example.net", "ttl": 1, "proxied": true, "comment": null}}}
       want:
         discovered:
           - id: "3d4f0c2a9b8e7d6c5b4a39281706f5e4"

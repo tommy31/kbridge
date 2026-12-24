@@ -43,6 +43,10 @@ func TestDiscoveryDefaults(t *testing.T) {
 	if d.IntervalOrDefault().String() != "2m0s" || d.DriftPolicyOrDefault() != "Reapply" || d.DeletionPolicyOrDefault() != DeletionDelete || d.Includes("other") || !d.Includes("vm") {
 		t.Fatalf("settings of %+v are ignored", d)
 	}
+	d.Exclude = []DiscoveryExclusion{{Resource: "vm", ExternalNames: []string{"100"}}}
+	if !d.Excludes("vm", "100") || d.Excludes("vm", "101") || d.Excludes("storage", "100") {
+		t.Fatalf("exclusions of %+v are wrong", d)
+	}
 	if (DiscoverySpec{Interval: "5s"}).IntervalOrDefault() != DefaultDiscoveryInterval {
 		t.Fatal("an interval below the minimum must fall back to the default")
 	}

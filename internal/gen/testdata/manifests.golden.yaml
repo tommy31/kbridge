@@ -20,6 +20,9 @@ spec:
     - jsonPath: .spec.provider
       name: Provider
       type: string
+    - jsonPath: .status.conditions[?(@.type=="Discovered")].status
+      name: Discovered
+      type: string
     - jsonPath: .metadata.creationTimestamp
       name: Age
       type: date
@@ -90,6 +93,29 @@ spec:
                     - Alert
                     - Ignore
                     type: string
+                  exclude:
+                    description: External objects that discovery leaves without a
+                      managed resource.
+                    items:
+                      properties:
+                        externalNames:
+                          description: Identifiers of the objects, as the kbridge.io/external-name
+                            annotation records them.
+                          items:
+                            minLength: 1
+                            type: string
+                          minItems: 1
+                          type: array
+                        resource:
+                          description: Resource name of the provider, such as virtual-machine.
+                          minLength: 1
+                          type: string
+                      required:
+                      - resource
+                      - externalNames
+                      type: object
+                    maxItems: 64
+                    type: array
                   interval:
                     description: Time between two passes in Continuous mode, such
                       as 10m; at least 1m. Default 10m.
@@ -151,6 +177,9 @@ spec:
             - message: discovery.namespace must be one of allowedNamespaces
               rule: '!has(self.discovery) || self.allowedNamespaces.exists(n, n ==
                 ''*'' || n == self.discovery.namespace)'
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
         required:
         - spec
         type: object
@@ -2035,6 +2064,13 @@ rules:
   - secrets
   verbs:
   - get
+- apiGroups:
+  - kbridge.io
+  resources:
+  - providerconfigs/status
+  verbs:
+  - get
+  - patch
 - apiGroups:
   - kbridge.io
   resources:

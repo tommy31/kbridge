@@ -367,4 +367,5 @@ spec:
         "onboot": observed.onboot,
         ?"tags": size(observed.tags) > 0 ? optional.of(observed.tags) : optional.none()
       })
-    name: 'observed.name != "" ? observed.name : "vm-" + id'
+    # Proxmox VE lets two guests share a name, so the identifier keeps their resources apart.
+    name: '(observed.name != "" ? observed.name : "vm") + "-" + id'
