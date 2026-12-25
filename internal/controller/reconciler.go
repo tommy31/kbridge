@@ -55,6 +55,10 @@ const (
 	reasonCredentials    = "CredentialsError"
 	reasonSecret         = "SecretError"
 	reasonProviderConfig = "ProviderConfigError"
+	// reasonCreatePending marks a create whose outcome is unknown, for an object that only its identifier can find.
+	reasonCreatePending = "CreatePending"
+	// reasonCreateRejected marks a create that the provider refused before it changed anything.
+	reasonCreateRejected = "CreateRejected"
 )
 
 // permanent builds a permanentError with a formatted message.
@@ -177,9 +181,9 @@ func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err err
 		if p.call.Vars.ID, err = r.adopt(ctx, p.m, p.call); err != nil {
 			return false, err
 		}
-	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID():
+	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID() && !p.st.createRejected():
 		// Creating again could duplicate an object whose create response was lost.
-		return false, permanent("CreatePending",
+		return false, permanent(reasonCreatePending,
 			"a previous create may have succeeded, and the object cannot be looked up without its identifier; "+
 				"set %s to its identifier, or remove %s to create it again", api.AnnotationExternalName, api.AnnotationCreatePending)
 	case !exists && id != "" && p.st.ObservedGeneration == 0:
@@ -246,6 +250,14 @@ func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, p *pass)
 
 // createAndRead creates the external object and reads it back.
 func (r *Reconciler) createAndRead(ctx context.Context, p *pass) error {
+	if p.st.createRejected() {
+		// The refusal of the last create is forgotten before the next one is sent: a crash during this create
+		// must leave it pending, not refused.
+		p.st.set(condSynced, false, reasonCreatePending, "creating the external object again after the provider refused it")
+		if err := r.writeStatus(ctx, p.m, *p.st); err != nil {
+			return err
+		}
+	}
 	id, err := r.create(ctx, p.m, p.call)
 	if err != nil {
 		return err
@@ -270,7 +282,12 @@ func (r *Reconciler) create(ctx context.Context, m managed, call engine.Call) (s
 		}
 	}
 	id, err := r.engine.Create(ctx, call)
-	if err != nil {
+	switch {
+	case engine.Refused(err):
+		// Nothing was created. The mark stays, because removing it would trigger a reconcile and a create in a loop:
+		// the reason tells the next sync, and a deletion, that no object is left behind.
+		return "", &permanentError{reason: reasonCreateRejected, err: err}
+	case err != nil:
 		return "", err
 	}
 	if err := r.annotate(ctx, m, map[string]*string{api.AnnotationExternalName: &id, api.AnnotationCreatePending: nil}); err != nil {
@@ -407,6 +424,9 @@ func (r *Reconciler) deleteExternal(ctx context.Context, m managed) (string, err
 	if m.deletionPolicy() == api.DeletionOrphan || (m.externalName() == "" && !m.createPending()) {
 		return "", nil
 	}
+	if m.externalName() == "" && r.resource.ReadNeedsID() {
+		return "", r.releasePending(m)
+	}
 	call, err := r.prepare(ctx, m)
 	if err != nil {
 		return "", err
@@ -418,6 +438,22 @@ func (r *Reconciler) deleteExternal(ctx context.Context, m managed) (string, err
 		}
 	}
 	return call.Vars.ID, r.engine.Delete(ctx, call)
+}
+
+// releasePending decides the deletion of a resource whose create has no recorded result, for an object that only its
+// identifier can find: a refused create left nothing to delete, any other outcome may have left an object.
+func (r *Reconciler) releasePending(m managed) error {
+	st, err := m.status()
+	if err != nil {
+		return err
+	}
+	if st.createRejected() {
+		return nil
+	}
+	return permanent(reasonCreatePending,
+		"a previous create may have succeeded, and the object cannot be looked up without its identifier; "+
+			"set %s to its identifier to delete it, or remove %s to release the resource without deleting anything",
+		api.AnnotationExternalName, api.AnnotationCreatePending)
 }
 
 // prepare resolves the ProviderConfig and its credentials, then builds the expression variables.

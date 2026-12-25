@@ -61,6 +61,12 @@ func (s *status) set(condType string, ok bool, reason, message string) {
 	})
 }
 
+// createRejected reports that the provider refused the last create of the resource, so that nothing was created.
+func (s *status) createRejected() bool {
+	synced := meta.FindStatusCondition(s.Conditions, condSynced)
+	return synced != nil && synced.Reason == reasonCreateRejected
+}
+
 // status decodes the current status of the object.
 func (m managed) status() (status, error) {
 	s := status{generation: m.obj.GetGeneration()}
