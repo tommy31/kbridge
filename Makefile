@@ -9,7 +9,7 @@ ENVTEST_K8S_VERSION   := 1.37.0
 GOLANGCI_LINT         := $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 ENVTEST               := $(GO) run sigs.k8s.io/controller-runtime/tools/setup-envtest@$(ENVTEST_VERSION)
 
-.PHONY: build fmt vet lint test cover check manifests test-worker
+.PHONY: build fmt vet lint test cover check manifests test-worker test-release-notes
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="-s -w" -o $(BIN) ./cmd/kbridge
@@ -39,4 +39,8 @@ manifests:
 test-worker:
 	node --test site/worker/index.test.mjs
 
-check: fmt vet lint cover test-worker
+# Fixed commits check the sections of the release note that the CI publishes on a tag.
+test-release-notes:
+	sh .github/release-notes_test.sh
+
+check: fmt vet lint cover test-worker test-release-notes
