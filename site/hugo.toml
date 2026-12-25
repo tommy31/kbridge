@@ -11,6 +11,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
 
   # The sidebar lists these pages in order after the overview (README.md); file is the name of the page in docs/, without .md.
   [[params.docs]]
+    file = "helm"
+    title = "Installing with Helm"
+    summary = "The chart, its values, and how it handles the CRDs."
+  [[params.docs]]
     file = "operating"
     title = "Operating kbridge"
     summary = "ProviderConfig, credentials, status conditions, drift, adoption, deletion and metrics."
