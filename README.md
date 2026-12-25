@@ -177,8 +177,9 @@ make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 
 `.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags:
 
-1. `check`, on every run: formatting, then `make vet lint cover test-worker`.
+1. `check`, on every run: formatting, then `make vet lint cover test-worker test-release-notes`.
 2. `image`, on `v*` tags only: builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance and publishes it to `ghcr.io/tommy31/kbridge`. Pull requests and `main` build no image.
+3. `release`, after `image`: publishes a GitHub release for the tag, with a note generated from the commits since the previous release.
 
 | Tag | Image tags |
 |---|---|
@@ -190,6 +191,36 @@ To release a version, tag a commit of `main`:
 ```bash
 git tag v0.1.0
 git push origin v0.1.0
+```
+
+#### Release notes
+
+`.github/release-notes.sh` writes the note from the commit subjects, which follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). A note names the image, then lists the commits in these sections:
+
+| Section | Commits |
+|---|---|
+| Breaking changes | any type followed by `!`, such as `feat!:` |
+| Features | `feat` |
+| Fixes | `fix` |
+| Performance | `perf` |
+| Documentation | `docs` |
+| Dependencies | `chore(deps)` |
+
+Other commits (`chore`, `ci`, `refactor`, `style`, `test`) and merge commits are left out. A scope, as in `fix(unifi):`, starts the line in bold. A breaking change is read from the `!` only: a `BREAKING CHANGE:` footer is not.
+
+A release such as `v1.2.3` lists the commits since the previous release, including those of its pre-releases. A pre-release such as `v1.2.3-RC1` lists the commits since the previous tag, and is published as a GitHub pre-release.
+
+To read the note of a tag before or after it is pushed:
+
+```bash
+GITHUB_REPOSITORY=tommy31/kbridge sh .github/release-notes.sh v0.6.0
+```
+
+To edit a published note, or to publish the note of a tag that predates this job:
+
+```bash
+gh release edit v0.6.0 --notes-file notes.md
+GITHUB_REPOSITORY=tommy31/kbridge sh .github/release-notes.sh v0.6.0 | gh release create v0.6.0 --verify-tag --title v0.6.0 --notes-file -
 ```
 
 Dependabot proposes weekly updates of Go modules, actions and base images. Actions are pinned by commit.
