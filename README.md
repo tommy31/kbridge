@@ -148,7 +148,7 @@ Prints a managed resource for each external object of a `ProviderConfig` that ha
 
 It exits with `1` when an object could not be taken over; the others are still printed or created.
 
-### `kbridge resources`
+### `kbridge list`
 
 Lists the managed resources of a cluster, of every kind whose CRD kbridge generated. It runs on a workstation: it reads the kubeconfig as `kubectl` does, needs no descriptor, and only reads the cluster.
 
@@ -160,7 +160,7 @@ Lists the managed resources of a cluster, of every kind whose CRD kbridge genera
 | `--provider` | no | every provider | Provider to list, such as `unifi`. |
 
 ```bash
-./bin/kbridge resources --provider unifi
+./bin/kbridge list --provider unifi
 ```
 
 ```text
@@ -171,9 +171,9 @@ unifi      Record   arr         radarr   unifi-home       -       False (CreateP
 
 `READY` and `SYNCED` show the status of the condition, with its reason when it is not `True`. The account of the kubeconfig needs to list the CRDs and the managed resources.
 
-### `kbridge providers`
+### `kbridge list providers`
 
-Lists the `ProviderConfig`s of a cluster: what each one reaches, and the namespaces that may use it. Like `resources`, it runs on a workstation and only reads the cluster. It never reads a Secret.
+Lists the `ProviderConfig`s of a cluster: what each one reaches, and the namespaces that may use it. It reads the cluster as `kbridge list` does, and never reads a Secret.
 
 | Flag | Required | Default | Description |
 |---|---|---|---|
@@ -182,7 +182,7 @@ Lists the `ProviderConfig`s of a cluster: what each one reaches, and the namespa
 | `--provider` | no | every provider | Provider to list, such as `unifi`. |
 
 ```bash
-./bin/kbridge providers
+./bin/kbridge list providers
 ```
 
 ```text

@@ -279,3 +279,24 @@ func TestProvidersErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestListDispatch(t *testing.T) {
+	t.Setenv("KUBECONFIG", t.TempDir()+"/absent")
+	t.Setenv("HOME", t.TempDir())
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"no subject lists the managed resources":      {[]string{"--namespace", "web"}, "kubernetes client configuration"},
+		"providers takes its own flags":               {[]string{"providers", "--namespace", "web"}, "flag provided but not defined: -namespace"},
+		"providers reaches the cluster":               {[]string{"providers", "--provider", "unifi"}, "kubernetes client configuration"},
+		"an unknown subject names the two that exist": {[]string{"buckets"}, `unknown subject "buckets"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := list(context.Background(), tc.args, io.Discard, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("list(%v) error = %v, want %q", tc.args, err, tc.want)
+			}
+		})
+	}
+}

@@ -58,7 +58,18 @@ func (c *clusterFlags) client() (client.Reader, error) {
 	return reader, nil
 }
 
-// resourcesOptions holds the flags of the resources command.
+// list prints the managed resources of a cluster, or its ProviderConfigs when the subject "providers" follows.
+func list(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	switch {
+	case len(args) > 0 && args[0] == "providers":
+		return providerConfigs(ctx, args[1:], stdout, stderr)
+	case len(args) > 0 && !strings.HasPrefix(args[0], "-"):
+		return fmt.Errorf("unknown subject %q: \"kbridge list\" lists the managed resources, \"kbridge list providers\" the ProviderConfigs", args[0])
+	}
+	return resources(ctx, args, stdout, stderr)
+}
+
+// resourcesOptions holds the flags of "kbridge list".
 type resourcesOptions struct {
 	clusterFlags
 	namespace string
@@ -78,10 +89,10 @@ type managedResource struct {
 	Created        time.Time
 }
 
-// parseResourcesFlags reads the flags of the resources command.
+// parseResourcesFlags reads the flags of "kbridge list".
 func parseResourcesFlags(args []string, stderr io.Writer) (resourcesOptions, error) {
 	var o resourcesOptions
-	fs := flag.NewFlagSet("resources", flag.ContinueOnError)
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	o.bind(fs)
 	fs.StringVar(&o.namespace, "namespace", "", "namespace to list; empty lists every namespace")
@@ -216,7 +227,7 @@ func printManaged(w io.Writer, list []managedResource, now time.Time) error {
 	return tw.Flush()
 }
 
-// providersOptions holds the flags of the providers command.
+// providersOptions holds the flags of "kbridge list providers".
 type providersOptions struct {
 	clusterFlags
 	provider string
@@ -236,7 +247,7 @@ type providerConfig struct {
 // providerConfigs prints the ProviderConfigs of the cluster that the kubeconfig names.
 func providerConfigs(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	var o providersOptions
-	fs := flag.NewFlagSet("providers", flag.ContinueOnError)
+	fs := flag.NewFlagSet("list providers", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	o.bind(fs)
 	fs.StringVar(&o.provider, "provider", "", "provider to list, such as unifi; empty lists every provider")

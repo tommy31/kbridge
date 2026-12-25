@@ -43,8 +43,7 @@ commands:
   gen        print the CRDs and RBAC the enabled resources need
   run        run the controllers
   discover   create a managed resource for each external object of a ProviderConfig that has none
-  resources  list the managed resources of a cluster, from a workstation
-  providers  list the ProviderConfigs of a cluster, from a workstation
+  list       list the managed resources of a cluster, or its ProviderConfigs with "list providers"
 `
 
 // credentialsTTL bounds how long resolved credentials are reused before the Secret is read again.
@@ -72,10 +71,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = serve(ctrl.SetupSignalHandler(), args[1:], stderr)
 	case "discover":
 		err = discover(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
-	case "resources":
-		err = resources(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
-	case "providers":
-		err = providerConfigs(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
+	case "list":
+		err = list(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
