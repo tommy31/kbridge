@@ -86,3 +86,26 @@ spec:
         - method: DELETE
           path: /
           accept: [404]
+  # Discovery takes over the buckets of the account, in every region.
+  discovery:
+    # The listing goes to the service, and any region lists every bucket.
+    endpoint: https://s3.{region}.amazonaws.com
+    scope:
+      items: '[{"region": config.?listRegion.orValue("us-east-1")}]'
+    steps:
+      - name: list
+        method: GET
+        path: /?max-buckets=10000
+    # An account without a bucket returns an empty Buckets element, which decodes as a string.
+    items: >-
+      steps.list.body.ListAllMyBucketsResult.?Buckets
+        .optFlatMap(b, type(b) == map ? b.?Bucket : optional.none())
+        .optMap(b, toList(b)).orValue([])
+        .map(b, {"name": b.Name, "region": b.?BucketRegion.orValue(spec.region)})
+    forProvider: >-
+      {
+        "name": spec.name,
+        "region": observed.region,
+        "versioning": observed.versioning,
+        ?"tags": size(observed.tags) > 0 ? optional.of(observed.tags) : optional.none()
+      }

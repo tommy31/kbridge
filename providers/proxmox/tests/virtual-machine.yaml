@@ -435,3 +435,107 @@ spec:
         - expect: {method: POST, path: /api2/json/nodes/pve1/qemu}
           respond: {status: 500, body: {data: null, message: "storage 'nope' does not exist\n"}}
       want: {error: "HTTP 500: storage 'nope' does not exist"}
+
+    - name: discover the guests as they are, without templates, containers or a guest whose boot disk is not on scsi0
+      operation: discover
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm", headers: {Authorization: test-token}}
+          respond:
+            status: 200
+            body:
+              data:
+                - {id: qemu/100, type: qemu, vmid: 100, node: pve1, status: running, name: K8S-Worker-01, template: 0}
+                - {id: qemu/101, type: qemu, vmid: 101, node: pve2, status: stopped, name: legacy}
+                - {id: qemu/9000, type: qemu, vmid: 9000, node: pve1, status: stopped, name: talos-base, template: 1}
+                - {id: lxc/300, type: lxc, vmid: 300, node: pve1, status: running}
+        # The read of each guest lists the guests again, as a sync does.
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond:
+            status: 200
+            body: {data: [{id: qemu/100, type: qemu, vmid: 100, node: pve1, status: running}, {id: qemu/101, type: qemu, vmid: 101, node: pve2, status: stopped}]}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/100/config}
+          respond:
+            status: 200
+            body:
+              data:
+                name: K8S-Worker-01
+                cores: 6
+                sockets: 1
+                memory: "14848"
+                cpu: host
+                scsi0: local-zfs:vm-100-disk-0,iothread=1,replicate=0,size=60G,ssd=1
+                scsi1: data:vm-100-disk-1,backup=0,size=150G
+                ide2: local:iso/nocloud-amd64.iso,media=cdrom,size=1742156K
+                net0: virtio=BC:24:11:35:11:8B,bridge=vmbr0
+                ipconfig0: ip=dhcp
+                nameserver: 192.168.1.1
+                agent: enabled=1,fstrim_cloned_disks=0,type=virtio
+                onboot: 1
+                tags: ram_true;zigbee_true
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/100/status/current}
+          respond: {status: 200, body: {data: {status: running}}}
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond:
+            status: 200
+            body: {data: [{id: qemu/100, type: qemu, vmid: 100, node: pve1, status: running}, {id: qemu/101, type: qemu, vmid: 101, node: pve2, status: stopped}]}
+        - expect: {method: GET, path: /api2/json/nodes/pve2/qemu/101/config}
+          respond: {status: 200, body: {data: {name: legacy, memory: "2048", virtio0: "local-lvm:vm-101-disk-0,size=32G", net0: "virtio=BC:24:11:00:00:01,bridge=vmbr0"}}}
+        - expect: {method: GET, path: /api2/json/nodes/pve2/qemu/101/status/current}
+          respond: {status: 200, body: {data: {status: stopped}}}
+      want:
+        discovered:
+          - id: "100"
+            name: K8S-Worker-01-100
+            forProvider:
+              vmid: 100
+              node: pve1
+              name: K8S-Worker-01
+              cores: 6
+              sockets: 1
+              memory: 14848
+              cpu: host
+              storage: local-zfs
+              diskSize: 60
+              bridge: vmbr0
+              ipConfig: {address: dhcp}
+              nameserver: 192.168.1.1
+              agent: true
+              onboot: true
+              tags: [ram_true, zigbee_true]
+
+    - name: discover a guest without a name
+      operation: discover
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/105, type: qemu, vmid: 105, node: pve1, status: stopped}]}}
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 200, body: {data: [{id: qemu/105, type: qemu, vmid: 105, node: pve1, status: stopped}]}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/105/config}
+          respond: {status: 200, body: {data: {memory: "2048", scsi0: "local-lvm:vm-105-disk-0,size=8G", net0: "virtio=BC:24:11:00:00:05,bridge=vmbr1,tag=20", ide0: "local:iso/debian-13.iso,media=cdrom"}}}
+        - expect: {method: GET, path: /api2/json/nodes/pve1/qemu/105/status/current}
+          respond: {status: 200, body: {data: {status: stopped}}}
+      want:
+        discovered:
+          - id: "105"
+            name: vm-105
+            forProvider:
+              vmid: 105
+              node: pve1
+              cores: 1
+              sockets: 1
+              memory: 2048
+              cpu: kvm64
+              storage: local-lvm
+              diskSize: 8
+              iso: local:iso/debian-13.iso
+              bridge: vmbr1
+              vlan: 20
+              agent: false
+              onboot: false
+
+    - name: discovery fails when the guests cannot be listed
+      operation: discover
+      calls:
+        - expect: {method: GET, path: "/api2/json/cluster/resources?type=vm"}
+          respond: {status: 403, body: {data: null, message: "Permission check failed"}}
+      want: {error: "discovery step list"}

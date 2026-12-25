@@ -19,11 +19,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
+	"kbridge/internal/controller"
 	"kbridge/internal/descriptor"
 	"kbridge/internal/gen"
 )
@@ -289,6 +291,136 @@ func TestServe(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), `"msg":"starting controllers","resources":1`) {
 		t.Fatalf("missing startup log in:\n%s", stderr.String())
+	}
+}
+
+func TestDiscoverErrors(t *testing.T) {
+	// An empty service host makes the in-cluster configuration fail, so that no test reaches a real cluster.
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	base := []string{"--descriptors", providers, "--namespace", "kbridge", "--provider-config", "pve"}
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"flag error", []string{"--nope"}, "flag provided but not defined"},
+		{"missing namespace", []string{"--descriptors", providers, "--provider-config", "pve"}, "--namespace is required"},
+		{"missing ProviderConfig", []string{"--descriptors", providers, "--namespace", "kbridge"}, "--provider-config is required"},
+		{"watch without apply", append([]string{"--watch"}, base...), "--apply"},
+		{"load error", []string{"--namespace", "kbridge", "--provider-config", "pve"}, "--descriptors is required"},
+		{"no cluster", base, "unable to load in-cluster configuration"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr syncBuffer
+			err := discover(context.Background(), tt.args, io.Discard, &stderr)
+			if err == nil || !strings.Contains(err.Error()+stderr.String(), tt.want) {
+				t.Fatalf("discover() error = %v\nstderr: %s", err, stderr.String())
+			}
+		})
+	}
+}
+
+func TestReport(t *testing.T) {
+	obj := &unstructured.Unstructured{Object: map[string]any{"kind": "VirtualMachine", "metadata": map[string]any{"name": "web"}}}
+	tests := []struct {
+		name  string
+		apply bool
+		errs  []error
+		out   string
+	}{
+		{"dry run prints the resources", false, nil, "name: web"},
+		{"apply prints nothing", true, nil, ""},
+		{"a failure still prints the others", false, []error{errors.New("object 7: refused")}, "name: web"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			o := discoverOptions{DiscoverOptions: controller.DiscoverOptions{ProviderConfig: "pve", Apply: tt.apply}}
+			res := controller.DiscoveryResult{Objects: []*unstructured.Unstructured{obj}, Managed: 2, Errors: tt.errs}
+			err := report(context.Background(), setupLogging(&stderr, slog.LevelInfo), &stdout, o, res)
+			if errors.Is(err, errDiscoveryIncomplete) != (len(tt.errs) > 0) {
+				t.Errorf("report() error = %v", err)
+			}
+			if !strings.Contains(stdout.String(), tt.out) || (tt.out == "" && stdout.Len() > 0) {
+				t.Errorf("stdout = %q, want %q", stdout.String(), tt.out)
+			}
+			for _, e := range tt.errs {
+				if !strings.Contains(stderr.String(), e.Error()) {
+					t.Errorf("stderr lacks %q:\n%s", e, stderr.String())
+				}
+			}
+			if !strings.Contains(stderr.String(), `"new":1,"alreadyManaged":2,"excluded":0`) {
+				t.Errorf("stderr lacks the summary:\n%s", stderr.String())
+			}
+		})
+	}
+}
+
+func TestDiscoverInCluster(t *testing.T) {
+	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
+		t.Skip("KUBEBUILDER_ASSETS is not set; make test sets it to run the envtest integration tests")
+	}
+	c, kubeconfig := startEnv(t)
+	args := []string{"--descriptors", providers, "--resources", "aws/s3-bucket", "--namespace", "kbridge", "--provider-config", "nope", "--kubeconfig", kubeconfig, "--apply"}
+	var stderr syncBuffer
+	if err := discover(context.Background(), args, io.Discard, &stderr); err == nil || !strings.Contains(err.Error(), `ProviderConfig "nope"`) {
+		t.Fatalf("discover() error = %v, want the missing ProviderConfig", err)
+	}
+
+	// A failed pass does not stop the watch: the ProviderConfig may come back.
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- discover(ctx, append(args, "--watch"), io.Discard, &stderr) }()
+	waitUntil(t, "a failed pass", func() bool { return strings.Contains(stderr.String(), "discovery pass failed") })
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("discover() = %v after cancellation", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("discover() did not stop after cancellation")
+	}
+
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "kbridge-0", Namespace: "kbridge"},
+		Spec: corev1.PodSpec{
+			ServiceAccountName: "kbridge", ImagePullSecrets: []corev1.LocalObjectReference{{Name: "registry"}},
+			NodeSelector: map[string]string{"pool": "infra"},
+			Volumes: []corev1.Volume{
+				{Name: "descriptors", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+				{Name: "proxy-config", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+				{Name: "kube-api-access-abcde", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+			},
+			Containers: []corev1.Container{
+				{Name: "sidecar", Image: "proxy:1", VolumeMounts: []corev1.VolumeMount{{Name: "proxy-config", MountPath: "/etc/proxy"}}},
+				{Name: "kbridge", Image: "kbridge:1", Env: []corev1.EnvVar{{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}},
+					VolumeMounts: []corev1.VolumeMount{
+						{Name: "descriptors", MountPath: "/providers"},
+						{Name: "kube-api-access-abcde", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount"},
+					}},
+			},
+		},
+	}
+	if err := c.Create(context.Background(), pod); err != nil {
+		t.Fatal(err)
+	}
+	w, err := ownWorkload(context.Background(), c, "kbridge", "kbridge-0", []string{"--descriptors=/providers"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Image != "kbridge:1" || w.ServiceAccount != "kbridge" || len(w.ImagePullSecrets) != 1 || len(w.Args) != 1 {
+		t.Errorf("ownWorkload() = %+v", w)
+	}
+	// Discovery gets the descriptors and the proxy of the controller, neither the volume of a sidecar nor the token of this pod.
+	if len(w.Volumes) != 1 || w.Volumes[0].Name != "descriptors" || len(w.VolumeMounts) != 1 || len(w.Env) != 1 || w.NodeSelector["pool"] != "infra" {
+		t.Errorf("ownWorkload() copied volumes %+v, mounts %+v, env %+v", w.Volumes, w.VolumeMounts, w.Env)
+	}
+	for _, name := range []string{"", "gone"} {
+		if _, err := ownWorkload(context.Background(), c, "kbridge", name, nil); err == nil {
+			t.Errorf("ownWorkload(%q) succeeded", name)
+		}
 	}
 }
 

@@ -6,6 +6,8 @@ spec:
   # Each AWS service has its own host, so every resource sets its endpoint.
   allowedHosts:
     - '^[a-z0-9-]+\.s3\.[a-z0-9-]+\.amazonaws\.com$'
+    # The bucket listing of discovery goes to the service host, without a bucket.
+    - '^s3\.[a-z0-9-]+\.amazonaws\.com$'
   encoding: xml
   auth:
     type: awsSigV4

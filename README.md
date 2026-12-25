@@ -128,9 +128,28 @@ Runs the controllers until it receives SIGINT or SIGTERM. At startup it checks t
 | `--workers` | no | `4` | Concurrent reconciles per resource kind. |
 | `--log-level` | no | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stderr; `debug` adds one line per API request. |
 
+### `kbridge discover`
+
+Prints a managed resource for each external object of a `ProviderConfig` that has none, or creates them with `--apply`. It only reads the provider API. The controller runs this command itself when the `ProviderConfig` sets `spec.discovery`: see [Discovering existing objects](docs/discovery.md).
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--descriptors` | yes | | As for `validate`. |
+| `--resources` | no | all | As for `validate`. |
+| `--namespace` | yes | | Namespace of the credential Secrets. |
+| `--provider-config` | yes | | `ProviderConfig` whose objects are discovered. |
+| `--target-namespace` | no | `spec.discovery.namespace` | Namespace of the managed resources. |
+| `--apply` | no | `false` | Create the resources. Without it, kbridge prints them as YAML on stdout. |
+| `--watch` | no | `false` | Run a pass at every `spec.discovery.interval` until stopped. Needs `--apply`. |
+| `--kubeconfig` | no | in-cluster | As for `run`. |
+| `--log-level` | no | `info` | As for `run`. |
+
+It exits with `1` when an object could not be taken over; the others are still printed or created.
+
 ## Documentation
 
 - [Operating kbridge](docs/operating.md): `ProviderConfig`, credentials, managed resource fields, status, drift, adoption, deletion, metrics.
+- [Discovering existing objects](docs/discovery.md): create the managed resources of objects that already exist, once or continuously.
 - [Descriptor reference](docs/descriptor-reference.md): every field of `Provider` and `Resource` descriptors, and the expression variables.
 - [Writing a provider](docs/writing-a-provider.md): how to describe a new API, with the pitfalls to avoid.
 - [Cloudflare DNS records](docs/cloudflare-dns.md): zone, record fields, identifiers, and an Ingress followed with kro.

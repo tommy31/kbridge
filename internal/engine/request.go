@@ -97,7 +97,11 @@ func baseURL(c Call, param func(name string) (string, error)) (string, error) {
 	if c.Resource.Provider().Spec.SelfHosted {
 		return c.Endpoint, nil
 	}
-	return c.Resource.Endpoint().Render(func(name string) (string, error) {
+	endpoint := c.Resource.Endpoint()
+	if c.endpoint != nil {
+		endpoint = c.endpoint
+	}
+	return endpoint.Render(func(name string) (string, error) {
 		v, err := param(name)
 		if err == nil && !dnsLabelRe.MatchString(v) {
 			err = fmt.Errorf("endpoint param %s: %q is not a lowercase DNS label", name, v)

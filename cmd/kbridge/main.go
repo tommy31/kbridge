@@ -10,11 +10,13 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -25,6 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
+	"kbridge/internal/api"
 	"kbridge/internal/controller"
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
@@ -39,6 +42,7 @@ commands:
   test       run the ResourceTest cases of the enabled resources
   gen        print the CRDs and RBAC the enabled resources need
   run        run the controllers
+  discover   create a managed resource for each external object of a ProviderConfig that has none
 `
 
 // credentialsTTL bounds how long resolved credentials are reused before the Secret is read again.
@@ -64,6 +68,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = generate(args[1:], stdout, stderr)
 	case "run":
 		err = serve(ctrl.SetupSignalHandler(), args[1:], stderr)
+	case "discover":
+		err = discover(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
@@ -192,6 +198,19 @@ type runOptions struct {
 	leaderElect bool
 	workers     int
 	level       slog.Level
+	// selection repeats the descriptor flags, for the discovery workloads to load the same descriptors.
+	selection []string
+}
+
+// selectionArgs returns the descriptor flags that were set, in a form a child process takes.
+func selectionArgs(fs *flag.FlagSet) []string {
+	var out []string
+	for _, name := range []string{"descriptors", "resources"} {
+		if v := fs.Lookup(name).Value.String(); v != "" {
+			out = append(out, "--"+name+"="+v)
+		}
+	}
+	return out
 }
 
 // parseRunFlags parses the run flags and returns them with the descriptor loader.
@@ -214,7 +233,25 @@ func parseRunFlags(args []string, stderr io.Writer) (runOptions, loader, error) 
 	if o.workers < 1 {
 		return o, nil, errors.New("--workers must be at least 1")
 	}
+	o.selection = selectionArgs(fs)
 	return o, load, nil
+}
+
+// setupLogging writes JSON logs on stderr for the process and controller-runtime.
+func setupLogging(stderr io.Writer, level slog.Level) *slog.Logger {
+	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level, ReplaceAttr: levelName}))
+	slog.SetDefault(logger)
+	ctrl.SetLogger(logr.FromSlogHandler(logger.Handler()))
+	return logger
+}
+
+// newScheme returns the scheme of the core, apps, batch and CRD types.
+func newScheme() (*runtime.Scheme, error) {
+	scheme := runtime.NewScheme()
+	if err := errors.Join(clientgoscheme.AddToScheme(scheme), apiextv1.AddToScheme(scheme)); err != nil {
+		return nil, err
+	}
+	return scheme, nil
 }
 
 // levelName logs every logr verbosity level as DEBUG, which slog would otherwise write as DEBUG+3 and the like.
@@ -235,15 +272,13 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: o.level, ReplaceAttr: levelName}))
-	slog.SetDefault(logger)
-	ctrl.SetLogger(logr.FromSlogHandler(logger.Handler()))
+	logger := setupLogging(stderr, o.level)
 	cfg, err := restConfig(o.kubeconfig)
 	if err != nil {
 		return fmt.Errorf("kubernetes client configuration: %w", err)
 	}
-	scheme := runtime.NewScheme()
-	if err := errors.Join(clientgoscheme.AddToScheme(scheme), apiextv1.AddToScheme(scheme)); err != nil {
+	scheme, err := newScheme()
+	if err != nil {
 		return err
 	}
 	// The check runs before the manager exists, because the manager opens its listeners.
@@ -262,11 +297,181 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Namespace: o.namespace, Workers: o.workers, CredentialsTTL: credentialsTTL,
 		Transport: engine.DefaultTransport(), InsecureTransport: engine.InsecureTransport(),
 	}
+	if discoverable(set) {
+		opts.Discovery, err = ownWorkload(ctx, reader, o.namespace, os.Getenv("POD_NAME"), o.selection)
+		if err != nil {
+			// The controllers still run, as outside a cluster; a ProviderConfig that sets spec.discovery reports the error in its status.
+			logger.WarnContext(ctx, "discovery workloads unavailable", "error", err.Error())
+			opts.Discovery, opts.DiscoveryUnavailable = nil, err
+		}
+	}
 	if err := controller.Setup(mgr, set, opts); err != nil {
 		return err
 	}
 	logger.InfoContext(ctx, "starting controllers", "resources", len(set.Resources), "namespace", o.namespace)
 	return mgr.Start(ctx)
+}
+
+// discoverable reports whether an enabled resource describes a discovery.
+func discoverable(set *descriptor.Set) bool {
+	return slices.ContainsFunc(set.Resources, func(r *descriptor.Resource) bool { return r.Spec.Discovery != nil })
+}
+
+// ownWorkload copies the image, identity and security settings of the controller pod for the discovery workloads.
+func ownWorkload(ctx context.Context, reader client.Reader, namespace, podName string, selection []string) (*controller.WorkloadOptions, error) {
+	if podName == "" {
+		return nil, errors.New("POD_NAME is not set; the deployment passes it from metadata.name")
+	}
+	var pod corev1.Pod
+	if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: podName}, &pod); err != nil {
+		return nil, fmt.Errorf("read own pod %s/%s: %w", namespace, podName, err)
+	}
+	if len(pod.Spec.Containers) == 0 {
+		return nil, fmt.Errorf("pod %s/%s has no container", namespace, podName)
+	}
+	c := pod.Spec.Containers[0]
+	if i := slices.IndexFunc(pod.Spec.Containers, func(c corev1.Container) bool { return c.Name == "kbridge" }); i >= 0 {
+		c = pod.Spec.Containers[i]
+	}
+	volumes, mounts := mountedVolumes(pod.Spec.Volumes, c.VolumeMounts)
+	return &controller.WorkloadOptions{
+		Image: c.Image, ImagePullPolicy: c.ImagePullPolicy, ImagePullSecrets: pod.Spec.ImagePullSecrets,
+		ServiceAccount: pod.Spec.ServiceAccountName, PodSecurityContext: pod.Spec.SecurityContext,
+		SecurityContext: c.SecurityContext, Args: selection,
+		Env: c.Env, EnvFrom: c.EnvFrom, Volumes: volumes, VolumeMounts: mounts,
+		NodeSelector: pod.Spec.NodeSelector, Tolerations: pod.Spec.Tolerations, Affinity: pod.Spec.Affinity,
+		PriorityClassName: pod.Spec.PriorityClassName,
+	}, nil
+}
+
+// serviceAccountVolume prefixes the token volume that Kubernetes adds to every pod, under a name of its own each time.
+const serviceAccountVolume = "kube-api-access-"
+
+// mountedVolumes keeps the volumes that the controller container mounts: the volumes of the other containers are not for discovery,
+// and Kubernetes gives the discovery pod its own service account token.
+func mountedVolumes(volumes []corev1.Volume, mounts []corev1.VolumeMount) ([]corev1.Volume, []corev1.VolumeMount) {
+	var keptMounts []corev1.VolumeMount
+	for _, m := range mounts {
+		if !strings.HasPrefix(m.Name, serviceAccountVolume) {
+			keptMounts = append(keptMounts, m)
+		}
+	}
+	var keptVolumes []corev1.Volume
+	for _, v := range volumes {
+		if slices.ContainsFunc(keptMounts, func(m corev1.VolumeMount) bool { return m.Name == v.Name }) {
+			keptVolumes = append(keptVolumes, v)
+		}
+	}
+	return keptVolumes, keptMounts
+}
+
+// discoverOptions holds the flags of the discover command.
+type discoverOptions struct {
+	controller.DiscoverOptions
+	kubeconfig string
+	watch      bool
+	level      slog.Level
+}
+
+// parseDiscoverFlags parses the discover flags and returns them with the descriptor loader.
+func parseDiscoverFlags(args []string, stderr io.Writer) (discoverOptions, loader, error) {
+	var o discoverOptions
+	fs, load := newFlagSet("discover", stderr)
+	fs.StringVar(&o.Namespace, "namespace", "", "namespace holding the credential Secrets (required)")
+	fs.StringVar(&o.ProviderConfig, "provider-config", "", "ProviderConfig whose external objects are discovered (required)")
+	fs.StringVar(&o.TargetNamespace, "target-namespace", "", "namespace of the managed resources; empty uses spec.discovery.namespace of the ProviderConfig")
+	fs.BoolVar(&o.Apply, "apply", false, "create the managed resources; without it, print them as YAML")
+	fs.BoolVar(&o.watch, "watch", false, "run a pass at every spec.discovery.interval until stopped; needs --apply")
+	fs.StringVar(&o.kubeconfig, "kubeconfig", "", "kubeconfig file; empty uses the in-cluster service account")
+	fs.TextVar(&o.level, "log-level", slog.LevelInfo, "log level: debug, info, warn or error")
+	if err := parse(fs, args); err != nil {
+		return o, nil, err
+	}
+	switch {
+	case o.Namespace == "":
+		return o, nil, errors.New("--namespace is required")
+	case o.ProviderConfig == "":
+		return o, nil, errors.New("--provider-config is required")
+	case o.watch && !o.Apply:
+		return o, nil, errors.New("--watch needs --apply")
+	}
+	return o, load, nil
+}
+
+// errDiscoveryIncomplete reports a pass that left external objects without a managed resource, already logged one by one.
+var errDiscoveryIncomplete = errors.New("discovery left some external objects without a managed resource")
+
+// discover runs discovery passes over one ProviderConfig: once, or at every interval with --watch.
+func discover(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	o, load, err := parseDiscoverFlags(args, stderr)
+	if err != nil {
+		return err
+	}
+	set, err := load()
+	if err != nil {
+		return err
+	}
+	logger := setupLogging(stderr, o.level)
+	cfg, err := restConfig(o.kubeconfig)
+	if err != nil {
+		return fmt.Errorf("kubernetes client configuration: %w", err)
+	}
+	scheme, err := newScheme()
+	if err != nil {
+		return err
+	}
+	c, err := client.New(cfg, client.Options{Scheme: scheme})
+	if err != nil {
+		return fmt.Errorf("create client: %w", err)
+	}
+	o.Transport, o.InsecureTransport = engine.DefaultTransport(), engine.InsecureTransport()
+	d, err := controller.NewDiscoverer(c, set, o.DiscoverOptions)
+	if err != nil {
+		return err
+	}
+	for {
+		res, err := d.Pass(ctx)
+		if err == nil {
+			err = report(ctx, logger, stdout, o, res)
+		}
+		if !o.watch {
+			return err
+		}
+		if err != nil {
+			logger.ErrorContext(ctx, "discovery pass failed", "error", err.Error())
+		}
+		interval := res.Interval
+		if interval == 0 {
+			interval = api.DefaultDiscoveryInterval
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(interval):
+		}
+	}
+}
+
+// report prints the resources of a dry pass, or logs what an applied pass did; a pass with failures returns an error.
+func report(ctx context.Context, logger *slog.Logger, stdout io.Writer, o discoverOptions, res controller.DiscoveryResult) error {
+	for _, err := range res.Errors {
+		logger.ErrorContext(ctx, "external object not taken over", "error", err.Error())
+	}
+	if !o.Apply {
+		objs := make([]runtime.Object, len(res.Objects))
+		for i, obj := range res.Objects {
+			objs[i] = obj
+		}
+		if err := gen.Write(stdout, objs); err != nil {
+			return err
+		}
+	}
+	logger.InfoContext(ctx, "discovery pass", "providerConfig", o.ProviderConfig, "applied", o.Apply,
+		"new", len(res.Objects), "alreadyManaged", res.Managed, "excluded", res.Excluded, "failed", len(res.Errors))
+	if len(res.Errors) > 0 {
+		return errDiscoveryIncomplete
+	}
+	return nil
 }
 
 // restConfig never reads a kubeconfig the operator did not name: without one, only the in-cluster configuration applies.

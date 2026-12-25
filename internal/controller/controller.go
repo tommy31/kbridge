@@ -40,6 +40,10 @@ type Options struct {
 	InsecureTransport http.RoundTripper
 	// CredentialsTTL bounds how long resolved credentials are reused.
 	CredentialsTTL time.Duration
+	// Discovery describes the discovery Job or Deployment that a ProviderConfig asks for.
+	Discovery *WorkloadOptions
+	// DiscoveryUnavailable tells why Discovery is nil; a ProviderConfig that sets spec.discovery then reports it.
+	DiscoveryUnavailable error
 }
 
 // relevantChange ignores the status writes of kbridge, which would otherwise cause a new reconcile after each one.
@@ -81,6 +85,11 @@ func Setup(mgr ctrl.Manager, set *descriptor.Set, opts Options) error {
 			Complete(r)
 		if err != nil {
 			return fmt.Errorf("controller %s: %w", res.Key(), err)
+		}
+	}
+	if slices.ContainsFunc(set.Resources, func(r *descriptor.Resource) bool { return r.Spec.Discovery != nil }) {
+		if err := setupWorkloads(mgr, opts.Namespace, opts.Discovery, opts.DiscoveryUnavailable); err != nil {
+			return fmt.Errorf("discovery workloads: %w", err)
 		}
 	}
 	return nil

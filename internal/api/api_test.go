@@ -33,3 +33,21 @@ func TestCRDName(t *testing.T) {
 		t.Fatalf("ProviderConfigCRD = %q does not follow CRDName", ProviderConfigCRD)
 	}
 }
+
+func TestDiscoveryDefaults(t *testing.T) {
+	var d DiscoverySpec
+	if d.IntervalOrDefault() != DefaultDiscoveryInterval || d.DriftPolicyOrDefault() != "Alert" || d.DeletionPolicyOrDefault() != DeletionOrphan || !d.Includes("any") {
+		t.Fatalf("defaults of %+v are wrong", d)
+	}
+	d = DiscoverySpec{Interval: "2m", DriftPolicy: "Reapply", DeletionPolicy: DeletionDelete, Resources: []string{"vm"}}
+	if d.IntervalOrDefault().String() != "2m0s" || d.DriftPolicyOrDefault() != "Reapply" || d.DeletionPolicyOrDefault() != DeletionDelete || d.Includes("other") || !d.Includes("vm") {
+		t.Fatalf("settings of %+v are ignored", d)
+	}
+	d.Exclude = []DiscoveryExclusion{{Resource: "vm", ExternalNames: []string{"100"}}}
+	if !d.Excludes("vm", "100") || d.Excludes("vm", "101") || d.Excludes("storage", "100") {
+		t.Fatalf("exclusions of %+v are wrong", d)
+	}
+	if (DiscoverySpec{Interval: "5s"}).IntervalOrDefault() != DefaultDiscoveryInterval {
+		t.Fatal("an interval below the minimum must fall back to the default")
+	}
+}

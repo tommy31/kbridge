@@ -332,3 +332,40 @@ spec:
           path: /nodes/{node}/qemu/{vmid}?purge=1&destroy-unreferenced-disks=1
           when: steps.list.body.data.exists(r, r.type == "qemu" && string(r.vmid) == string(spec.vmid))
           wait: *task
+  # Discovery takes over the guests that exist, as they are.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /cluster/resources?type=vm
+    # Templates are left out: this descriptor creates guests from them, and does not manage them.
+    items: >-
+      steps.list.body.data.filter(r, r.type == "qemu" && int(r.?template.orValue(0)) != 1)
+        .map(r, {"vmid": int(r.vmid), "node": r.node})
+    # A guest without a boot disk on scsi0 or a network device on net0 is left out: its spec would miss a required field.
+    # The spec leaves state out, so that kbridge never starts or stops a discovered guest, and the empty values out, which mean unset.
+    forProvider: >-
+      observed.storage == "" || observed.diskSize == 0 || observed.bridge == "" ? dyn(null) : dyn({
+        "vmid": int(spec.vmid),
+        "node": observed.node,
+        ?"name": observed.name != "" ? optional.of(observed.name) : optional.none(),
+        "cores": observed.cores,
+        "sockets": observed.sockets,
+        "memory": observed.memory,
+        "cpu": observed.cpu,
+        "storage": observed.storage,
+        "diskSize": observed.diskSize,
+        ?"iso": observed.iso != "" ? optional.of(observed.iso) : optional.none(),
+        "bridge": observed.bridge,
+        ?"vlan": observed.vlan != 0 ? optional.of(observed.vlan) : optional.none(),
+        ?"ciUser": observed.ciUser != "" ? optional.of(observed.ciUser) : optional.none(),
+        ?"sshKeys": size(observed.sshKeys) > 0 ? optional.of(observed.sshKeys) : optional.none(),
+        ?"ipConfig": "address" in observed.ipConfig ? optional.of(observed.ipConfig) : optional.none(),
+        ?"nameserver": observed.nameserver != "" ? optional.of(observed.nameserver) : optional.none(),
+        ?"searchDomain": observed.searchDomain != "" ? optional.of(observed.searchDomain) : optional.none(),
+        "agent": observed.agent,
+        "onboot": observed.onboot,
+        ?"tags": size(observed.tags) > 0 ? optional.of(observed.tags) : optional.none()
+      })
+    # Proxmox VE lets two guests share a name, so the identifier keeps their resources apart.
+    name: '(observed.name != "" ? observed.name : "vm") + "-" + id'

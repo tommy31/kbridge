@@ -68,3 +68,19 @@ spec:
         - method: DELETE
           path: /accounts/{account}/r2/buckets/{bucket}
           accept: [404]
+  # Discovery takes over the buckets of the default and EU jurisdictions, each listed on its own.
+  discovery:
+    scope:
+      items: '[{"jurisdiction": "default"}, {"jurisdiction": "eu"}]'
+    steps:
+      - name: list
+        method: GET
+        path: /accounts/{account}/r2/buckets?per_page=1000
+    items: 'steps.list.body.result.buckets.map(b, {"name": b.name, "jurisdiction": spec.jurisdiction})'
+    # The location hint is only a wish at creation, which the API does not return.
+    forProvider: >-
+      {
+        "name": spec.name,
+        ?"jurisdiction": spec.jurisdiction != "default" ? optional.of(spec.jurisdiction) : optional.none(),
+        "storageClass": observed.storageClass
+      }

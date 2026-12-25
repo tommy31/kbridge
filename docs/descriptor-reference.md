@@ -61,6 +61,7 @@ spec:
 | `spec.operations.create` | yes | `steps` and `id`. |
 | `spec.operations.update` | when a property is mutable | `steps`. |
 | `spec.operations.delete` | yes | `steps`. |
+| `spec.discovery` | no | How to list the objects that exist. See [Discovery](#discovery). |
 
 ### Operations
 
@@ -161,6 +162,34 @@ The resource then sets `valueSecretRef: {name: api-key, key: value}`. On every s
 
 kbridge cannot see a change of the value made outside it, since the API does not return the value. Deleting the resource does not read the Secret.
 
+### Discovery
+
+`discovery` lists the external objects of a kind, so that kbridge can [create a managed resource](discovery.md) for each. kbridge reads each listed object that has no managed resource with `operations.read`, then builds its spec from `observed`. With a `scope`, every scope is listed before any object is read.
+
+```yaml
+spec:
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /storage
+    items: 'steps.list.body.data.map(s, {"name": s.storage})'
+    forProvider: '{"name": spec.name, "type": observed.type}'
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `steps` | yes | Calls that list the objects. They cannot wait for asynchronous work nor use `secrets`. |
+| `items` | yes | List with one map per object, from `steps`. The map is the `spec` that the read of the object gets: give it the fields that `params` and `observe` use. |
+| `id` | no | External name of the object, from `spec`, the item. Default: `create.id`. Needed when the API assigns the identifier. |
+| `forProvider` | yes | `spec.forProvider` of the resource, from `observed`, `spec` and `id`. `null` leaves the object out. It must be valid for the CRD schema: leave out the fields that are unset. |
+| `name` | no | Name of the resource. Default: `id`. kbridge lowercases it and replaces the characters that a resource name cannot hold. |
+| `scope.items` | with `scope` | List of maps. The listing runs once for each, with the map as `spec`: one zone or one region at a time, for example. |
+| `scope.steps` | no | Calls that `scope.items` reads. |
+| `endpoint` | no | Endpoint of the listing when it differs from the one of the resource. Not for a self-hosted provider. |
+
+kbridge does not follow pages: ask for the largest page the API allows.
+
 ## ResourceTest
 
 Test cases of one resource, run by `kbridge test` and by `make test`. The file sits anywhere under the descriptors directory; the shipped ones are in `providers/<provider>/tests/`.
@@ -171,14 +200,14 @@ Test cases of one resource, run by `kbridge test` and by `make test`. The file s
 | `spec.endpoint` | for a self-hosted provider | Endpoint of the `ProviderConfig`. |
 | `spec.config` | no | Values of the `ProviderConfig`, the `config` of expressions, shared by every case. |
 | `spec.cases[].name` | yes | Unique name. `--run` matches `provider/resource: name`. |
-| `spec.cases[].operation` | yes | `read`, `create`, `update`, `delete`, or `sync`. `sync` reads, creates when absent, compares, updates the mutable fields that differ and reads again, as one controller sync under `Reapply`. It fails when an immutable field differs or a field still differs after the update. |
+| `spec.cases[].operation` | yes | `read`, `create`, `update`, `delete`, `sync` or `discover`. `discover` lists the objects and reads each one. `sync` reads, creates when absent, compares, updates the mutable fields that differ and reads again, as one controller sync under `Reapply`. It fails when an immutable field differs or a field still differs after the update. |
 | `spec.cases[].spec` | no | `spec.forProvider` of the resource. |
 | `spec.cases[].id` | no | External name the resource already has. |
 | `spec.cases[].secrets` | no | Values of the `secretRefs` fields. Use dummy values. |
 | `spec.cases[].changed`, `observed` | no | Inputs of an `update`. |
 | `spec.cases[].calls[].expect` | yes | Expected request: `method` and `path` (escaped, with the query), and optionally `host`, `headers` (an empty value means absent), `body` (the whole decoded body) or `bodyContains` (keys that must be present, recursively). |
 | `spec.cases[].calls[].respond` | yes | `status`, `headers` and `body`. A string body is sent as is, for example an XML document; any other body is encoded in the provider encoding. |
-| `spec.cases[].want` | no | `id` (create, sync), `observed` or `absent` (read, sync), `changed` (sync), or `error`, a substring of the expected error. Without `error`, the operation must succeed. |
+| `spec.cases[].want` | no | `id` (create, sync), `observed` or `absent` (read, sync), `changed` (sync), `discovered` (discover: a list of `id`, `name`, `forProvider` or `error`, in order), or `error`, a substring of the expected error. Without `error`, the operation must succeed. |
 
 The calls must happen in order, and all of them: an unexpected request or a missing call fails the case. Credentials are fixed: the bearer token and header value are `test-token`, basic authentication uses `test-user` and `test-password`, and SigV4 signs with the key `AKIDTEST`.
 

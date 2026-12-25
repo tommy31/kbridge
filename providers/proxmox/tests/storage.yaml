@@ -115,3 +115,16 @@ spec:
         - expect: {method: POST, path: /api2/json/storage}
           respond: {status: 500, body: {data: null}}
       want: {error: "500"}
+
+    - name: discover the storages of the managed types
+      operation: discover
+      calls:
+        - expect: {"method": "GET", "path": "/api2/json/storage"}
+          respond: {"status": 200, "body": {"data": [{"storage": "local", "type": "dir", "path": "/var/lib/vz", "content": "iso,vztmpl"}, {"storage": "local-zfs", "type": "zfspool", "content": "images"}]}}
+        - expect: {"method": "GET", "path": "/api2/json/storage"}
+          respond: {"status": 200, "body": {"data": [{"storage": "local", "type": "dir", "path": "/var/lib/vz", "content": "iso,vztmpl"}, {"storage": "local-zfs", "type": "zfspool", "content": "images"}]}}
+      want:
+        discovered:
+          - id: "local"
+            name: "local"
+            forProvider: {"name": "local", "type": "dir", "path": "/var/lib/vz", "content": ["iso", "vztmpl"], "disable": false}

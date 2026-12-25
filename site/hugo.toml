@@ -15,6 +15,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Operating kbridge"
     summary = "ProviderConfig, credentials, status conditions, drift, adoption, deletion and metrics."
   [[params.docs]]
+    file = "discovery"
+    title = "Discovering existing objects"
+    summary = "Create the managed resources of objects that already exist, once or continuously."
+  [[params.docs]]
     file = "descriptor-reference"
     title = "Descriptor reference"
     summary = "Every field of Provider and Resource descriptors, and the expression variables."

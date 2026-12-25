@@ -110,3 +110,14 @@ spec:
         - method: DELETE
           path: /sites/{site}/traffic-matching-lists/{list}
           accept: [404]
+  # Discovery takes over the lists that a user created.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /sites/{site}/traffic-matching-lists?limit=200
+    # The read orders the items as the spec does, so the item gives an empty list.
+    items: 'steps.list.body.data.filter(o, o.?metadata.?origin.orValue("USER_DEFINED") == "USER_DEFINED").map(o, {"listId": o.id, "items": []})'
+    id: spec.listId
+    forProvider: '{"name": observed.name, "type": observed.type, "items": observed.items}'
+    name: observed.name

@@ -70,6 +70,10 @@ After an update, kbridge reads the object again. If the fields still differ, the
 
 Accept the "not found" status so that deleting an already deleted object succeeds.
 
+### Discover
+
+`discovery` is optional: it lists the objects that exist, so that an operator can take them over without writing each resource. See the [descriptor reference](descriptor-reference.md#discovery). Leave out the objects that the API defines itself, and those whose spec would miss a required field. A discovered resource must show no drift at its first sync, so build `forProvider` from what `observe` returns.
+
 ## Identifiers
 
 kbridge works best when the read can address the object from spec fields, as S3 and R2 buckets do with their name. Then `create.id` is `spec.name`, and kbridge can:

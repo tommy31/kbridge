@@ -96,3 +96,21 @@ spec:
         - method: DELETE
           path: /storage/{storage}
           when: steps.list.body.data.exists(s, s.storage == spec.name)
+  # Discovery takes over the storages of the types that this descriptor manages.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /storage
+    # The read orders content as the spec does, so the item gives an empty one.
+    items: 'steps.list.body.data.filter(s, s.type in ["dir", "nfs"]).map(s, {"name": s.storage, "content": []})'
+    forProvider: >-
+      {
+        "name": spec.name,
+        "type": observed.type,
+        ?"path": observed.?path,
+        ?"server": observed.?server,
+        ?"export": observed.?export,
+        "content": observed.content.filter(c, c != ""),
+        "disable": observed.disable
+      }

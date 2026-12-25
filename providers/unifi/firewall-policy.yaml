@@ -493,3 +493,17 @@ spec:
         - method: DELETE
           path: /sites/{site}/firewall/policies/{policy}
           accept: [404]
+  # Discovery takes over the policies that a user created, not the built-in ones.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /sites/{site}/firewall/policies?limit=200
+    # The read orders source and destination as the spec does, so the item gives empty ones.
+    items: 'steps.list.body.data.filter(o, o.?metadata.?origin.orValue("USER_DEFINED") == "USER_DEFINED").map(o, {"policyId": o.id, "source": {}, "destination": {}})'
+    id: spec.policyId
+    # A protocol or a traffic filter that this descriptor cannot write leaves the policy out.
+    forProvider: >-
+      observed.protocol == "OTHER" || "unsupported" in observed.source || "unsupported" in observed.destination
+        ? dyn(null) : dyn(observed)
+    name: observed.name
