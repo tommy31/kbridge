@@ -173,13 +173,40 @@ func (e *Engine) run(ctx context.Context, c Call, op string, steps []descriptor.
 		vars.Steps = results
 		res, err := e.step(ctx, c, s, vars)
 		if err != nil {
-			return nil, fmt.Errorf("%s step %s: %w", op, label(i, s), err)
+			return nil, &stepError{op: op, label: label(i, s), index: i, err: err}
 		}
 		if res != nil && s.Name != "" {
 			results[s.Name] = res
 		}
 	}
 	return results, nil
+}
+
+// stepError locates the step that failed, so that a caller can tell a refused first request from a later failure.
+type stepError struct {
+	op    string
+	label string
+	index int
+	err   error
+}
+
+// Error names the operation and the step before the cause.
+func (e *stepError) Error() string { return fmt.Sprintf("%s step %s: %v", e.op, e.label, e.err) }
+
+// Unwrap lets errors.As reach the cause.
+func (e *stepError) Unwrap() error { return e.err }
+
+// Refused reports an operation that changed nothing: the provider answered its first request with a client error
+// that it does not ask to retry. A failure of a later step, or of the wait of the first one, comes after a request
+// the provider accepted, and a server error does not tell what it did.
+func Refused(err error) bool {
+	var step *stepError
+	if !errors.As(err, &step) || step.index != 0 {
+		return false
+	}
+	// The response of the step itself, not one that its wait polled afterwards.
+	refusal, direct := step.err.(*APIError) //nolint:errorlint // a wrapped APIError comes from the wait, after the request was accepted.
+	return direct && !refusal.Retryable && refusal.Status >= 400 && refusal.Status < 500
 }
 
 // label names a step in error messages.

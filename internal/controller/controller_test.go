@@ -579,7 +579,7 @@ func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
 
 	cloud.r2.deleteOutside("default/kb-reborn")
 	poke(t, obj)
-	waitCondition(t, obj, "False", "APIError")
+	waitCondition(t, obj, "False", "CreateRejected")
 	cur := fetch(t, obj)
 	if !conditionIs(cur, condReady, "False", "ExternallyDeleted") {
 		t.Fatal("Ready does not report the deleted bucket while its recreation is refused")
@@ -874,7 +874,7 @@ func TestFailedCreateWaitsForTheRetryDelay(t *testing.T) {
 	obj := managedObject(s3GVK, "rejected", "aws", s3ForProvider("kb-rejected", nil), nil)
 	before := cloud.s3.createAttempts()
 	create(t, obj)
-	waitCondition(t, obj, "False", "APIError")
+	waitCondition(t, obj, "False", "CreateRejected")
 	time.Sleep(3 * time.Second)
 	if n := cloud.s3.createAttempts() - before; n > 2 {
 		t.Fatalf("%d create attempts in 3s; a rejected create must wait for the next sync", n)
@@ -899,23 +899,57 @@ func TestCreatePendingWithServerAssignedID(t *testing.T) {
 
 	big := managedObject(widgetGVK, "big", "widgets", map[string]any{"name": "big", "size": int64(500)}, nil)
 	create(t, big)
-	waitCondition(t, big, "False", "CreatePending")
+	// The API refuses the create: nothing was created, so a corrected spec creates it with no manual step.
+	waitCondition(t, big, "False", "CreateRejected")
 	if err := edit(t, big, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(o.Object, int64(5), "spec", "forProvider", "size")
-		ann := o.GetAnnotations()
-		delete(ann, api.AnnotationCreatePending)
-		o.SetAnnotations(ann)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	waitSynced(t, big)
-	if posts, ids = cloud.widgets.stats(); posts != 3 || len(ids) != 2 {
-		t.Fatalf("%d create requests and widgets %v, want 3 and 2", posts, ids)
+	if _, ids = cloud.widgets.stats(); len(ids) != 2 {
+		t.Fatalf("widgets %v, want the lost one and the corrected one", ids)
+	}
+
+	// A resource whose create was refused holds no object: its deletion completes, and sends no request.
+	refused := managedObject(widgetGVK, "refused", "widgets", map[string]any{"name": "refused", "size": int64(500)}, nil)
+	create(t, refused)
+	waitCondition(t, refused, "False", "CreateRejected")
+	deleteAndWait(t, refused)
+	if _, ids = cloud.widgets.stats(); len(ids) != 2 {
+		t.Fatalf("widgets %v after the deletion of a refused resource, want 2", ids)
 	}
 	deleteAndWait(t, lost)
 	deleteAndWait(t, big)
 	if _, ids = cloud.widgets.stats(); len(ids) != 0 {
 		t.Fatalf("widgets %v survived the deletion of their resources", ids)
+	}
+
+	// A lost response may have left an object: the deletion waits for someone to say, and names both ways out.
+	cloud.widgets.loseNextResponse()
+	unknown := managedObject(widgetGVK, "unknown", "widgets", map[string]any{"name": "unknown", "size": int64(1)}, nil)
+	create(t, unknown)
+	waitFor(t, "widget created", func() bool { _, ids := cloud.widgets.stats(); return len(ids) == 1 })
+	poke(t, unknown)
+	waitCondition(t, unknown, "False", "CreatePending")
+	if err := suiteClient.Delete(context.Background(), unknown); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, unknown, "a deletion that waits", func(cur *unstructured.Unstructured) bool {
+		conds, _, _ := unstructured.NestedSlice(cur.Object, "status", "conditions")
+		for _, c := range conds {
+			if m, _ := c.(map[string]any); m["type"] == condSynced {
+				message, _ := m["message"].(string)
+				return m["reason"] == "CreatePending" && strings.Contains(message, "to release the resource")
+			}
+		}
+		return false
+	})
+	_, ids = cloud.widgets.stats()
+	adoptCreated(t, unknown, ids[0])
+	waitFor(t, "unknown deleted", func() bool { return fetch(t, unknown) == nil })
+	if _, ids = cloud.widgets.stats(); len(ids) != 0 {
+		t.Fatalf("widgets %v survived the deletion of an adopted resource", ids)
 	}
 }
 

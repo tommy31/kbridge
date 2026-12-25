@@ -136,6 +136,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | True or False | `ExternallyDeleted` | The external object was deleted outside kbridge and the policy is `Ignore` (True) or `Alert` (False). Remove the `kbridge.io/external-name` annotation, or switch to `Reapply`, to create it again. |
 | False | `AlreadyExists` | An object matching the spec exists, but kbridge did not create it. See [Adoption](#adoption). |
 | False | `CreatePending` | A previous create may have succeeded, and the object cannot be found without its identifier. See [Interrupted creates](#interrupted-creates). |
+| False | `CreateRejected` | The provider refused the create, so nothing was created. The message holds the status and the provider's error. kbridge creates the object again at the next sync. |
 | False | `ProviderConfigError` | The `ProviderConfig` is missing, belongs to another provider, or does not allow the namespace. |
 | False | `CredentialsError` | The Secret is missing or lacks a key, or the credential source does not fit the provider. |
 | False | `SecretError` | A Secret referenced by the spec, such as `valueSecretRef`, is missing, lacks the key, or lacks the annotation `kbridge.io/allow-export: "true"`. |
@@ -212,7 +213,14 @@ kbridge sets the `kbridge.io/external-create-pending` annotation (a timestamp) b
 - If the descriptor can read the object from spec fields, as for S3 and R2, kbridge finds the object and records its identifier.
 - If the read needs the identifier assigned by the provider, kbridge cannot tell whether the create succeeded. It stops with reason `CreatePending` rather than risk a duplicate. Check the provider. Then either set `kbridge.io/external-name` to the created object and remove the pending annotation, or remove only the pending annotation to create the object again.
 
-A create that the provider rejects also leaves the pending annotation, so for such descriptors the same manual step follows a rejected create.
+A create that the provider refuses is not an interrupted one. When the provider answers the first request of the create with a client error that it does not ask to retry, such as `400` or `409`, nothing was created: the reason is `CreateRejected`, and kbridge sends the create again at the next sync, or as soon as the spec changes. The pending annotation stays on the resource until a create succeeds; no manual step is needed.
+
+A server error, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending`.
+
+Deleting a resource follows the same rule:
+
+- After a refused create, the resource holds no object: kbridge releases it without any request.
+- In `CreatePending`, for a descriptor whose read needs the identifier, kbridge keeps the resource and reports `CreatePending`. Set `kbridge.io/external-name` to the identifier to delete the object, or remove the pending annotation to release the resource without deleting anything.
 
 ## Deletion
 
