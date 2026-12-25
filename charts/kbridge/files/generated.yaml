@@ -1,0 +1,2191 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: providerconfigs.kbridge.io
+spec:
+  group: kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ProviderConfig
+    listKind: ProviderConfigList
+    plural: providerconfigs
+    singular: providerconfig
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.provider
+      name: Provider
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Discovered")].status
+      name: Discovered
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              allowedNamespaces:
+                description: Namespaces allowed to use this ProviderConfig; "*" allows
+                  all.
+                items:
+                  maxLength: 63
+                  type: string
+                maxItems: 1024
+                minItems: 1
+                type: array
+              credentials:
+                properties:
+                  assumeRoleARN:
+                    description: AWS role assumed with the base credentials.
+                    type: string
+                  secretRef:
+                    properties:
+                      name:
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  source:
+                    description: Where the credentials come from.
+                    enum:
+                    - Secret
+                    - WebIdentity
+                    - PodIdentity
+                    type: string
+                  stsRegion:
+                    description: Region of the AWS STS endpoint used by WebIdentity
+                      and assumeRoleARN.
+                    type: string
+                required:
+                - source
+                type: object
+                x-kubernetes-validations:
+                - message: secretRef is required when source is Secret
+                  rule: self.source != 'Secret' || has(self.secretRef)
+                - message: stsRegion is required for WebIdentity and assumeRoleARN
+                  rule: '!(self.source == ''WebIdentity'' || has(self.assumeRoleARN))
+                    || has(self.stsRegion)'
+              discovery:
+                description: Creates a managed resource for each external object that
+                  exists and has none yet.
+                properties:
+                  deletionPolicy:
+                    description: Deletion policy of the managed resources that discovery
+                      creates. Default Orphan, which never deletes a discovered object.
+                    enum:
+                    - Delete
+                    - Orphan
+                    type: string
+                  driftPolicy:
+                    description: Drift policy of the managed resources that discovery
+                      creates. Default Alert.
+                    enum:
+                    - Reapply
+                    - Alert
+                    - Ignore
+                    type: string
+                  exclude:
+                    description: External objects that discovery leaves without a
+                      managed resource.
+                    items:
+                      properties:
+                        externalNames:
+                          description: Identifiers of the objects, as the kbridge.io/external-name
+                            annotation records them.
+                          items:
+                            minLength: 1
+                            type: string
+                          minItems: 1
+                          type: array
+                        resource:
+                          description: Resource name of the provider, such as virtual-machine.
+                          minLength: 1
+                          type: string
+                      required:
+                      - resource
+                      - externalNames
+                      type: object
+                    maxItems: 64
+                    type: array
+                  interval:
+                    description: Time between two passes in Continuous mode, such
+                      as 10m; at least 1m. Default 10m.
+                    maxLength: 32
+                    pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                    type: string
+                  mode:
+                    description: Once runs a Job, again when these settings change;
+                      Continuous runs a Deployment that looks for new objects at every
+                      interval.
+                    enum:
+                    - Once
+                    - Continuous
+                    type: string
+                  namespace:
+                    description: Namespace of the managed resources that discovery
+                      creates. It must be one of allowedNamespaces.
+                    maxLength: 63
+                    pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  resources:
+                    description: Resource names of the provider to discover, such
+                      as virtual-machine; empty means every resource that describes
+                      a discovery.
+                    items:
+                      minLength: 1
+                      type: string
+                    type: array
+                required:
+                - mode
+                - namespace
+                type: object
+                x-kubernetes-validations:
+                - message: interval must be at least 1m
+                  rule: '!has(self.interval) || duration(self.interval) >= duration(''1m'')'
+              endpoint:
+                description: Base URL of the API, for a provider whose descriptor
+                  is self-hosted. HTTPS, without query or final slash.
+                pattern: ^https://[^/?#\s]+(/[^?#\s]*[^/?#\s])?$
+                type: string
+              insecureSkipTLSVerify:
+                description: 'Accepts any certificate from the API. Only for a self-hosted
+                  provider: whoever intercepts the connection can then read the credentials.'
+                type: boolean
+              provider:
+                minLength: 1
+                type: string
+              values:
+                additionalProperties:
+                  type: string
+                description: Values exposed to descriptor expressions as config.
+                type: object
+            required:
+            - provider
+            - allowedNamespaces
+            - credentials
+            type: object
+            x-kubernetes-validations:
+            - message: discovery.namespace must be one of allowedNamespaces
+              rule: '!has(self.discovery) || self.allowedNamespaces.exists(n, n ==
+                ''*'' || n == self.discovery.namespace)'
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: aws
+  name: buckets.s3.aws.kbridge.io
+spec:
+  group: s3.aws.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Bucket
+    listKind: BucketList
+    plural: buckets
+    singular: bucket
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  name:
+                    pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
+                    type: string
+                  region:
+                    pattern: ^[a-z]{2}(-[a-z]+)+-[0-9]$
+                    type: string
+                  tags:
+                    additionalProperties:
+                      type: string
+                    type: object
+                  versioning:
+                    enum:
+                    - Enabled
+                    - Suspended
+                    type: string
+                required:
+                - name
+                - region
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: region is immutable
+                  rule: has(oldSelf.region) == has(self.region) && (!has(self.region)
+                    || self.region == oldSelf.region)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: cloudflare
+  name: records.dns.cloudflare.kbridge.io
+spec:
+  group: dns.cloudflare.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Record
+    listKind: RecordList
+    plural: records
+    singular: record
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  comment:
+                    maxLength: 500
+                    minLength: 1
+                    pattern: ^[^\p{Cc}]+$
+                    type: string
+                  content:
+                    maxLength: 4096
+                    minLength: 1
+                    type: string
+                  name:
+                    maxLength: 255
+                    pattern: ^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$
+                    type: string
+                  priority:
+                    maximum: 65535
+                    minimum: 0
+                    type: integer
+                  proxied:
+                    type: boolean
+                  ttl:
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                    x-kubernetes-validations:
+                    - message: ttl is 1 (automatic) or between 30 and 86400
+                      rule: self == 1 || self >= 30
+                  type:
+                    enum:
+                    - A
+                    - AAAA
+                    - CNAME
+                    - TXT
+                    - MX
+                    - NS
+                    type: string
+                  zoneId:
+                    pattern: ^[0-9a-f]{32}$
+                    type: string
+                required:
+                - zoneId
+                - name
+                - type
+                - content
+                type: object
+                x-kubernetes-validations:
+                - message: only A, AAAA and CNAME records can be proxied
+                  rule: '!has(self.proxied) || !self.proxied || self.type in ["A",
+                    "AAAA", "CNAME"]'
+                - message: a TTL other than 1 (automatic) needs proxied set to false
+                  rule: '!has(self.ttl) || self.ttl == 1 || (has(self.proxied) &&
+                    !self.proxied)'
+                - message: an MX record needs priority
+                  rule: self.type != 'MX' || has(self.priority)
+                - message: only MX records have a priority
+                  rule: '!has(self.priority) || self.type == "MX"'
+                - message: the content of an A record is an IPv4 address
+                  rule: self.type != 'A' || (isIP(self.content) && ip(self.content).family()
+                    == 4)
+                - message: the content of an AAAA record is an IPv6 address in canonical
+                    form, such as 2001:db8::1
+                  rule: self.type != 'AAAA' || (isIP(self.content) && ip(self.content).family()
+                    == 6 && ip.isCanonical(self.content))
+                - message: the content of a CNAME, MX or NS record is a lowercase
+                    host name without a final dot
+                  rule: '!(self.type in ["CNAME", "MX", "NS"]) || self.content.matches("^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")'
+                - message: a CNAME record cannot point to itself
+                  rule: self.type != 'CNAME' || self.content != self.name
+                - message: zoneId is immutable
+                  rule: has(oldSelf.zoneId) == has(self.zoneId) && (!has(self.zoneId)
+                    || self.zoneId == oldSelf.zoneId)
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: cloudflare
+  name: buckets.r2.cloudflare.kbridge.io
+spec:
+  group: r2.cloudflare.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Bucket
+    listKind: BucketList
+    plural: buckets
+    singular: bucket
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  jurisdiction:
+                    enum:
+                    - default
+                    - eu
+                    - us
+                    - fedramp
+                    - fedramp-high
+                    type: string
+                  locationHint:
+                    enum:
+                    - apac
+                    - eeur
+                    - enam
+                    - weur
+                    - wnam
+                    - oc
+                    type: string
+                  name:
+                    pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
+                    type: string
+                  storageClass:
+                    enum:
+                    - Standard
+                    - InfrequentAccess
+                    type: string
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: locationHint is immutable
+                  rule: has(oldSelf.locationHint) == has(self.locationHint) && (!has(self.locationHint)
+                    || self.locationHint == oldSelf.locationHint)
+                - message: jurisdiction is immutable
+                  rule: has(oldSelf.jurisdiction) == has(self.jurisdiction) && (!has(self.jurisdiction)
+                    || self.jurisdiction == oldSelf.jurisdiction)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: cloudflare
+  name: storesecrets.secretsstore.cloudflare.kbridge.io
+spec:
+  group: secretsstore.cloudflare.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: StoreSecret
+    listKind: StoreSecretList
+    plural: storesecrets
+    singular: storesecret
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  comment:
+                    type: string
+                  name:
+                    maxLength: 255
+                    pattern: ^[A-Za-z0-9_-]+$
+                    type: string
+                  scopes:
+                    items:
+                      enum:
+                      - workers
+                      - ai_gateway
+                      - dex
+                      - access
+                      - containers
+                      - websearch
+                      - agents
+                      type: string
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  storeId:
+                    pattern: ^[0-9a-f]{32}$
+                    type: string
+                  valueSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                required:
+                - storeId
+                - name
+                - scopes
+                - valueSecretRef
+                type: object
+                x-kubernetes-validations:
+                - message: storeId is immutable
+                  rule: has(oldSelf.storeId) == has(self.storeId) && (!has(self.storeId)
+                    || self.storeId == oldSelf.storeId)
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: proxmox
+  name: storages.storage.proxmox.kbridge.io
+spec:
+  group: storage.proxmox.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Storage
+    listKind: StorageList
+    plural: storages
+    singular: storage
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  content:
+                    items:
+                      enum:
+                      - images
+                      - rootdir
+                      - iso
+                      - vztmpl
+                      - backup
+                      - snippets
+                      - import
+                      type: string
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  disable:
+                    type: boolean
+                  export:
+                    pattern: ^/
+                    type: string
+                  name:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9]$
+                    type: string
+                  path:
+                    pattern: ^/
+                    type: string
+                  server:
+                    type: string
+                  type:
+                    enum:
+                    - dir
+                    - nfs
+                    type: string
+                required:
+                - name
+                - type
+                - content
+                type: object
+                x-kubernetes-validations:
+                - message: a dir storage needs path
+                  rule: self.type != 'dir' || has(self.path)
+                - message: an nfs storage needs server and export
+                  rule: self.type != 'nfs' || (has(self.server) && has(self.export))
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+                - message: path is immutable
+                  rule: has(oldSelf.path) == has(self.path) && (!has(self.path) ||
+                    self.path == oldSelf.path)
+                - message: server is immutable
+                  rule: has(oldSelf.server) == has(self.server) && (!has(self.server)
+                    || self.server == oldSelf.server)
+                - message: export is immutable
+                  rule: has(oldSelf.export) == has(self.export) && (!has(self.export)
+                    || self.export == oldSelf.export)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: proxmox
+  name: virtualmachines.compute.proxmox.kbridge.io
+spec:
+  group: compute.proxmox.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: VirtualMachine
+    listKind: VirtualMachineList
+    plural: virtualmachines
+    singular: virtualmachine
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  agent:
+                    type: boolean
+                  bridge:
+                    pattern: ^[a-zA-Z][a-zA-Z0-9_]{0,14}$
+                    type: string
+                  ciPasswordSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  ciUser:
+                    minLength: 1
+                    pattern: ^[^,\s]+$
+                    type: string
+                  clone:
+                    maximum: 999999999
+                    minimum: 100
+                    type: integer
+                  cores:
+                    minimum: 1
+                    type: integer
+                  cpu:
+                    pattern: ^[A-Za-z0-9._-]+$
+                    type: string
+                  diskSize:
+                    minimum: 1
+                    type: integer
+                    x-kubernetes-validations:
+                    - message: a disk cannot shrink
+                      rule: self >= oldSelf
+                  image:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*:[^,\s]+$
+                    type: string
+                  ipConfig:
+                    properties:
+                      address:
+                        pattern: ^(dhcp|([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2})$
+                        type: string
+                      gateway:
+                        pattern: ^([0-9]{1,3}\.){3}[0-9]{1,3}$
+                        type: string
+                    required:
+                    - address
+                    type: object
+                  iso:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*:[^,\s]+$
+                    type: string
+                  memory:
+                    minimum: 16
+                    type: integer
+                  name:
+                    maxLength: 253
+                    pattern: ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$
+                    type: string
+                  nameserver:
+                    minLength: 1
+                    pattern: ^[0-9a-fA-F.:]+( [0-9a-fA-F.:]+)*$
+                    type: string
+                  node:
+                    pattern: ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$
+                    type: string
+                  onboot:
+                    type: boolean
+                  searchDomain:
+                    minLength: 1
+                    pattern: ^[^,\s]+$
+                    type: string
+                  sockets:
+                    minimum: 1
+                    type: integer
+                  sshKeys:
+                    items:
+                      minLength: 1
+                      pattern: ^[^\r\n]+$
+                      type: string
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  state:
+                    enum:
+                    - running
+                    - stopped
+                    type: string
+                  storage:
+                    pattern: ^[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9]$
+                    type: string
+                  tags:
+                    items:
+                      pattern: ^[a-z0-9_][a-z0-9_.+-]*$
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
+                  vlan:
+                    maximum: 4094
+                    minimum: 1
+                    type: integer
+                  vmid:
+                    maximum: 999999999
+                    minimum: 100
+                    type: integer
+                required:
+                - vmid
+                - node
+                - storage
+                - diskSize
+                - bridge
+                type: object
+                x-kubernetes-validations:
+                - message: ipConfig.gateway needs a static ipConfig.address
+                  rule: '!has(self.ipConfig) || !has(self.ipConfig.gateway) || self.ipConfig.address
+                    != "dhcp"'
+                - message: clone excludes image and iso
+                  rule: '!has(self.clone) || (!has(self.image) && !has(self.iso))'
+                - message: vmid is immutable
+                  rule: has(oldSelf.vmid) == has(self.vmid) && (!has(self.vmid) ||
+                    self.vmid == oldSelf.vmid)
+                - message: node is immutable
+                  rule: has(oldSelf.node) == has(self.node) && (!has(self.node) ||
+                    self.node == oldSelf.node)
+                - message: storage is immutable
+                  rule: has(oldSelf.storage) == has(self.storage) && (!has(self.storage)
+                    || self.storage == oldSelf.storage)
+                - message: image is immutable
+                  rule: has(oldSelf.image) == has(self.image) && (!has(self.image)
+                    || self.image == oldSelf.image)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
+  name: records.dns.unifi.kbridge.io
+spec:
+  group: dns.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Record
+    listKind: RecordList
+    plural: records
+    singular: record
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  content:
+                    maxLength: 1024
+                    minLength: 1
+                    type: string
+                  enabled:
+                    type: boolean
+                  name:
+                    maxLength: 127
+                    pattern: ^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
+                    type: string
+                  priority:
+                    maximum: 65535
+                    minimum: 0
+                    type: integer
+                  ttl:
+                    maximum: 604800
+                    minimum: 0
+                    type: integer
+                  type:
+                    enum:
+                    - A
+                    - AAAA
+                    - CNAME
+                    - TXT
+                    - MX
+                    type: string
+                required:
+                - name
+                - type
+                - content
+                type: object
+                x-kubernetes-validations:
+                - message: A, AAAA and CNAME records need ttl, which TXT and MX records
+                    do not have
+                  rule: (self.type in ["A", "AAAA", "CNAME"]) == has(self.ttl)
+                - message: MX records, and only them, need priority
+                  rule: (self.type == "MX") == has(self.priority)
+                - message: the content of an A record is an IPv4 address
+                  rule: self.type != 'A' || (isIP(self.content) && ip(self.content).family()
+                    == 4)
+                - message: the content of an AAAA record is an IPv6 address in canonical
+                    form, such as 2001:db8::1
+                  rule: self.type != 'AAAA' || (isIP(self.content) && ip(self.content).family()
+                    == 6 && ip.isCanonical(self.content))
+                - message: the content of a CNAME or MX record is a lowercase host
+                    name without a final dot
+                  rule: '!(self.type in ["CNAME", "MX"]) || self.content.matches("^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")'
+                - message: the content of a CNAME or MX record has at most 127 characters
+                  rule: '!(self.type in ["CNAME", "MX"]) || size(self.content) <=
+                    127'
+                - message: a CNAME record cannot point to itself
+                  rule: self.type != 'CNAME' || self.content != self.name
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
+  name: policies.firewall.unifi.kbridge.io
+spec:
+  group: firewall.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Policy
+    listKind: PolicyList
+    plural: policies
+    singular: policy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  action:
+                    enum:
+                    - ALLOW
+                    - BLOCK
+                    - REJECT
+                    type: string
+                  allowReturnTraffic:
+                    type: boolean
+                  destination:
+                    properties:
+                      addressList:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                      addresses:
+                        items:
+                          maxLength: 43
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      domains:
+                        items:
+                          maxLength: 253
+                          pattern: ^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      networks:
+                        items:
+                          maxLength: 128
+                          minLength: 1
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      portList:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                      ports:
+                        items:
+                          maxLength: 11
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      zone:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - zone
+                    type: object
+                    x-kubernetes-validations:
+                    - message: networks, addresses, addressList and domains exclude
+                        one another
+                      rule: '(has(self.networks) ? 1 : 0) + (has(self.addresses) ?
+                        1 : 0) + (has(self.addressList) ? 1 : 0) + (has(self.domains)
+                        ? 1 : 0) <= 1'
+                    - message: ports and portList exclude each other
+                      rule: '!(has(self.ports) && has(self.portList))'
+                    - message: an address is an IP address or a subnet in canonical
+                        form, or an IPv4 range such as 10.0.0.10-10.0.0.20
+                      rule: |-
+                        !has(self.addresses) || self.addresses.all(i,
+                          (isIP(i) && ip.isCanonical(i))
+                          || (isCIDR(i) && string(cidr(i).masked()) == i)
+                          || (i.split('-').size() == 2 && i.split('-').all(a, isIP(a) && ip(a).family() == 4)))
+                    - message: a port is a number from 1 to 65535, or a range such
+                        as 8000-8100
+                      rule: |-
+                        !has(self.ports) || self.ports.all(i,
+                          i.matches('^[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?$') && i.split('-').all(p, int(p) <= 65535))
+                  enabled:
+                    type: boolean
+                  ipVersion:
+                    enum:
+                    - IPV4
+                    - IPV6
+                    - IPV4_AND_IPV6
+                    type: string
+                  loggingEnabled:
+                    type: boolean
+                  name:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  protocol:
+                    enum:
+                    - ALL
+                    - TCP
+                    - UDP
+                    - TCP_UDP
+                    - ICMP
+                    - ICMPV6
+                    type: string
+                  source:
+                    properties:
+                      addressList:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                      addresses:
+                        items:
+                          maxLength: 43
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      domains:
+                        items:
+                          maxLength: 253
+                          pattern: ^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      networks:
+                        items:
+                          maxLength: 128
+                          minLength: 1
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      portList:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                      ports:
+                        items:
+                          maxLength: 11
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      zone:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - zone
+                    type: object
+                    x-kubernetes-validations:
+                    - message: networks, addresses, addressList and domains exclude
+                        one another
+                      rule: '(has(self.networks) ? 1 : 0) + (has(self.addresses) ?
+                        1 : 0) + (has(self.addressList) ? 1 : 0) + (has(self.domains)
+                        ? 1 : 0) <= 1'
+                    - message: ports and portList exclude each other
+                      rule: '!(has(self.ports) && has(self.portList))'
+                    - message: an address is an IP address or a subnet in canonical
+                        form, or an IPv4 range such as 10.0.0.10-10.0.0.20
+                      rule: |-
+                        !has(self.addresses) || self.addresses.all(i,
+                          (isIP(i) && ip.isCanonical(i))
+                          || (isCIDR(i) && string(cidr(i).masked()) == i)
+                          || (i.split('-').size() == 2 && i.split('-').all(a, isIP(a) && ip(a).family() == 4)))
+                    - message: a port is a number from 1 to 65535, or a range such
+                        as 8000-8100
+                      rule: |-
+                        !has(self.ports) || self.ports.all(i,
+                          i.matches('^[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?$') && i.split('-').all(p, int(p) <= 65535))
+                required:
+                - name
+                - action
+                - ipVersion
+                - source
+                - destination
+                type: object
+                x-kubernetes-validations:
+                - message: an ALLOW policy, and only it, needs allowReturnTraffic
+                  rule: (self.action == "ALLOW") == has(self.allowReturnTraffic)
+                - message: the ICMP protocol needs ipVersion IPV4
+                  rule: '!has(self.protocol) || self.protocol != "ICMP" || self.ipVersion
+                    == "IPV4"'
+                - message: the ICMPV6 protocol needs ipVersion IPV6
+                  rule: '!has(self.protocol) || self.protocol != "ICMPV6" || self.ipVersion
+                    == "IPV6"'
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
+  name: zones.firewall.unifi.kbridge.io
+spec:
+  group: firewall.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Zone
+    listKind: ZoneList
+    plural: zones
+    singular: zone
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  name:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  networks:
+                    items:
+                      maxLength: 128
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-type: set
+                required:
+                - name
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
+  name: networks.network.unifi.kbridge.io
+spec:
+  group: network.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Network
+    listKind: NetworkList
+    plural: networks
+    singular: network
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  autoScaleEnabled:
+                    type: boolean
+                  cellularBackupEnabled:
+                    type: boolean
+                  dhcp:
+                    properties:
+                      dhcpServerIpAddresses:
+                        items:
+                          format: ipv4
+                          type: string
+                        maxItems: 8
+                        minItems: 1
+                        type: array
+                      dnsServerIpAddressesOverride:
+                        items:
+                          format: ipv4
+                          type: string
+                        maxItems: 4
+                        minItems: 1
+                        type: array
+                      domainName:
+                        maxLength: 253
+                        type: string
+                      ipAddressRange:
+                        properties:
+                          start:
+                            format: ipv4
+                            type: string
+                          stop:
+                            format: ipv4
+                            type: string
+                        required:
+                        - start
+                        - stop
+                        type: object
+                      leaseTimeSeconds:
+                        maximum: 31536000
+                        minimum: 0
+                        type: integer
+                      mode:
+                        enum:
+                        - SERVER
+                        - RELAY
+                        - NONE
+                        type: string
+                      pingConflictDetectionEnabled:
+                        type: boolean
+                    required:
+                    - mode
+                    type: object
+                  enabled:
+                    type: boolean
+                  hostIpAddress:
+                    type: string
+                  internetAccessEnabled:
+                    type: boolean
+                  isolationEnabled:
+                    type: boolean
+                  mdnsForwardingEnabled:
+                    type: boolean
+                  name:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  prefixLength:
+                    maximum: 30
+                    minimum: 8
+                    type: integer
+                  vlanId:
+                    maximum: 4009
+                    minimum: 2
+                    type: integer
+                  zone:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                - vlanId
+                - hostIpAddress
+                - prefixLength
+                type: object
+                x-kubernetes-validations:
+                - message: hostIpAddress is the IPv4 address of the gateway on the
+                    network, such as 10.99.0.1
+                  rule: isIP(self.hostIpAddress) && ip(self.hostIpAddress).family()
+                    == 4
+                - message: a DHCP server needs ipAddressRange
+                  rule: '!has(self.dhcp) || self.dhcp.mode != "SERVER" || has(self.dhcp.ipAddressRange)'
+                - message: a DHCP relay needs dhcpServerIpAddresses
+                  rule: '!has(self.dhcp) || self.dhcp.mode != "RELAY" || has(self.dhcp.dhcpServerIpAddresses)'
+                - message: only a DHCP server takes ipAddressRange, leaseTimeSeconds,
+                    dnsServerIpAddressesOverride, domainName and pingConflictDetectionEnabled
+                  rule: '!has(self.dhcp) || self.dhcp.mode == "SERVER" || !(has(self.dhcp.ipAddressRange)
+                    || has(self.dhcp.leaseTimeSeconds) || has(self.dhcp.dnsServerIpAddressesOverride)
+                    || has(self.dhcp.domainName) || has(self.dhcp.pingConflictDetectionEnabled))'
+                - message: only a DHCP relay takes dhcpServerIpAddresses
+                  rule: '!has(self.dhcp) || self.dhcp.mode == "RELAY" || !has(self.dhcp.dhcpServerIpAddresses)'
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
+  name: trafficmatchinglists.firewall.unifi.kbridge.io
+spec:
+  group: firewall.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: TrafficMatchingList
+    listKind: TrafficMatchingListList
+    plural: trafficmatchinglists
+    singular: trafficmatchinglist
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  items:
+                    items:
+                      maxLength: 43
+                      type: string
+                    maxItems: 256
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  name:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  type:
+                    enum:
+                    - IPV4_ADDRESSES
+                    - IPV6_ADDRESSES
+                    - PORTS
+                    type: string
+                required:
+                - name
+                - type
+                - items
+                type: object
+                x-kubernetes-validations:
+                - message: an IPv4 item is an address, a subnet such as 10.0.0.0/24,
+                    or a range such as 10.0.0.10-10.0.0.20
+                  rule: |-
+                    self.type != 'IPV4_ADDRESSES' || self.items.all(i,
+                      (isIP(i) && ip(i).family() == 4)
+                      || (isCIDR(i) && cidr(i).ip().family() == 4 && string(cidr(i).masked()) == i)
+                      || (i.split('-').size() == 2 && i.split('-').all(a, isIP(a) && ip(a).family() == 4)))
+                - message: an IPv6 item is an address or a subnet in canonical form,
+                    such as 2001:db8::1 or 2001:db8::/64
+                  rule: |-
+                    self.type != 'IPV6_ADDRESSES' || self.items.all(i,
+                      (isIP(i) && ip(i).family() == 6 && ip.isCanonical(i))
+                      || (isCIDR(i) && cidr(i).ip().family() == 6 && string(cidr(i).masked()) == i))
+                - message: a port item is a port from 1 to 65535, or a range such
+                    as 8000-8100
+                  rule: |-
+                    self.type != 'PORTS' || self.items.all(i,
+                      i.matches('^[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?$') && i.split('-').all(p, int(p) <= 65535))
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+rules:
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines
+  verbs:
+  - create
+- apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records
+  verbs:
+  - create
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records
+  verbs:
+  - create
+- apiGroups:
+  - firewall.unifi.kbridge.io
+  resources:
+  - policies
+  - trafficmatchinglists
+  - zones
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - firewall.unifi.kbridge.io
+  resources:
+  - policies/status
+  - trafficmatchinglists/status
+  - zones/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - firewall.unifi.kbridge.io
+  resources:
+  - policies/finalizers
+  - trafficmatchinglists/finalizers
+  - zones/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - firewall.unifi.kbridge.io
+  resources:
+  - policies
+  - trafficmatchinglists
+  - zones
+  verbs:
+  - create
+- apiGroups:
+  - network.unifi.kbridge.io
+  resources:
+  - networks
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - network.unifi.kbridge.io
+  resources:
+  - networks/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - network.unifi.kbridge.io
+  resources:
+  - networks/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - network.unifi.kbridge.io
+  resources:
+  - networks
+  verbs:
+  - create
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - create
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - create
+- apiGroups:
+  - secretsstore.cloudflare.kbridge.io
+  resources:
+  - storesecrets
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - secretsstore.cloudflare.kbridge.io
+  resources:
+  - storesecrets/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - secretsstore.cloudflare.kbridge.io
+  resources:
+  - storesecrets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages
+  verbs:
+  - create
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+- apiGroups:
+  - kbridge.io
+  resources:
+  - providerconfigs/status
+  verbs:
+  - get
+  - patch
+- apiGroups:
+  - kbridge.io
+  resources:
+  - providerconfigs
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - apiextensions.k8s.io
+  resourceNames:
+  - providerconfigs.kbridge.io
+  - buckets.s3.aws.kbridge.io
+  - records.dns.cloudflare.kbridge.io
+  - buckets.r2.cloudflare.kbridge.io
+  - storesecrets.secretsstore.cloudflare.kbridge.io
+  - storages.storage.proxmox.kbridge.io
+  - virtualmachines.compute.proxmox.kbridge.io
+  - records.dns.unifi.kbridge.io
+  - policies.firewall.unifi.kbridge.io
+  - zones.firewall.unifi.kbridge.io
+  - networks.network.unifi.kbridge.io
+  - trafficmatchinglists.firewall.unifi.kbridge.io
+  resources:
+  - customresourcedefinitions
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kbridge
+subjects:
+- kind: ServiceAccount
+  name: kbridge
+  namespace: kbridge
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+  namespace: kbridge
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - create
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - get
+  - create
+  - delete
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - get
+  - create
+  - update
+  - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge
+  namespace: kbridge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kbridge
+subjects:
+- kind: ServiceAccount
+  name: kbridge
+  namespace: kbridge

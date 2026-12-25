@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prints the release note of a tag: the image to pull, then the commits since the previous release.
+# Prints the release note of a tag: the image and the chart to install, then the commits since the previous release.
 #
 # Usage: GITHUB_REPOSITORY=<owner>/<name> sh .github/release-notes.sh <tag>
 #
@@ -30,5 +30,6 @@ range="$tag"
 [ -z "$previous" ] || range="$previous..$tag"
 
 printf 'Image: `ghcr.io/%s:%s`\n\n' "$repository" "${tag#v}"
+printf 'Chart: `oci://ghcr.io/%s/charts/%s`, version `%s`\n\n' "${repository%%/*}" "${repository#*/}" "${tag#v}"
 git log --no-merges --format='%h%x09%s' "$range" | awk -f "$here/release-notes.awk"
 [ -z "$previous" ] || printf '**Full changelog**: https://github.com/%s/compare/%s...%s\n' "$repository" "$previous" "$tag"

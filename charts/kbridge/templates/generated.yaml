@@ -1,0 +1,31 @@
+{{- /*
+files/generated.yaml is the output of "kbridge gen", which "make manifests" writes: the CRDs
+and the RBAC of the shipped providers. It is read as data, not as a template, so that a
+CRD description never needs escaping. The RBAC moves to the namespace and the service
+account of the release; the CRDs get the keep policy.
+*/ -}}
+{{- range $document := splitList "\n---\n" (.Files.Get "files/generated.yaml") }}
+{{- $object := fromYaml $document }}
+{{- if hasKey $object "Error" }}
+{{- fail (printf "files/generated.yaml: %s" $object.Error) }}
+{{- end }}
+{{- if eq $object.kind "CustomResourceDefinition" }}
+{{- if $.Values.crds.install }}
+{{- if $.Values.crds.keep }}
+{{- $_ := set $object.metadata "annotations" (dict "helm.sh/resource-policy" "keep") }}
+{{- end }}
+---
+{{ toYaml $object }}
+{{- end }}
+{{- else if $object }}
+{{- if hasKey $object.metadata "namespace" }}
+{{- $_ := set $object.metadata "namespace" $.Release.Namespace }}
+{{- end }}
+{{- range $subject := $object.subjects }}
+{{- $_ := set $subject "namespace" $.Release.Namespace }}
+{{- $_ := set $subject "name" $.Values.serviceAccount.name }}
+{{- end }}
+---
+{{ toYaml $object }}
+{{- end }}
+{{- end }}

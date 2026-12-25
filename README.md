@@ -54,6 +54,8 @@ Install the namespace, CRDs, RBAC and controller:
 kubectl apply -k deploy
 ```
 
+Or install the published chart, which needs no checkout: see [Installing kbridge with Helm](docs/helm.md).
+
 Store the AWS credentials in the controller namespace, without putting them on the command line:
 
 ```bash
@@ -150,6 +152,7 @@ It exits with `1` when an object could not be taken over; the others are still p
 
 ## Documentation
 
+- [Installing kbridge with Helm](docs/helm.md): the chart, its values, and how it handles the CRDs.
 - [Operating kbridge](docs/operating.md): `ProviderConfig`, credentials, managed resource fields, status, drift, adoption, deletion, metrics.
 - [Discovering existing objects](docs/discovery.md): create the managed resources of objects that already exist, once or continuously.
 - [Descriptor reference](docs/descriptor-reference.md): every field of `Provider` and `Resource` descriptors, and the expression variables.
@@ -163,7 +166,7 @@ It exits with `1` when an object could not be taken over; the others are still p
 
 ## Development
 
-Requirements: Go 1.26 (the `go` command downloads it when `GOTOOLCHAIN=auto`). Lint and envtest tools run through `go run` at pinned versions.
+Requirements: Go 1.26 (the `go` command downloads it when `GOTOOLCHAIN=auto`). Lint and envtest tools run through `go run` at pinned versions. `make check` also needs `node` for the tests of the site Worker and `helm` for those of the chart.
 
 ```bash
 make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
@@ -179,9 +182,10 @@ make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 
 `.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags:
 
-1. `check`, on every run: formatting, then `make vet lint cover test-worker test-release-notes`.
+1. `check`, on every run: formatting, then `make vet lint cover test-worker test-release-notes test-chart`.
 2. `image`, on `v*` tags only: builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance and publishes it to `ghcr.io/tommy31/kbridge`. Pull requests and `main` build no image.
-3. `release`, after `image`: publishes a GitHub release for the tag, with a note generated from the commits since the previous release.
+3. `chart`, after `image`: packages `charts/kbridge` at the version of the tag and publishes it to `oci://ghcr.io/tommy31/charts/kbridge`.
+4. `release`, after `image` and `chart`: publishes a GitHub release for the tag, with a note generated from the commits since the previous release.
 
 | Tag | Image tags |
 |---|---|
@@ -197,7 +201,7 @@ git push origin v0.1.0
 
 #### Release notes
 
-`.github/release-notes.sh` writes the note from the commit subjects, which follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). A note names the image, then lists the commits in these sections:
+`.github/release-notes.sh` writes the note from the commit subjects, which follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). A note names the image and the chart, then lists the commits in these sections:
 
 | Section | Commits |
 |---|---|

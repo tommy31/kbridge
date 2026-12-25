@@ -425,15 +425,18 @@ func TestDiscoverInCluster(t *testing.T) {
 }
 
 func TestDeployManifestsUpToDate(t *testing.T) {
-	want, err := os.ReadFile("../../deploy/generated.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var got bytes.Buffer
 	if code := run([]string{"gen", "--descriptors", providers}, &got, io.Discard); code != 0 {
 		t.Fatalf("gen exited with %d", code)
 	}
-	if got.String() != string(want) {
-		t.Fatal("deploy/generated.yaml is stale: run make manifests")
+	// The kustomize manifests and the Helm chart ship the same generated file.
+	for _, path := range []string{"deploy/generated.yaml", "charts/kbridge/files/generated.yaml"} {
+		want, err := os.ReadFile("../../" + path) // #nosec G304 -- the paths are the two literals above.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.String() != string(want) {
+			t.Errorf("%s is stale: run make manifests", path)
+		}
 	}
 }
