@@ -148,6 +148,51 @@ Prints a managed resource for each external object of a `ProviderConfig` that ha
 
 It exits with `1` when an object could not be taken over; the others are still printed or created.
 
+### `kbridge list`
+
+Lists the managed resources of a cluster, of every kind whose CRD kbridge generated. It runs on a workstation: it reads the kubeconfig as `kubectl` does, needs no descriptor, and only reads the cluster.
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--kubeconfig` | no | `KUBECONFIG`, then `~/.kube/config` | Kubeconfig file. |
+| `--context` | no | current context | Kubeconfig context. |
+| `--namespace` | no | every namespace | Namespace to list. |
+| `--provider` | no | every provider | Provider to list, such as `unifi`. |
+
+```bash
+./bin/kbridge list --provider unifi
+```
+
+```text
+PROVIDER   KIND     NAMESPACE   NAME     PROVIDERCONFIG   READY   SYNCED                  EXTERNAL-NAME   AGE
+unifi      Record   web         nas      unifi-home       True    True                    id-1            3h
+unifi      Record   arr         radarr   unifi-home       -       False (CreatePending)   -               10m
+```
+
+`READY` and `SYNCED` show the status of the condition, with its reason when it is not `True`. The account of the kubeconfig needs to list the CRDs and the managed resources.
+
+### `kbridge list providers`
+
+Lists the `ProviderConfig`s of a cluster: what each one reaches, and the namespaces that may use it. It reads the cluster as `kbridge list` does, and never reads a Secret.
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--kubeconfig` | no | `KUBECONFIG`, then `~/.kube/config` | Kubeconfig file. |
+| `--context` | no | current context | Kubeconfig context. |
+| `--provider` | no | every provider | Provider to list, such as `unifi`. |
+
+```bash
+./bin/kbridge list providers
+```
+
+```text
+NAME         PROVIDER   ENDPOINT                NAMESPACES   DISCOVERY    DISCOVERED   AGE
+aws-prod     aws        -                       *            -            -            2d
+unifi-home   unifi      https://192.0.2.1/api   web,arr      Continuous   True         60m
+```
+
+`DISCOVERY` is the mode of `spec.discovery`, and `DISCOVERED` the status of the `Discovered` condition, with its reason when it is not `True`.
+
 ## Documentation
 
 - [Operating kbridge](docs/operating.md): `ProviderConfig`, credentials, managed resource fields, status, drift, adoption, deletion, metrics.
