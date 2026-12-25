@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -138,6 +139,17 @@ func (m managed) externalName() string {
 func (m managed) createPending() bool {
 	_, ok := m.obj.GetAnnotations()[api.AnnotationCreatePending]
 	return ok
+}
+
+// adoptFields returns the forProvider fields of the adopt annotation; asked is false without the annotation.
+func (m managed) adoptFields() (fields []string, asked bool) {
+	value, asked := m.obj.GetAnnotations()[api.AnnotationAdopt]
+	for _, f := range strings.Split(value, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			fields = append(fields, f)
+		}
+	}
+	return fields, asked
 }
 
 // key returns the namespaced name of the object.

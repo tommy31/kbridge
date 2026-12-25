@@ -67,7 +67,7 @@ Not managed: `SRV` records and forwarded domains.
 
 UniFi assigns the record ID at creation, and kbridge stores it in the `kbridge.io/external-name` annotation. Two consequences:
 
-- kbridge cannot find an existing record by its name. To manage a record created elsewhere, set the annotation to its ID, which the list of DNS policies of the API gives. Without it, kbridge creates a new record.
+- kbridge does not look for an existing record by its name unless asked. To manage a record created elsewhere, set `kbridge.io/adopt: name,type` on the resource, and kbridge takes over the record that has this name and this type: see [Adopting by fields](operating.md#adopting-by-fields). Or set `kbridge.io/external-name` to its ID, which the list of DNS policies of the API gives. Without either, kbridge tries to create a new record, which the gateway refuses when one with the same properties exists.
 - A create interrupted before kbridge recorded the ID stops with `CreatePending`, as described in [Interrupted creates](operating.md#interrupted-creates).
 
 When someone deletes the record and the drift policy is `Reapply`, kbridge creates a new one and records its new ID.

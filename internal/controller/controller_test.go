@@ -597,6 +597,79 @@ func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
 	deleteAndWait(t, obj)
 }
 
+// TestAdoptExistingRecord covers the adopt annotation on a kind whose identifier the provider assigns.
+func TestAdoptExistingRecord(t *testing.T) {
+	requireEnv(t)
+	adopt := func(fields string) map[string]string { return map[string]string{api.AnnotationAdopt: fields} }
+	// adopting builds a record resource that carries the adopt annotation.
+	adopting := func(name string, forProvider map[string]any, fields string) *unstructured.Unstructured {
+		obj := managedObject(dnsGVK, name, "cloudflare", forProvider, nil)
+		obj.SetAnnotations(adopt(fields))
+		return obj
+	}
+	spec := func(name, content string) map[string]any {
+		return map[string]any{"zoneId": dnsZone, "name": name, "type": "A", "content": content, "ttl": int64(300), "proxied": false}
+	}
+
+	// A record made outside kbridge is taken over, not duplicated, then converged to the spec.
+	id := cloud.dns.seed(map[string]any{"name": "nas.example.com", "type": "A", "content": "192.0.2.9", "ttl": float64(60)})
+	before := cloud.dns.createCount()
+	nas := adopting("nas", spec("nas.example.com", "192.0.2.10"), "name, type")
+	create(t, nas)
+	waitSynced(t, nas)
+	if got := fetch(t, nas).GetAnnotations()[api.AnnotationExternalName]; got != id {
+		t.Fatalf("external name %q, want the existing record %s", got, id)
+	}
+	if n := cloud.dns.createCount() - before; n != 0 {
+		t.Fatalf("%d create requests; an adoption must not create", n)
+	}
+	if rec, _ := cloud.dns.record(id); rec["content"] != "192.0.2.10" {
+		t.Fatalf("adopted record = %v, want the content of the spec", rec)
+	}
+
+	// The record already has a resource: a second one must not manage it too.
+	twin := adopting("nas-twin", spec("nas.example.com", "192.0.2.10"), "name,type")
+	create(t, twin)
+	waitCondition(t, twin, "False", "AdoptionError")
+
+	// Without a matching record, the annotation changes nothing: the record is created.
+	fresh := adopting("fresh", spec("fresh.example.com", "192.0.2.11"), "name,type")
+	create(t, fresh)
+	waitSynced(t, fresh)
+	if n := cloud.dns.createCount() - before; n != 1 {
+		t.Fatalf("%d create requests, want 1 for the record that did not exist", n)
+	}
+
+	// Two records share the name and the type: kbridge does not choose.
+	cloud.dns.seed(map[string]any{"name": "pair.example.com", "type": "A", "content": "192.0.2.20"})
+	cloud.dns.seed(map[string]any{"name": "pair.example.com", "type": "A", "content": "192.0.2.21"})
+	pair := adopting("pair", spec("pair.example.com", "192.0.2.20"), "name,type")
+	create(t, pair)
+	waitCondition(t, pair, "False", "AdoptionError")
+	// A more precise identity picks one of them.
+	if err := edit(t, pair, func(o *unstructured.Unstructured) { o.SetAnnotations(adopt("name,type,content")) }); err != nil {
+		t.Fatal(err)
+	}
+	waitSynced(t, pair)
+
+	// A field that the spec does not set, and an empty list, are refused.
+	for name, fields := range map[string]string{"unset": "name,comment", "empty": " , "} {
+		bad := adopting("bad-"+name, spec("bad-"+name+".example.com", "192.0.2.30"), fields)
+		create(t, bad)
+		waitCondition(t, bad, "False", "AdoptionError")
+		deleteAndWait(t, bad)
+	}
+	if n := cloud.dns.createCount() - before; n != 1 {
+		t.Fatalf("%d create requests at the end, want 1", n)
+	}
+	for _, obj := range []*unstructured.Unstructured{twin, nas, fresh, pair} {
+		deleteAndWait(t, obj)
+	}
+	if _, ok := cloud.dns.record(id); ok {
+		t.Fatal("the adopted record survived the deletion of its resource")
+	}
+}
+
 // TestDNSRecord covers a record whose identifier Cloudflare assigns.
 func TestDNSRecord(t *testing.T) {
 	requireEnv(t)
