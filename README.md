@@ -2,6 +2,8 @@
 
 kbridge is a single, generic Kubernetes controller that manages objects in external HTTP APIs from custom resources. A YAML descriptor describes each resource kind: the CRD schema, the HTTP calls that read, create, update and delete the external object, and the projection of the API response back into the spec shape. Adding a provider or a resource kind needs no Go code.
 
+Documentation: [kbridge.no-sla.site](https://kbridge.no-sla.site).
+
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
 Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO and an empty disk: created, updated, reverted after a change in the web interface, and deleted. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete.
