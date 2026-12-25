@@ -27,6 +27,9 @@ const (
 	Finalizer = "kbridge.io/finalizer"
 	// AnnotationExternalName holds the identifier of the external object.
 	AnnotationExternalName = "kbridge.io/external-name"
+	// AnnotationAdopt lists the spec.forProvider fields, separated by commas, that identify an existing external object:
+	// kbridge takes over the one object whose fields equal those of the spec, instead of creating another.
+	AnnotationAdopt = "kbridge.io/adopt"
 	// AnnotationCreatePending lets the controller recognise an object it created when a crash prevented recording its name.
 	AnnotationCreatePending = "kbridge.io/external-create-pending"
 	// AnnotationAllowExport is the opt-in of a Secret owner: without it, no managed resource can export the Secret.

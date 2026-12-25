@@ -591,6 +591,8 @@ type fakeDNS struct {
 	mu      sync.Mutex
 	records map[string]map[string]any
 	next    int
+	// creates counts the create requests, so that a test can tell an adoption from a create.
+	creates int
 }
 
 // ServeHTTP routes /client/v4/zones/<zone>/dns_records requests.
@@ -599,6 +601,10 @@ func (f *fakeDNS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if r.Header.Get("Authorization") != "Bearer cf-token" {
 		cfError(w, http.StatusForbidden, 10000, "Authentication error")
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/client/v4/zones" {
+		cfResult(w, []any{map[string]any{"id": dnsZone}})
 		return
 	}
 	prefix := "/client/v4/zones/" + dnsZone + "/dns_records"
@@ -610,7 +616,14 @@ func (f *fakeDNS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec := f.records[id]
 	switch {
 	case r.Method == http.MethodPost && id == "":
+		f.creates++
 		f.create(w, r)
+	case r.Method == http.MethodGet && id == "":
+		list := []any{}
+		for _, rec := range f.records {
+			list = append(list, rec)
+		}
+		cfResult(w, list)
 	case rec == nil:
 		cfError(w, http.StatusNotFound, 81044, "Record does not exist.")
 	case r.Method == http.MethodGet:
@@ -663,6 +676,25 @@ func normalizeRecord(rec map[string]any) {
 	if rec["proxied"] == true || rec["ttl"] == nil {
 		rec["ttl"] = 1
 	}
+}
+
+// seed adds a record as someone outside kbridge would, and returns its identifier.
+func (f *fakeDNS) seed(rec map[string]any) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next++
+	id := fmt.Sprintf("%032x", f.next)
+	rec["id"], rec["proxiable"] = id, true
+	normalizeRecord(rec)
+	f.records[id] = rec
+	return id
+}
+
+// createCount returns the number of create requests received.
+func (f *fakeDNS) createCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.creates
 }
 
 // record returns a copy of a record.
@@ -846,7 +878,7 @@ func newFakeCloud() *fakeCloud {
 			fc.widgets.ServeHTTP(w, r)
 		case r.Host == "pve.example.internal:8006":
 			fc.pve.ServeHTTP(w, r)
-		case strings.HasPrefix(r.URL.Path, "/client/v4/zones/"):
+		case strings.HasPrefix(r.URL.Path, "/client/v4/zones"):
 			fc.dns.ServeHTTP(w, r)
 		case strings.Contains(r.URL.Path, "/secrets_store/"):
 			fc.secrets.ServeHTTP(w, r)
