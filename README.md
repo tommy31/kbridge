@@ -106,7 +106,7 @@ Runs the `ResourceTest` cases of the enabled resources against scripted HTTP cal
 
 ### `kbridge gen`
 
-Prints the CRDs, `ClusterRole`, `Role` and bindings the enabled resources need, as YAML documents on stdout. `make manifests` writes the output for the shipped providers to `deploy/generated.yaml`; a test fails when that file is stale.
+Prints the CRDs, `ClusterRole`, `Role` and bindings the enabled resources need, as YAML documents on stdout. `make manifests` writes the output for the shipped providers to `deploy/generated.yaml`, and the RBAC of the web interface to `deploy/ui/rbac.yaml`; a test fails when either file is stale.
 
 | Flag | Required | Default | Description |
 |---|---|---|---|
@@ -114,6 +114,7 @@ Prints the CRDs, `ClusterRole`, `Role` and bindings the enabled resources need, 
 | `--resources` | no | all | As for `validate`. |
 | `--namespace` | no | `kbridge` | Namespace the controller runs in. The `Role` (Secrets, leases, events) is created there. |
 | `--service-account` | no | `kbridge` | Service account the controller runs as. |
+| `--ui` | no | `false` | Print the read-only `ClusterRole` and binding of [`kbridge ui`](#kbridge-ui) instead. |
 
 ```bash
 ./bin/kbridge gen --descriptors providers --resources aws/s3-bucket > s3.yaml
@@ -198,11 +199,26 @@ unifi-home   unifi      https://192.0.2.1/api   web,arr      Continuous   True  
 
 `DISCOVERY` is the mode of `spec.discovery`, and `DISCOVERED` the status of the `Discovered` condition, with its reason when it is not `True`.
 
+### `kbridge ui`
+
+Serves a read-only web page that shows the state of every managed resource, and compares its declared and observed fields. It reads the cluster as `kbridge list` does. See [Web interface](docs/ui.md).
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--kubeconfig` | no | `KUBECONFIG`, then `~/.kube/config` | Kubeconfig file. |
+| `--context` | no | current context | Kubeconfig context. |
+| `--addr` | no | `127.0.0.1:8090` | Address to listen on. The interface has no login: anywhere but on a loopback address, put it behind a proxy that authenticates. |
+
+```bash
+./bin/kbridge ui
+```
+
 ## Documentation
 
 - [Installing kbridge with Helm](docs/helm.md): the chart, its values, and how it handles the CRDs.
 - [Operating kbridge](docs/operating.md): `ProviderConfig`, credentials, managed resource fields, status, drift, adoption, deletion, metrics.
 - [Discovering existing objects](docs/discovery.md): create the managed resources of objects that already exist, once or continuously.
+- [Web interface](docs/ui.md): see the managed resources and their drift in a browser, on a workstation or in the cluster.
 - [Descriptor reference](docs/descriptor-reference.md): every field of `Provider` and `Resource` descriptors, and the expression variables.
 - [Writing a provider](docs/writing-a-provider.md): how to describe a new API, with the pitfalls to avoid.
 - [Cloudflare DNS records](docs/cloudflare-dns.md): zone, record fields, identifiers, and an Ingress followed with kro.

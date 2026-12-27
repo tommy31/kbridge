@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -11,20 +10,15 @@ import (
 	"text/tabwriter"
 	"time"
 
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/duration"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"kbridge/internal/api"
+	"kbridge/internal/inventory"
 )
-
-// labelProvider marks the CRD of a managed resource kind with its provider; the ProviderConfig CRD has none.
-const labelProvider = "kbridge.io/provider"
 
 // resourcesTimeout bounds a whole listing, so that an unreachable cluster fails instead of hanging.
 const resourcesTimeout = 30 * time.Second
@@ -129,53 +123,27 @@ func userConfig(kubeconfig, kubeContext string) (*rest.Config, error) {
 
 // listManaged lists the resources of every kind whose CRD kbridge generated, sorted for a stable output.
 func listManaged(ctx context.Context, c client.Reader, o resourcesOptions) ([]managedResource, error) {
-	selector := client.HasLabels{labelProvider}
-	var crds apiextv1.CustomResourceDefinitionList
-	if err := c.List(ctx, &crds, selector); err != nil {
-		return nil, fmt.Errorf("listing the kbridge CRDs: %w", err)
-	}
-	if len(crds.Items) == 0 {
-		return nil, errors.New("no kbridge CRD in the cluster: is kbridge installed, and is this the right context?")
+	kinds, err := inventory.Kinds(ctx, c)
+	if err != nil {
+		return nil, err
 	}
 	var out []managedResource
-	for _, crd := range crds.Items {
-		provider := crd.Labels[labelProvider]
-		if o.provider != "" && o.provider != provider {
+	for _, k := range kinds {
+		if o.provider != "" && o.provider != k.Provider {
 			continue
 		}
-		items, err := listKind(ctx, c, servedKind(crd), o.namespace)
+		items, err := inventory.Resources(ctx, c, k, o.namespace)
 		if err != nil {
 			return nil, err
 		}
 		for _, item := range items {
-			out = append(out, describe(provider, item))
+			out = append(out, describe(k.Provider, item))
 		}
 	}
 	slices.SortFunc(out, func(a, b managedResource) int {
 		return strings.Compare(a.Provider+"/"+a.Kind+"/"+a.Namespace+"/"+a.Name, b.Provider+"/"+b.Kind+"/"+b.Namespace+"/"+b.Name)
 	})
 	return out, nil
-}
-
-// servedKind returns the list kind of the version of a CRD that the API server stores.
-func servedKind(crd apiextv1.CustomResourceDefinition) schema.GroupVersionKind {
-	version := ""
-	for _, v := range crd.Spec.Versions {
-		if v.Storage {
-			version = v.Name
-		}
-	}
-	return schema.GroupVersionKind{Group: crd.Spec.Group, Version: version, Kind: crd.Spec.Names.ListKind}
-}
-
-// listKind lists the resources of one kind, in one namespace or in all.
-func listKind(ctx context.Context, c client.Reader, gvk schema.GroupVersionKind, namespace string) ([]unstructured.Unstructured, error) {
-	var list unstructured.UnstructuredList
-	list.SetGroupVersionKind(gvk)
-	if err := c.List(ctx, &list, client.InNamespace(namespace)); err != nil {
-		return nil, fmt.Errorf("listing %s.%s: %w", gvk.Kind, gvk.Group, err)
-	}
-	return list.Items, nil
 }
 
 // describe reads the columns of the listing from a managed resource.
@@ -196,20 +164,11 @@ func describe(provider string, u unstructured.Unstructured) managedResource {
 
 // condition returns the status of a condition, with its reason when it is not True.
 func condition(u unstructured.Unstructured, kind string) string {
-	conditions, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
-	for _, raw := range conditions {
-		c, ok := raw.(map[string]any)
-		if !ok || c["type"] != kind {
-			continue
-		}
-		status, _ := c["status"].(string)
-		reason, _ := c["reason"].(string)
-		if status == "True" || reason == "" {
-			return status
-		}
-		return status + " (" + reason + ")"
+	c := inventory.Find(inventory.Conditions(u), kind)
+	if c.Status != "True" && c.Reason != "" {
+		return c.Status + " (" + c.Reason + ")"
 	}
-	return "-"
+	return dash(c.Status)
 }
 
 // printManaged writes the listing as a table, with the age of each resource at the given time.
@@ -269,33 +228,25 @@ func providerConfigs(ctx context.Context, args []string, stdout, stderr io.Write
 
 // listProviderConfigs lists the ProviderConfigs, of one provider or of all, sorted by name.
 func listProviderConfigs(ctx context.Context, c client.Reader, provider string) ([]providerConfig, error) {
-	gvk := api.ProviderConfigGVK
-	gvk.Kind += "List"
-	items, err := listKind(ctx, c, gvk, "")
+	configs, err := inventory.ProviderConfigs(ctx, c)
 	if err != nil {
 		return nil, err
 	}
 	var out []providerConfig
-	for _, item := range items {
-		var spec api.ProviderConfigSpec
-		raw, _, _ := unstructured.NestedMap(item.Object, "spec")
-		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &spec); err != nil {
-			return nil, fmt.Errorf("ProviderConfig %s: %w", item.GetName(), err)
-		}
-		if provider != "" && provider != spec.Provider {
+	for _, p := range configs {
+		if provider != "" && provider != p.Spec.Provider {
 			continue
 		}
 		pc := providerConfig{
-			Name: item.GetName(), Provider: spec.Provider, Endpoint: spec.Endpoint,
-			Namespaces: strings.Join(spec.AllowedNamespaces, ","),
-			Discovered: condition(item, api.ConditionDiscovered), Created: item.GetCreationTimestamp().Time,
+			Name: p.Object.GetName(), Provider: p.Spec.Provider, Endpoint: p.Spec.Endpoint,
+			Namespaces: strings.Join(p.Spec.AllowedNamespaces, ","),
+			Discovered: condition(p.Object, api.ConditionDiscovered), Created: p.Object.GetCreationTimestamp().Time,
 		}
-		if spec.Discovery != nil {
-			pc.Discovery = spec.Discovery.Mode
+		if p.Spec.Discovery != nil {
+			pc.Discovery = p.Spec.Discovery.Mode
 		}
 		out = append(out, pc)
 	}
-	slices.SortFunc(out, func(a, b providerConfig) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
 }
 

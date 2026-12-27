@@ -23,6 +23,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Discovering existing objects"
     summary = "Create the managed resources of objects that already exist, once or continuously."
   [[params.docs]]
+    file = "ui"
+    title = "Web interface"
+    summary = "See the managed resources and their drift in a browser, on a workstation or in the cluster."
+  [[params.docs]]
     file = "descriptor-reference"
     title = "Descriptor reference"
     summary = "Every field of Provider and Resource descriptors, and the expression variables."

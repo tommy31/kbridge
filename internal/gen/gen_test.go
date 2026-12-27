@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
+	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
 )
 
@@ -84,5 +86,39 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk ful
 func TestWriteError(t *testing.T) {
 	if err := Write(failingWriter{}, []runtime.Object{providerConfigCRD()}); err == nil {
 		t.Fatal("Write() ignored a writer error")
+	}
+}
+
+func TestUIManifestsOnlyRead(t *testing.T) {
+	set := shipped(t)
+	objs, err := UIManifests(set, Options{Namespace: "kbridge", ServiceAccount: "kbridge-ui"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, ok := objs[0].(*rbacv1.ClusterRole)
+	if !ok {
+		t.Fatalf("first object = %T, want the ClusterRole", objs[0])
+	}
+	granted := map[string]bool{}
+	for _, rule := range role.Rules {
+		for _, verb := range rule.Verbs {
+			if verb != "get" && verb != "list" {
+				t.Errorf("the interface may %s %v", verb, rule.Resources)
+			}
+		}
+		for _, resource := range rule.Resources {
+			granted[resource+"."+rule.APIGroups[0]] = true
+		}
+	}
+	for _, r := range set.Resources {
+		if name := api.CRDName(r.Spec.CRD.Kind, r.Spec.CRD.Group); !granted[name] {
+			t.Errorf("the interface cannot read %s", name)
+		}
+	}
+	if granted["secrets."] || len(granted) != len(set.Resources)+2 {
+		t.Errorf("the interface may read %v, want the managed resources, the ProviderConfigs and the CRDs", granted)
+	}
+	if _, err := UIManifests(set, Options{}); err == nil {
+		t.Error("UIManifests() without a service account succeeded")
 	}
 }

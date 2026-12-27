@@ -14,6 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"kbridge/internal/inventory"
 )
 
 // crd returns the CRD of a managed resource kind; an empty provider gives one without the provider label.
@@ -27,7 +29,7 @@ func crd(provider, group, kind string) *apiextv1.CustomResourceDefinition {
 		},
 	}
 	if provider != "" {
-		c.Labels = map[string]string{labelProvider: provider}
+		c.Labels = map[string]string{inventory.LabelProvider: provider}
 	}
 	return c
 }
