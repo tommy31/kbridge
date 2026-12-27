@@ -1,0 +1,14 @@
+# The endpoint is the HTTPS address of Home Assistant followed by /api.
+# The long-lived access token comes from the Secret kbridge/home-assistant-token (key token).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: home
+spec:
+  provider: home-assistant
+  allowedNamespaces: [web]
+  endpoint: https://home-assistant.example.internal/api
+  credentials:
+    source: Secret
+    secretRef:
+      name: home-assistant-token

@@ -143,10 +143,15 @@ The credentials need the right to list the objects, in addition to what the reso
 | `unifi/network` | Networks that the gateway does not manage. Only the DHCP mode is taken over, not the other DHCP settings. | None. |
 | `unifi/firewall-zone`, `unifi/traffic-matching-list` | Nothing more than the line below. | None. |
 | `unifi/firewall-policy` | Policies with a protocol or a filter that the kind cannot express. | None. |
+| `home-assistant/automation`, `home-assistant/scene` | Objects that the editors of the interface cannot reach, such as those of a package. | None. |
+| `home-assistant/script` | The same, and the scripts whose entity ID was renamed. | None. |
+| `truenas/dataset` | Pools, volumes and the datasets of the TrueNAS apps. Only the properties that the dataset sets itself are taken over. | None. |
+| `truenas/smb-share` | The share of the user homes. | None. |
+| `truenas/nfs-share`, `truenas/snapshot-task` | Nothing. | None. |
 | Every `unifi` resource | Objects that UniFi defines itself; objects after the first 200. | None. |
 
 `cloudflare/secrets-store-secret` has no discovery: the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.
 
-Discovery of virtual machines and storages has listed a real Proxmox VE cluster. For AWS, Cloudflare and UniFi it passed scripted test cases only: preview the result before you turn it on.
+Discovery of virtual machines and storages has listed a real Proxmox VE cluster. For the other providers it passed scripted test cases only: preview the result before you turn it on.
 
 To add discovery to a descriptor, see the [descriptor reference](descriptor-reference.md#discovery).

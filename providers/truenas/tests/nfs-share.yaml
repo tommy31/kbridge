@@ -1,0 +1,77 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: nfs-share
+spec:
+  resource: truenas/nfs-share
+  endpoint: https://nas.example.internal/api/v2.0
+  cases:
+    - name: create
+      operation: create
+      spec: {path: /mnt/tank/media, networks: [10.0.0.0/24], maprootUser: root, maprootGroup: ""}
+      calls:
+        - expect: {method: POST, path: /api/v2.0/sharing/nfs, body: {path: /mnt/tank/media, networks: [10.0.0.0/24], maproot_user: root, maproot_group: null}}
+          respond: {status: 200, body: {id: 7}}
+      want: {id: "7"}
+
+    - name: read
+      operation: read
+      id: "7"
+      spec: {path: /mnt/tank/media}
+      calls:
+        - expect: {method: GET, path: /api/v2.0/sharing/nfs/id/7}
+          respond: {status: 200, body: &share {id: 7, path: /mnt/tank/media, aliases: [], comment: "", networks: [10.0.0.0/24], hosts: [], ro: false, maproot_user: root, maproot_group: null, mapall_user: null, mapall_group: null, security: [], enabled: true, locked: false, expose_snapshots: false}}
+      want:
+        observed: {path: /mnt/tank/media, comment: "", networks: [10.0.0.0/24], hosts: [], readOnly: false, maprootUser: root, maprootGroup: "", mapallUser: "", mapallGroup: "", security: [], enabled: true}
+
+    - name: read a missing share
+      operation: read
+      id: "7"
+      spec: {path: /mnt/tank/media}
+      calls:
+        - expect: {method: GET, path: /api/v2.0/sharing/nfs/id/7}
+          respond: {status: 404, body: {message: ""}}
+      want: {absent: true}
+
+    - name: update
+      operation: update
+      id: "7"
+      spec: {path: /mnt/tank/media, maprootUser: "", readOnly: true}
+      changed: [readOnly, maprootUser]
+      calls:
+        - expect: {method: PUT, path: /api/v2.0/sharing/nfs/id/7, body: {path: /mnt/tank/media, ro: true, maproot_user: null}}
+          respond: {status: 200, body: {id: 7}}
+      want: {}
+
+    - name: delete
+      operation: delete
+      id: "7"
+      spec: {path: /mnt/tank/media}
+      calls:
+        - expect: {method: GET, path: /api/v2.0/sharing/nfs/id/7}
+          respond: {status: 200, body: *share}
+        - expect: {method: DELETE, path: /api/v2.0/sharing/nfs/id/7}
+          respond: {status: 200, body: true}
+      want: {}
+
+    - name: delete a missing share
+      operation: delete
+      id: "7"
+      spec: {path: /mnt/tank/media}
+      calls:
+        - expect: {method: GET, path: /api/v2.0/sharing/nfs/id/7}
+          respond: {status: 404, body: {message: ""}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v2.0/sharing/nfs}
+          respond: {status: 200, body: [*share]}
+        - expect: {method: GET, path: /api/v2.0/sharing/nfs/id/7}
+          respond: {status: 200, body: *share}
+      want:
+        discovered:
+          - id: "7"
+            name: nfs-7-media
+            forProvider: {path: /mnt/tank/media, networks: [10.0.0.0/24], readOnly: false, maprootUser: root, enabled: true}

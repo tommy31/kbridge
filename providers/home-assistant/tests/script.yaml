@@ -1,0 +1,80 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: script
+spec:
+  resource: home-assistant/script
+  endpoint: https://ha.example.internal/api
+  cases:
+    - name: create
+      operation: create
+      spec: {id: good_night, alias: Good night, icon: mdi:weather-night, sequence: [{action: light.turn_off, target: {area_id: living_room}}]}
+      calls:
+        - expect:
+            method: POST
+            path: /api/config/script/config/good_night
+            body: {alias: Good night, description: "", icon: mdi:weather-night, mode: single, sequence: [{action: light.turn_off, target: {area_id: living_room}}]}
+          respond: {status: 200, body: {result: ok}}
+      want: {id: good_night}
+
+    - name: create reports a refused script
+      operation: create
+      spec: {id: good_night, alias: Good night, sequence: [{nope: 1}]}
+      calls:
+        - expect: {method: POST, path: /api/config/script/config/good_night}
+          respond: {status: 400, body: {message: "Message malformed: Unable to determine action"}}
+      want: {error: Unable to determine action}
+
+    - name: read a missing script
+      operation: read
+      spec: {id: good_night}
+      calls:
+        - expect: {method: GET, path: /api/config/script/config/good_night}
+          respond: {status: 404, body: {message: Resource not found}}
+      want: {absent: true}
+
+    - name: sync keeps the settings that the spec does not hold
+      operation: sync
+      spec: {id: good_night, alias: Good night, mode: restart, sequence: [{action: light.turn_off}]}
+      calls:
+        - expect: {method: GET, path: /api/config/script/config/good_night}
+          respond: {status: 200, body: &old {alias: Good night, icon: mdi:bed, sequence: {action: light.turn_off}}}
+        - expect: {method: GET, path: /api/config/script/config/good_night}
+          respond: {status: 200, body: *old}
+        - expect:
+            method: POST
+            path: /api/config/script/config/good_night
+            body: &new {alias: Good night, icon: mdi:bed, mode: restart, sequence: [{action: light.turn_off}]}
+          respond: {status: 200, body: {result: ok}}
+        - expect: {method: GET, path: /api/config/script/config/good_night}
+          respond: {status: 200, body: *new}
+      want: {changed: [mode]}
+
+    - name: delete a missing script
+      operation: delete
+      spec: {id: good_night}
+      id: good_night
+      calls:
+        - expect: {method: DELETE, path: /api/config/script/config/good_night}
+          respond: {status: 400, body: {message: Resource not found}}
+      want: {}
+
+    - name: discover leaves out a renamed script
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/states}
+          respond:
+            status: 200
+            body:
+              - {entity_id: script.good_night, state: "off", attributes: {friendly_name: Good night}}
+              - {entity_id: script.renamed, state: "off", attributes: {friendly_name: Renamed}}
+              - {entity_id: scene.movie, state: unknown, attributes: {id: movie}}
+        - expect: {method: GET, path: /api/config/script/config/good_night}
+          respond: {status: 200, body: {alias: Good night, sequence: [{delay: 5}], fields: {who: {selector: {text: null}}}}}
+        - expect: {method: GET, path: /api/config/script/config/renamed}
+          respond: {status: 404, body: {message: Resource not found}}
+      want:
+        discovered:
+          - id: good_night
+            name: good_night
+            forProvider: {id: good_night, alias: Good night, mode: single, sequence: [{delay: 5}], fields: {who: {selector: {text: null}}}}

@@ -1,0 +1,18 @@
+# States are text: quote "on" and "off", which YAML reads as booleans otherwise.
+apiVersion: automation.homeassistant.kbridge.io/v1alpha1
+kind: Scene
+metadata:
+  name: movie
+  namespace: web
+spec:
+  providerConfigRef: home
+  forProvider:
+    id: movie
+    name: Movie
+    icon: mdi:movie
+    entities:
+      light.living_room:
+        state: "on"
+        brightness: 40
+      light.kitchen:
+        state: "off"

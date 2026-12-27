@@ -1,0 +1,152 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: automation
+spec:
+  resource: home-assistant/automation
+  endpoint: https://ha.example.internal/api
+  cases:
+    - name: create sends the whole automation
+      operation: create
+      spec:
+        id: porch_light
+        alias: Porch light at sunset
+        triggers: [{trigger: sun, event: sunset}]
+        actions: [{action: light.turn_on, target: {entity_id: light.porch}}]
+      calls:
+        - expect:
+            method: POST
+            host: ha.example.internal
+            path: /api/config/automation/config/porch_light
+            headers: {Authorization: Bearer test-token}
+            body:
+              id: porch_light
+              alias: Porch light at sunset
+              description: ""
+              mode: single
+              triggers: [{trigger: sun, event: sunset}]
+              conditions: []
+              actions: [{action: light.turn_on, target: {entity_id: light.porch}}]
+          respond: {status: 200, body: {result: ok}}
+      want: {id: porch_light}
+
+    - name: create from a blueprint
+      operation: create
+      spec: {id: motion, alias: Motion, useBlueprint: {path: homeassistant/motion_light.yaml, input: {no_motion_wait: 120}}}
+      calls:
+        - expect:
+            method: POST
+            path: /api/config/automation/config/motion
+            body: {id: motion, alias: Motion, description: "", mode: single, use_blueprint: {path: homeassistant/motion_light.yaml, input: {no_motion_wait: 120}}}
+          respond: {status: 200, body: {result: ok}}
+      want: {id: motion}
+
+    - name: create reports a refused automation
+      operation: create
+      spec: {id: porch_light, alias: Porch, triggers: [{trigger: nope}], actions: []}
+      calls:
+        - expect: {method: POST, path: /api/config/automation/config/porch_light}
+          respond: {status: 400, body: {message: "Message malformed: invalid trigger nope"}}
+      want: {error: invalid trigger nope}
+
+    - name: read a missing automation
+      operation: read
+      spec: {id: porch_light}
+      calls:
+        - expect: {method: GET, path: /api/config/automation/config/porch_light}
+          respond: {status: 404, body: {message: Resource not found}}
+      want: {absent: true}
+
+    - name: read an automation written with the singular keys
+      operation: read
+      spec: {id: "1700000000000"}
+      calls:
+        - expect: {method: GET, path: /api/config/automation/config/1700000000000}
+          respond: {status: 200, body: {id: "1700000000000", alias: Old, trigger: {platform: sun, event: sunset}, action: [{service: light.turn_on}]}}
+      want:
+        observed:
+          alias: Old
+          description: ""
+          mode: single
+          triggers: [{platform: sun, event: sunset}]
+          conditions: []
+          actions: [{service: light.turn_on}]
+
+    - name: sync keeps the settings that the spec does not hold
+      operation: sync
+      spec: {id: porch_light, alias: Porch, triggers: [{trigger: sun, event: sunset}], actions: [{action: light.turn_on}]}
+      calls:
+        - expect: {method: GET, path: /api/config/automation/config/porch_light}
+          respond: {status: 200, body: &old {id: porch_light, alias: Old, trace: {stored_traces: 20}, condition: [{condition: sun}], trigger: [{trigger: sun, event: sunset}], action: [{action: light.turn_on}]}}
+        - expect: {method: GET, path: /api/config/automation/config/porch_light}
+          respond: {status: 200, body: *old}
+        - expect:
+            method: POST
+            path: /api/config/automation/config/porch_light
+            body: &new {id: porch_light, alias: Porch, trace: {stored_traces: 20}, condition: [{condition: sun}], triggers: [{trigger: sun, event: sunset}], actions: [{action: light.turn_on}]}
+          respond: {status: 200, body: {result: ok}}
+        - expect: {method: GET, path: /api/config/automation/config/porch_light}
+          respond: {status: 200, body: *new}
+      want: {changed: [alias]}
+
+    - name: update moves an automation to a blueprint
+      operation: update
+      spec: {id: motion, alias: Motion, useBlueprint: {path: homeassistant/motion_light.yaml}}
+      changed: [useBlueprint]
+      calls:
+        - expect: {method: GET, path: /api/config/automation/config/motion}
+          respond: {status: 200, body: {id: motion, alias: Motion, triggers: [{trigger: state}], conditions: [], actions: []}}
+        - expect: {method: POST, path: /api/config/automation/config/motion, body: {id: motion, alias: Motion, use_blueprint: {path: homeassistant/motion_light.yaml}}}
+          respond: {status: 200, body: {result: ok}}
+      want: {}
+
+    - name: delete
+      operation: delete
+      spec: {id: porch_light}
+      id: porch_light
+      calls:
+        - expect: {method: DELETE, path: /api/config/automation/config/porch_light}
+          respond: {status: 200, body: {result: ok}}
+      want: {}
+
+    - name: delete a missing automation
+      operation: delete
+      spec: {id: porch_light}
+      id: porch_light
+      calls:
+        - expect: {method: DELETE, path: /api/config/automation/config/porch_light}
+          respond: {status: 400, body: {message: Resource not found}}
+      want: {}
+
+    - name: discover leaves out the automations that the editor cannot reach
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/states}
+          respond:
+            status: 200
+            body:
+              - {entity_id: light.porch, state: "on", attributes: {}}
+              - {entity_id: automation.no_id, state: "on", attributes: {friendly_name: No id}}
+              - {entity_id: automation.lumiere_du_porche, state: "on", attributes: {id: "1700000000000", friendly_name: Lumière du porche}}
+              - {entity_id: automation.in_a_package, state: "on", attributes: {id: packaged}}
+              - {entity_id: automation.motion, state: "off", attributes: {id: motion}}
+        - expect: {method: GET, path: /api/config/automation/config/1700000000000}
+          respond: {status: 200, body: {id: "1700000000000", alias: Lumière du porche, triggers: [{trigger: sun, event: sunset}], conditions: ["{{ true }}"], actions: [{action: light.turn_on}], mode: single}}
+        - expect: {method: GET, path: /api/config/automation/config/packaged}
+          respond: {status: 404, body: {message: Resource not found}}
+        - expect: {method: GET, path: /api/config/automation/config/motion}
+          respond: {status: 200, body: {id: motion, alias: Motion, description: Hall, use_blueprint: {path: a.yaml, input: {x: 1}}}}
+      want:
+        discovered:
+          - id: "1700000000000"
+            name: lumiere_du_porche
+            forProvider:
+              id: "1700000000000"
+              alias: Lumière du porche
+              mode: single
+              triggers: [{trigger: sun, event: sunset}]
+              conditions: ["{{ true }}"]
+              actions: [{action: light.turn_on}]
+          - id: motion
+            name: motion
+            forProvider: {id: motion, alias: Motion, description: Hall, mode: single, useBlueprint: {path: a.yaml, input: {x: 1}}}

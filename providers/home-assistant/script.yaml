@@ -1,0 +1,139 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: script
+spec:
+  provider: home-assistant
+  crd:
+    group: automation.homeassistant.kbridge.io
+    version: v1alpha1
+    kind: Script
+    immutable: [id]
+    schema:
+      type: object
+      required: [id, alias]
+      # Validation rules cannot read a list of any item, hence oneOf.
+      oneOf:
+        - required: [sequence]
+        - required: [useBlueprint]
+      properties:
+        # The identifier names the action script.<id> that other automations call.
+        id:
+          type: string
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
+          maxLength: 64
+          x-kubernetes-validations:
+            - rule: '!(self in ["reload", "turn_on", "turn_off", "toggle"])'
+              message: Home Assistant reserves this identifier
+        alias:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+        icon:
+          type: string
+          pattern: '^[a-z0-9-]+:[a-z0-9-]+$'
+        mode:
+          type: string
+          enum: [single, restart, queued, parallel]
+        max:
+          type: integer
+          minimum: 2
+        fields:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+        variables:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+        # The actions have the shape that the YAML mode of the script editor shows. An item can be a template, as plain text.
+        sequence:
+          type: array
+          items:
+            x-kubernetes-preserve-unknown-fields: true
+        useBlueprint:
+          type: object
+          required: [path]
+          properties:
+            path:
+              type: string
+              minLength: 1
+            input:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+  params:
+    script: spec.id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/script/config/{script}
+          absentOn: [404]
+      observe: >-
+        {
+          "alias": steps.get.body.?alias.orValue(""),
+          "description": steps.get.body.?description.orValue(""),
+          ?"icon": steps.get.body.?icon,
+          "mode": steps.get.body.?mode.orValue("single"),
+          ?"max": steps.get.body.?max,
+          ?"fields": steps.get.body.?fields,
+          ?"variables": steps.get.body.?variables,
+          ?"sequence": steps.get.body.?sequence.optMap(s, toList(s)),
+          ?"useBlueprint": steps.get.body.?use_blueprint
+        }
+    create:
+      steps:
+        - method: POST
+          path: /config/script/config/{script}
+          body: >-
+            {
+              "alias": spec.alias,
+              "description": spec.?description.orValue(""),
+              ?"icon": spec.?icon,
+              "mode": spec.?mode.orValue("single"),
+              ?"max": spec.?max,
+              ?"fields": spec.?fields,
+              ?"variables": spec.?variables,
+              ?"sequence": spec.?sequence,
+              ?"use_blueprint": spec.?useBlueprint
+            }
+      id: spec.id
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/script/config/{script}
+        # A write replaces the whole script, so the update sends back the settings that the spec does not hold.
+        - method: POST
+          path: /config/script/config/{script}
+          body: >-
+            merge(
+              steps.current.body.transformMapEntry(k, v, k in ["sequence", "use_blueprint"] ? {} : {k: v}),
+              {
+                "alias": spec.alias,
+                ?"description": spec.?description,
+                ?"icon": spec.?icon,
+                ?"mode": spec.?mode,
+                ?"max": spec.?max,
+                ?"fields": spec.?fields,
+                ?"variables": spec.?variables,
+                ?"sequence": spec.?sequence,
+                ?"use_blueprint": spec.?useBlueprint
+              })
+    delete:
+      steps:
+        # Home Assistant answers 400 to the deletion of a missing script.
+        - method: DELETE
+          path: /config/script/config/{script}
+          accept: [400, 404]
+  # A script whose entity was renamed reads as absent, because its state no longer gives its identifier, and is left out.
+  discovery:
+    steps:
+      - name: states
+        method: GET
+        path: /states
+    items: 'steps.states.body.filter(s, s.entity_id.startsWith("script.")).map(s, {"id": s.entity_id.substring(7)})'
+    forProvider: >-
+      observed.alias == "" || !("useBlueprint" in observed || "sequence" in observed) ? dyn(null)
+        : dyn(merge({"id": spec.id}, observed.transformMapEntry(k, v, k == "description" && string(v) == "" ? {} : {k: v})))

@@ -1,0 +1,13 @@
+# A snapshot every night at 3:00, kept for two weeks.
+apiVersion: storage.truenas.kbridge.io/v1alpha1
+kind: SnapshotTask
+metadata:
+  name: media-nightly
+  namespace: web
+spec:
+  providerConfigRef: nas
+  forProvider:
+    dataset: tank/media
+    recursive: true
+    keep: {value: 2, unit: WEEK}
+    schedule: {minute: "0", hour: "3"}
