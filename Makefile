@@ -31,9 +31,10 @@ test:
 cover: test
 	@$(GO) tool cover -func=coverage.out | awk -v min=$(COVER_MIN) '/^total:/ { sub("%", "", $$3); if ($$3 + 0 < min) { printf "coverage %s%% is below %s%%\n", $$3, min; exit 1 } printf "coverage %s%%\n", $$3 }'
 
-# This target regenerates the CRDs and RBAC of the shipped providers in the deployment manifests.
+# This target regenerates the CRDs and RBAC of the shipped providers in the deployment manifests, and the RBAC of the web interface.
 manifests:
 	$(GO) run ./cmd/kbridge gen --descriptors providers --namespace kbridge --service-account kbridge > deploy/generated.yaml
+	$(GO) run ./cmd/kbridge gen --ui --descriptors providers --namespace kbridge --service-account kbridge-ui > deploy/ui/rbac.yaml
 
 # The Node test runner covers the authentication Worker in front of the site.
 test-worker:

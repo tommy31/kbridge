@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>kbridge</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <img src="favicon.svg" alt="" width="28" height="28">
+    <h1>kbridge</h1>
+    <span class="tag">read-only</span>
+    <span id="updated" class="updated" role="status"></span>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+
+  <main>
+    <div id="problems" class="problems" role="alert" hidden></div>
+
+    <section aria-label="States">
+      <div id="counters" class="counters"></div>
+    </section>
+
+    <section aria-labelledby="resources-title">
+      <div class="bar">
+        <h2 id="resources-title">Resources <span id="shown" class="count"></span></h2>
+        <input id="search" type="search" placeholder="Name, external name, message" aria-label="Search resources">
+        <select id="provider" aria-label="Provider"></select>
+        <select id="kind" aria-label="Kind"></select>
+        <select id="namespace" aria-label="Namespace"></select>
+      </div>
+      <div class="table">
+        <table>
+          <thead>
+            <tr><th scope="col">State</th><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Namespace</th><th scope="col">External name</th><th scope="col">ProviderConfig</th><th scope="col">Last sync</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" class="empty">Reading the cluster…</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="configs-title">
+      <h2 id="configs-title">ProviderConfigs</h2>
+      <div id="configs" class="configs"></div>
+    </section>
+  </main>
+
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="detail-head">
+      <div>
+        <h2 id="detail-title"></h2>
+        <p id="detail-sub" class="muted"></p>
+      </div>
+      <button id="close" type="button">Close</button>
+    </div>
+    <div id="detail-body"></div>
+  </dialog>
+</body>
+</html>

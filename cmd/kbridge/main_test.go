@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -49,6 +50,7 @@ func TestRun(t *testing.T) {
 		{"selected resource", []string{"validate", "--descriptors", providers, "--resources", " cloudflare/r2-bucket , "}, 0, "1 resource(s) valid", ""},
 		{"load error", []string{"validate", "--descriptors", providers, "--resources", "aws/nope"}, 1, "", `"aws/nope" not found`},
 		{"gen", []string{"gen", "--descriptors", providers, "--namespace", "infra"}, 0, "namespace: infra", ""},
+		{"gen for the interface", []string{"gen", "--ui", "--descriptors", providers, "--service-account", "kbridge-ui"}, 0, "name: kbridge-ui", ""},
 		{"gen load error", []string{"gen"}, 1, "", "--descriptors is required"},
 		{"gen flag error", []string{"gen", "--nope"}, 1, "", "flag provided but not defined"},
 		{"gen invalid options", []string{"gen", "--descriptors", providers, "--service-account", ""}, 1, "", "service account are required"},
@@ -425,15 +427,20 @@ func TestDiscoverInCluster(t *testing.T) {
 }
 
 func TestDeployManifestsUpToDate(t *testing.T) {
-	want, err := os.ReadFile("../../deploy/generated.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got bytes.Buffer
-	if code := run([]string{"gen", "--descriptors", providers}, &got, io.Discard); code != 0 {
-		t.Fatalf("gen exited with %d", code)
-	}
-	if got.String() != string(want) {
-		t.Fatal("deploy/generated.yaml is stale: run make manifests")
+	for file, flags := range map[string][]string{
+		"generated.yaml": nil,
+		"ui/rbac.yaml":   {"--ui", "--service-account", "kbridge-ui"},
+	} {
+		want, err := fs.ReadFile(os.DirFS("../../deploy"), file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got bytes.Buffer
+		if code := run(append([]string{"gen", "--descriptors", providers}, flags...), &got, io.Discard); code != 0 {
+			t.Fatalf("gen exited with %d", code)
+		}
+		if got.String() != string(want) {
+			t.Errorf("deploy/%s is stale: run make manifests", file)
+		}
 	}
 }
