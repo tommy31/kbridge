@@ -1079,7 +1079,8 @@ func TestProviderSchemas(t *testing.T) {
 		{"script", ha, "Script", map[string]any{"id": "good_night", "alias": "A", "sequence": list}, ""},
 		{"script with a reserved identifier", ha, "Script", map[string]any{"id": "reload", "alias": "A", "sequence": list}, "reserves"},
 		{"dataset", nas, "Dataset", map[string]any{"name": "tank/Media files/a", "quota": int64(0)}, ""},
-		{"pool", nas, "Dataset", map[string]any{"name": "tank"}, "name"},
+		{"pool", nas, "Dataset", map[string]any{"name": "tank"}, ""},
+		{"pool to destroy", nas, "Dataset", map[string]any{"name": "tank", "allowDestroy": true}, "cannot be destroyed"},
 		{"dataset with a trailing slash", nas, "Dataset", map[string]any{"name": "tank/a/"}, "name"},
 		{"small quota", nas, "Dataset", map[string]any{"name": "tank/a", "quota": int64(1024)}, "at least 1 GiB"},
 	}

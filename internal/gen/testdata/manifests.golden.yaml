@@ -1461,7 +1461,7 @@ spec:
                   name:
                     maxLength: 200
                     pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]([A-Za-z0-9_.:
-                      -]*[A-Za-z0-9_.:-])?)+$'
+                      -]*[A-Za-z0-9_.:-])?)*$'
                     type: string
                   quota:
                     format: int64
@@ -1503,6 +1503,9 @@ spec:
                 - name
                 type: object
                 x-kubernetes-validations:
+                - message: the root dataset of a pool cannot be destroyed, so allowDestroy
+                    must not be true
+                  rule: self.name.contains('/') || !has(self.allowDestroy) || !self.allowDestroy
                 - message: name is immutable
                   rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
                     self.name == oldSelf.name)

@@ -12,12 +12,15 @@ spec:
     schema:
       type: object
       required: [name]
+      x-kubernetes-validations:
+        - rule: self.name.contains('/') || !has(self.allowDestroy) || !self.allowDestroy
+          message: the root dataset of a pool cannot be destroyed, so allowDestroy must not be true
       properties:
-        # The full path starts with the pool. A pool itself is not a dataset that kbridge creates.
+        # The full path starts with the pool. A pool alone names its root dataset, which exists already: TrueNAS refuses to create it.
         name:
           type: string
           maxLength: 200
-          pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]([A-Za-z0-9_.: -]*[A-Za-z0-9_.:-])?)+$'
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]([A-Za-z0-9_.: -]*[A-Za-z0-9_.:-])?)*$'
         # TrueNAS prepares the permissions for this use at creation, and does not return it.
         shareType:
           type: string

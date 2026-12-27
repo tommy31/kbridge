@@ -55,6 +55,26 @@ spec:
       want:
         observed: {allowDestroy: true, comments: "", compression: INHERIT, recordSize: 128K, sync: STANDARD, atime: "OFF", readOnly: "OFF", quota: 0, refQuota: 10737418240}
 
+    - name: read the root dataset of a pool
+      operation: read
+      spec: {name: tank, compression: LZ4}
+      calls:
+        - expect: {method: GET, path: "/api/v2.0/pool/dataset/id/tank?extra.retrieve_children=false"}
+          respond:
+            status: 200
+            body:
+              id: tank
+              type: FILESYSTEM
+              compression: {value: LZ4, parsed: lz4, source: LOCAL}
+              recordsize: {value: 128K, parsed: 131072, source: DEFAULT}
+              sync: {value: STANDARD, parsed: standard, source: DEFAULT}
+              atime: {value: "OFF", parsed: false, source: LOCAL}
+              readonly: {value: "OFF", parsed: false, source: DEFAULT}
+              quota: {value: null, parsed: null, source: DEFAULT}
+              refquota: {value: null, parsed: null, source: DEFAULT}
+      want:
+        observed: {comments: "", compression: LZ4, recordSize: 128K, sync: STANDARD, atime: "OFF", readOnly: "OFF", quota: 0, refQuota: 0}
+
     - name: update sends only the changed fields
       operation: update
       spec: {name: tank/media, comments: Films, quota: 0}

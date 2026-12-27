@@ -57,7 +57,7 @@ Even then, TrueNAS refuses to destroy a dataset that has children.
 
 | Field | Required | Mutable | Description |
 |---|---|---|---|
-| `name` | yes | no | Full path, which starts with the pool: `tank/media`. The parent must exist. It is the external name of the resource. |
+| `name` | yes | no | Full path, which starts with the pool: `tank/media`. The parent must exist. The pool alone, `tank`, names its root dataset: kbridge manages the properties of an existing one, and never creates or destroys it. It is the external name of the resource. |
 | `shareType` | no | no | Use that TrueNAS prepares the permissions for: `GENERIC`, `NFS`, `SMB`, `MULTIPROTOCOL` or `APPS`. It is sent at creation, and never read back. |
 | `comments` | no | yes | Free text. |
 | `compression` | no | yes | Such as `LZ4`, `ZSTD` or `OFF`. |
