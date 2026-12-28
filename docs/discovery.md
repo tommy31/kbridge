@@ -105,6 +105,28 @@ With the default `Alert`, kbridge does not write an external change into the spe
 
 A resource that comes from Git is different: change it there.
 
+## Leave an object out
+
+When you delete a discovered resource, its object still exists, so the next pass creates the resource again. To leave the object out for good, read its identifier before you delete the resource, and add it to `exclude`:
+
+```bash
+kubectl -n infra get virtualmachines.compute.proxmox.kbridge.io legacy-105 \
+  -o jsonpath='{.metadata.annotations.kbridge\.io/external-name}'
+```
+
+```yaml
+  discovery:
+    exclude:
+      - resource: virtual-machine
+        externalNames: ["105"]
+```
+
+An excluded object is neither read nor taken over. A resource that already manages it stays as it is.
+
+An object deleted in the provider keeps its resource, which reports the drift.
+
+A pass that leaves an object out because of an error logs it, goes on with the others, and ends in failure. A `Job` then tries again, 3 times at most.
+
 ## Follow external changes
 
 With `driftPolicy: Follow`, the resources mirror objects that people change elsewhere, such as in the web interface of the provider:
@@ -131,28 +153,6 @@ kubectl -n infra patch virtualmachines.compute.proxmox.kbridge.io web-100 --type
 ```
 
 Before you change it back to another policy, check that the resource has `Synced=True`. A change of the spec is intent, so kbridge would send the values that had not been followed yet.
-
-## Leave an object out
-
-When you delete a discovered resource, its object still exists, so the next pass creates the resource again. To leave the object out for good, read its identifier before you delete the resource, and add it to `exclude`:
-
-```bash
-kubectl -n infra get virtualmachines.compute.proxmox.kbridge.io legacy-105 \
-  -o jsonpath='{.metadata.annotations.kbridge\.io/external-name}'
-```
-
-```yaml
-  discovery:
-    exclude:
-      - resource: virtual-machine
-        externalNames: ["105"]
-```
-
-An excluded object is neither read nor taken over. A resource that already manages it stays as it is.
-
-An object deleted in the provider keeps its resource, which reports the drift.
-
-A pass that leaves an object out because of an error logs it, goes on with the others, and ends in failure. A `Job` then tries again, 3 times at most.
 
 ## Preview
 
