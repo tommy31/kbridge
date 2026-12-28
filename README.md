@@ -221,16 +221,77 @@ make check   # fmt, vet, lint, tests with the race detector, coverage >= 85 %
 
 ### Site
 
-`sh site/build.sh` builds the site into `site/public`. On Linux, such as in Workers Builds, it downloads the Hugo version pinned in the script and checks its checksum, so no build setting of the Cloudflare dashboard decides the version; elsewhere it uses the `hugo` of your `PATH`, which must satisfy `module.hugoVersion` in `site/hugo.toml`. To change the version, edit `HUGO_VERSION` and the two checksums of the script, which `hugo_<version>_checksums.txt` of the Hugo release gives.
+`sh site/build.sh` builds the site into `site/public`. On Linux, such as in the CI, it downloads the Hugo version pinned in the script and checks its checksum, so no build setting decides the version; elsewhere it uses the `hugo` of your `PATH`, which must satisfy `module.hugoVersion` in `site/hugo.toml`. To change the version, edit `HUGO_VERSION` and the two checksums of the script, which `hugo_<version>_checksums.txt` of the Hugo release gives.
+
+### Site deployment
+
+The site is a Cloudflare Worker that serves static assets. `wrangler.jsonc` declares two environments, and the CI deploys them with Wrangler:
+
+| Git event | Environment | Worker | Domain |
+|---|---|---|---|
+| Push on `main` | `main` | `kbridge-main` | [main.kbridge.no-sla.site](https://main.kbridge.no-sla.site) |
+| New `v*` tag on a commit of `main` | `production` | `kbridge` | [kbridge.no-sla.site](https://kbridge.no-sla.site) |
+| Other branch, pull request | none | none | none |
+
+Each environment is its own Worker with its own custom domain. The site has no binding (KV, D1, R2, Durable Object, variable or secret), so the two Workers share nothing. A binding added later goes under `env.main` and `env.production` in `wrangler.jsonc`, with one resource per environment: Wrangler does not inherit bindings from the top level.
+
+The rules of a deploy:
+
+- `check` must pass first: a failed test or lint blocks the deploy.
+- A push on `main` never changes production.
+- A tag deploys production only when it is new and its commit is in the history of `main`. A moved tag deploys nothing, and a deleted tag starts no run.
+- A pre-release tag such as `v1.2.3-RC1` also deploys production, because it matches `v*`.
+- Two deploys of one environment never run together: the second waits for the first.
+- `wrangler.jsonc` names no Worker at the top level, so `wrangler deploy` without `--env` fails in the CI instead of reaching production.
+
+#### Configuration
+
+In GitHub, under Settings, Environments, create `main` and `production`. Each one holds two secrets:
+
+| Secret | Value |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | An API token made from the "Edit Cloudflare Workers" template, limited to the account and to the `no-sla.site` zone. |
+| `CLOUDFLARE_ACCOUNT_ID` | The ID of the account, which `npx wrangler whoami` shows. |
+
+Under "Deployment branches and tags", allow only the branch `main` for `main` and only the tags `v*` for `production`. Required reviewers on `production` add an approval before each release.
+
+In Cloudflare:
+
+- Disconnect Workers Builds from the `kbridge` Worker (Settings, Builds, Disconnect). Otherwise every push on `main` still deploys production, and every other branch still gets a preview.
+- Nothing is created by hand. The first push on `main` creates the `kbridge-main` Worker and its custom domain. The deploy fails if a DNS record already exists for `main.kbridge.no-sla.site`: delete that record first.
+- The `kbridge` Worker and its custom domain stay as they are.
+
+#### Release
+
+Tag a commit of `main`, as for the image and the chart:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+#### Rollback
+
+To bring production back to the previous release at once, roll the Worker back to an earlier version, with a token that can edit Workers:
+
+```bash
+npx wrangler deployments list --env production
+npx wrangler rollback <version-id> --env production --message "Roll back v1.0.0"
+```
+
+The Deployments page of the Worker in the Cloudflare dashboard does the same. Then revert the faulty commit on `main` and tag a new version, so that the next release does not bring the fault back. Do not move or reuse the tag: the CI ignores a moved tag.
+
+For the `main` environment, revert the commit on `main` and push: the CI deploys the result.
 
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags:
 
 1. `check`, on every run: formatting, then `make vet lint cover test-worker test-release-notes test-chart`.
-2. `image`, on `v*` tags only: builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance and publishes it to `ghcr.io/tommy31/kbridge`. Pull requests and `main` build no image.
-3. `chart`, after `image`: packages `charts/kbridge` at the version of the tag and publishes it to `oci://ghcr.io/tommy31/charts/kbridge`.
-4. `release`, after `image` and `chart`: publishes a GitHub release for the tag, with a note generated from the commits since the previous release.
+2. `site-main`, on `main` only, and `site-production`, on new `v*` tags only: deploy the site, as [Site deployment](#site-deployment) describes.
+3. `image`, on `v*` tags only: builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance and publishes it to `ghcr.io/tommy31/kbridge`. Pull requests and `main` build no image.
+4. `chart`, after `image`: packages `charts/kbridge` at the version of the tag and publishes it to `oci://ghcr.io/tommy31/charts/kbridge`.
+5. `release`, after `image` and `chart`: publishes a GitHub release for the tag, with a note generated from the commits since the previous release.
 
 | Tag | Image tags |
 |---|---|
