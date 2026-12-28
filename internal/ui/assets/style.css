@@ -81,6 +81,14 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .state:not(.counter .state) { display: inline-block; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); font: 600 12px/1.6 var(--mono); }
 .state:not(.counter .state)::before { width: 6px; height: 6px; vertical-align: 1px; }
 
+/* Policies are settings, not states: outlined, without a dot */
+.policies { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.policy { padding: 1px 9px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--muted); font: 600 12px/1.6 var(--mono); white-space: nowrap; cursor: help; }
+.policy.follow { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.policy.reapply { color: var(--pending); border-color: color-mix(in srgb, var(--pending) 45%, transparent); }
+.policy.alert { color: var(--drifted); border-color: color-mix(in srgb, var(--drifted) 45%, transparent); }
+.policy.delete { color: var(--failing); border-color: color-mix(in srgb, var(--failing) 45%, transparent); }
+
 /* Resources */
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .views { display: flex; gap: 6px; }

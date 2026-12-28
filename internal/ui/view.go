@@ -50,6 +50,8 @@ type resourceView struct {
 	Name           string    `json:"name"`
 	ProviderConfig string    `json:"providerConfig"`
 	ExternalName   string    `json:"externalName,omitempty"`
+	DriftPolicy    string    `json:"driftPolicy,omitempty"`
+	DeletionPolicy string    `json:"deletionPolicy,omitempty"`
 	State          string    `json:"state"`
 	Reason         string    `json:"reason,omitempty"`
 	Message        string    `json:"message,omitempty"`
@@ -61,11 +63,9 @@ type resourceView struct {
 type detailView struct {
 	resourceView
 
-	DriftPolicy    string                `json:"driftPolicy,omitempty"`
-	DeletionPolicy string                `json:"deletionPolicy,omitempty"`
-	DiscoveredBy   string                `json:"discoveredBy,omitempty"`
-	Conditions     []inventory.Condition `json:"conditions"`
-	Fields         []fieldView           `json:"fields"`
+	DiscoveredBy string                `json:"discoveredBy,omitempty"`
+	Conditions   []inventory.Condition `json:"conditions"`
+	Fields       []fieldView           `json:"fields"`
 }
 
 // A field compares in one of these ways.
@@ -100,10 +100,13 @@ func newProviderConfigView(pc inventory.ProviderConfig) providerConfigView {
 func newResourceView(provider string, u unstructured.Unstructured) resourceView {
 	ref, _, _ := unstructured.NestedString(u.Object, "spec", "providerConfigRef")
 	lastSync, _, _ := unstructured.NestedString(u.Object, "status", "lastSyncTime")
+	drift, _, _ := unstructured.NestedString(u.Object, "spec", "driftPolicy")
+	deletion, _, _ := unstructured.NestedString(u.Object, "spec", "deletionPolicy")
 	state, cause := stateOf(u)
 	return resourceView{
 		Provider: provider, Group: u.GroupVersionKind().Group, Kind: u.GetKind(), Namespace: u.GetNamespace(), Name: u.GetName(),
 		ProviderConfig: ref, ExternalName: u.GetAnnotations()[api.AnnotationExternalName],
+		DriftPolicy: drift, DeletionPolicy: deletion,
 		State: state, Reason: cause.Reason, Message: cause.Message,
 		Created: u.GetCreationTimestamp().Time, LastSync: lastSync,
 	}
@@ -132,14 +135,12 @@ func stateOf(u unstructured.Unstructured) (string, inventory.Condition) {
 
 // newDetailView describes a managed resource in full.
 func newDetailView(provider string, u unstructured.Unstructured) detailView {
-	drift, _, _ := unstructured.NestedString(u.Object, "spec", "driftPolicy")
-	deletion, _, _ := unstructured.NestedString(u.Object, "spec", "deletionPolicy")
 	declared, _, _ := unstructured.NestedMap(u.Object, "spec", "forProvider")
 	observed, _, _ := unstructured.NestedMap(u.Object, "status", "atProvider")
 	return detailView{
 		resourceView: newResourceView(provider, u),
-		DriftPolicy:  drift, DeletionPolicy: deletion, DiscoveredBy: u.GetLabels()[api.LabelDiscoveredBy],
-		Conditions: inventory.Conditions(u), Fields: compare(declared, observed),
+		DiscoveredBy: u.GetLabels()[api.LabelDiscoveredBy],
+		Conditions:   inventory.Conditions(u), Fields: compare(declared, observed),
 	}
 }
 

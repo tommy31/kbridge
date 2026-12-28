@@ -129,7 +129,8 @@ func TestOverview(t *testing.T) {
 	if pc := view.ProviderConfigs[1]; pc.Name != "unifi-home" || pc.DiscoveryMode != "Continuous" || pc.Discovered.Reason != "Complete" {
 		t.Errorf("ProviderConfig = %+v", pc)
 	}
-	if r := view.Resources[1]; r.Provider != "unifi" || r.Name != "nas" || r.State != stateDrifted || r.Reason != "Drifted" || r.ExternalName != "42" || r.LastSync == "" {
+	if r := view.Resources[1]; r.Provider != "unifi" || r.Name != "nas" || r.State != stateDrifted || r.Reason != "Drifted" || r.ExternalName != "42" || r.LastSync == "" ||
+		r.DriftPolicy != "Alert" || r.DeletionPolicy != "Orphan" {
 		t.Errorf("drifted resource = %+v", r)
 	}
 	if r := view.Resources[0]; r.Kind != "Bucket" || r.State != stateSynced {

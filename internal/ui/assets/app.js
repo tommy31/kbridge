@@ -8,6 +8,13 @@ const LABELS = Object.fromEntries(STATES);
 const LEVELS = [["provider", (r) => r.provider], ["namespace", (r) => r.namespace], ["kind", (r) => r.kind + "." + r.group]];
 const NOTES = { different: "differs", unobserved: "not reported by the API", unmanaged: "not declared" };
 
+// What each policy means, shown when the pointer rests on it.
+const POLICIES = {
+  Reapply: "A change made outside is reverted", Alert: "A change made outside is reported, not reverted", Ignore: "A change made outside is left alone, without a report",
+  Follow: "A change made outside is copied here; nothing is sent to the provider",
+  Orphan: "Deleting the resource leaves the external object in place", Delete: "Deleting the resource deletes the external object",
+};
+
 const $ = (id) => document.getElementById(id);
 const filter = { state: "", provider: "", kind: "", namespace: "", search: "" };
 let data = null;
@@ -99,7 +106,7 @@ function showProblems(messages) {
 }
 
 function matches(r, ignoreState) {
-  const text = [r.name, r.externalName, r.message, r.reason, r.providerConfig].join("\n").toLowerCase();
+  const text = [r.name, r.externalName, r.message, r.reason, r.providerConfig, r.driftPolicy, r.deletionPolicy].join("\n").toLowerCase();
   return (ignoreState || !filter.state || r.state === filter.state)
     && (!filter.provider || r.provider === filter.provider)
     && (!filter.kind || r.kind === filter.kind)
@@ -208,7 +215,7 @@ function drawer(name, resources, depth, path, only) {
 
 // rows is the table of some resources; in a drawer, the kind and the namespace are already known.
 function rows(resources, full) {
-  const head = ["State", "Name", ...(full ? ["Kind", "Namespace"] : []), "External name", "ProviderConfig", "Last sync"];
+  const head = ["State", "Name", ...(full ? ["Kind", "Namespace"] : []), "Policies", "External name", "ProviderConfig", "Last sync"];
   return table("rows", head, resources.map((r) => row(r, full)));
 }
 
@@ -220,9 +227,19 @@ function row(r, full) {
     el("td", null, el("button", { type: "button", class: "name", "data-key": key }, r.name), why ? el("span", { class: "why" }, why) : ""),
     full ? el("td", null, r.kind, el("span", { class: "why" }, r.provider)) : "",
     full ? el("td", null, r.namespace) : "",
+    el("td", null, policies(r)),
     el("td", { class: "mono" }, r.externalName || "-"),
     el("td", null, r.providerConfig),
     el("td", null, ago(r.lastSync)));
+}
+
+// policies shows what kbridge does with an external change, then with a deletion of the resource.
+function policies(r) {
+  const drift = r.driftPolicy
+    ? el("span", { class: "policy " + r.driftPolicy.toLowerCase(), title: POLICIES[r.driftPolicy] || "" }, r.driftPolicy)
+    : el("span", { class: "policy", title: "The resource sets no drift policy, so the provider's applies" }, "Default");
+  const deletion = r.deletionPolicy || "Delete";
+  return el("span", { class: "policies" }, drift, el("span", { class: "policy " + deletion.toLowerCase(), title: POLICIES[deletion] || "" }, deletion));
 }
 
 function terms(pairs) {
