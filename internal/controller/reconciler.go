@@ -61,6 +61,8 @@ const (
 	reasonCreatePending = "CreatePending"
 	// reasonCreateRejected marks a create that the provider refused before it changed anything.
 	reasonCreateRejected = "CreateRejected"
+	// reasonNothingToFollow marks a resource of policy Follow that names no external object.
+	reasonNothingToFollow = "NothingToFollow"
 )
 
 // permanent builds a permanentError with a formatted message.
@@ -188,6 +190,9 @@ func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err err
 		if p.call.Vars.ID, err = r.adopt(ctx, p.m, p.call); err != nil {
 			return false, err
 		}
+	case !exists && id == "" && p.policy == descriptor.DriftFollow:
+		return false, permanent(reasonNothingToFollow,
+			"drift policy Follow never creates an external object; set %s to the identifier of an existing one", api.AnnotationExternalName)
 	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID() && !p.st.createRejected():
 		// Creating again could duplicate an object whose create response was lost.
 		return false, permanent(reasonCreatePending,
@@ -333,7 +338,7 @@ func (r *Reconciler) recreateAfterExternalDeletion(ctx context.Context, p *pass)
 		return true
 	}
 	p.st.set(condSynced, p.policy == descriptor.DriftIgnore, "ExternallyDeleted", "drift policy "+string(p.policy)+" leaves it deleted")
-	r.drift.mark(r.gvk.GroupKind(), p.m.key(), p.policy == descriptor.DriftAlert)
+	r.drift.mark(r.gvk.GroupKind(), p.m.key(), p.policy != descriptor.DriftIgnore)
 	return false
 }
 
@@ -386,16 +391,18 @@ func (r *Reconciler) create(ctx context.Context, m managed, call engine.Call) (s
 	return id, nil
 }
 
-// converge applies the spec according to the drift policy; a spec change or a rotated Secret is always applied.
+// converge applies the spec according to the drift policy; a spec change or a rotated Secret is always applied,
+// except under Follow, which sends nothing: a followed value could otherwise revert a newer external change.
 func (r *Reconciler) converge(ctx context.Context, p *pass) error {
 	spec, generation := p.call.Vars.Spec, p.m.obj.GetGeneration()
 	immutable, mutable := r.resource.SplitImmutable(engine.ChangedFields(spec, p.obs.State))
-	intent := generation != p.st.ObservedGeneration
-	if len(mutable) > 0 && !intent {
+	follow := p.policy == descriptor.DriftFollow
+	intent := generation != p.st.ObservedGeneration && !follow
+	if len(mutable) > 0 && !intent && !follow {
 		r.reportDrift(ctx, p.m, driftReport{policy: p.policy, reason: "DriftDetected", fields: mutable})
 	}
 	fix := len(mutable) > 0 && (intent || p.policy == descriptor.DriftReapply)
-	if fix || len(p.st.rotated) > 0 {
+	if fix || (len(p.st.rotated) > 0 && !follow) {
 		changed := p.st.rotated
 		if fix {
 			changed = slices.Concat(changed, mutable)
@@ -422,6 +429,10 @@ func (r *Reconciler) syncedCondition(ctx context.Context, p *pass, immutable, mu
 		r.reportDrift(ctx, p.m, driftReport{policy: p.policy, reason: "ImmutableDrift", fields: immutable})
 		p.st.set(condSynced, false, "ImmutableDrift", changedOutside(immutable)+"; immutable, kbridge cannot revert it")
 		drifted = p.policy != descriptor.DriftIgnore
+	case len(mutable) > 0 && p.policy == descriptor.DriftFollow:
+		p.st.set(condSynced, false, "Drifted", "differs from the external object: "+strings.Join(mutable, ", ")+
+			"; drift policy Follow: the next pass of a Continuous discovery copies the external values")
+		drifted = true
 	case len(mutable) > 0 && p.policy == descriptor.DriftAlert:
 		p.st.set(condSynced, false, "Drifted", changedOutside(mutable)+"; drift policy Alert")
 		drifted = true

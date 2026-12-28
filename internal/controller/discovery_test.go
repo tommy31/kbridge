@@ -189,6 +189,118 @@ func TestDiscoverCreatesMissingResources(t *testing.T) {
 	}
 }
 
+// set changes fields of a guest; a nil value removes the field.
+func (g *guestAPI) set(id string, fields map[string]any) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for k, v := range fields {
+		if v == nil {
+			delete(g.guests[id], k)
+		} else {
+			g.guests[id][k] = v
+		}
+	}
+}
+
+func TestDiscoverFollows(t *testing.T) {
+	requireEnv(t)
+	ctx := context.Background()
+	guests := &guestAPI{guests: map[string]map[string]any{}}
+	guests.add("600", "followed")
+	guests.add("601", "alerted")
+	settings := map[string]any{"mode": api.DiscoveryContinuous, "namespace": testNamespace, "driftPolicy": "Follow"}
+	pc := discoveryConfig("pve-follow", settings)
+	create(t, pc)
+	t.Cleanup(func() { _ = suiteClient.Delete(ctx, pc) })
+	pass := func(apply bool) DiscoveryResult {
+		t.Helper()
+		res, err := newDiscoverer(t, guests, DiscoverOptions{ProviderConfig: "pve-follow", Apply: apply}).Pass(ctx)
+		if err != nil || len(res.Errors) > 0 {
+			t.Fatalf("Pass() = %+v, %v", res, err)
+		}
+		return res
+	}
+	forProvider := func(name string) map[string]any {
+		t.Helper()
+		fp, _, _ := unstructured.NestedMap(fetch(t, vmObject(name)).Object, "spec", "forProvider")
+		return fp
+	}
+
+	pass(true)
+	for _, name := range []string{"followed-600", "alerted-601"} {
+		t.Cleanup(func() { deleteAndWait(t, vmObject(name)) })
+	}
+	if err := edit(t, vmObject("alerted-601"), func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "Alert", "spec", "driftPolicy")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if res := pass(true); len(res.Followed) != 0 || res.Managed != 2 {
+		t.Fatalf("pass without a change = %+v", res)
+	}
+
+	// Changed, added and removed fields all reach the spec; an immutable one, here the storage, cannot.
+	change := map[string]any{"cores": 8, "tags": "prod", "agent": nil, "scsi0": "other:vm-600-disk-0,size=20G"}
+	guests.set("600", change)
+	guests.set("601", change)
+	if res := pass(false); len(res.Followed) != 1 || forProvider("followed-600")["cores"] != int64(2) {
+		t.Fatalf("pass without Apply = %+v, cores %v", res, forProvider("followed-600")["cores"])
+	}
+	// The controller writes the status meanwhile, which makes a pass leave the resource to the next one.
+	waitFor(t, "the external values in the spec", func() bool {
+		pass(true)
+		return forProvider("followed-600")["cores"] == int64(8)
+	})
+	fp := forProvider("followed-600")
+	if !engine.Equal(fp["tags"], []any{"prod"}) || fp["agent"] != false || fp["storage"] != "local-lvm" || fp["vmid"] != int64(600) {
+		t.Fatalf("followed forProvider = %v", fp)
+	}
+	guests.set("600", map[string]any{"tags": nil})
+	waitFor(t, "the removed field out of the spec", func() bool {
+		pass(true)
+		_, tags := forProvider("followed-600")["tags"]
+		return !tags
+	})
+	if res := pass(true); len(res.Followed) != 0 {
+		t.Fatalf("pass after the spec caught up = %+v", res)
+	}
+	if forProvider("alerted-601")["cores"] != int64(2) {
+		t.Fatal("a pass changed the spec of a resource whose policy is Alert")
+	}
+
+	// An excluded object is not read, so its resource stays as it is.
+	setDiscovery(t, pc, func(d map[string]any) {
+		d["exclude"] = []any{map[string]any{"resource": "virtual-machine", "externalNames": []any{"600"}}}
+	})
+	guests.set("600", map[string]any{"cores": 16})
+	if res := pass(true); len(res.Followed) != 0 || forProvider("followed-600")["cores"] != int64(8) {
+		t.Fatalf("pass with the object excluded = %+v", res)
+	}
+}
+
+func TestSetFollowed(t *testing.T) {
+	for _, tt := range []struct {
+		name              string
+		current, observed map[string]any
+		want              map[string]any
+		changed           bool
+	}{
+		{"same", map[string]any{"id": "a", "n": int64(1)}, map[string]any{"id": "a", "n": float64(1)}, map[string]any{"id": "a", "n": int64(1)}, false},
+		{"immutable kept", map[string]any{"id": "a", "n": int64(1)}, map[string]any{"id": "b", "n": int64(2)}, map[string]any{"id": "a", "n": int64(2)}, true},
+		{"immutable not added", map[string]any{"n": int64(1)}, map[string]any{"id": "b", "n": int64(1)}, map[string]any{"n": int64(1)}, false},
+	} {
+		m := managed{obj: managedObject(vmGVK, "x", "pc", tt.current, nil)}
+		changed, err := setFollowed(m, []string{"id"}, tt.observed)
+		got, _ := m.forProvider()
+		if err != nil || changed != tt.changed || !engine.Equal(got, tt.want) {
+			t.Errorf("%s: setFollowed() = %v, %v, forProvider %v", tt.name, changed, err, got)
+		}
+	}
+	if _, err := setFollowed(managed{obj: vmObject("x")}, nil, nil); err == nil {
+		t.Error("setFollowed() accepted a resource without forProvider")
+	}
+}
+
 func TestDiscoverExcludesAndWaits(t *testing.T) {
 	requireEnv(t)
 	ctx := context.Background()
@@ -253,6 +365,7 @@ func TestOutcome(t *testing.T) {
 		want   string
 	}{
 		{"complete", DiscoveryResult{Objects: obj, Managed: 2, Excluded: 3}, nil, true, reasonDiscoveryComplete, "1 created, 2 already managed, 3 excluded"},
+		{"followed", DiscoveryResult{Followed: []string{"web/a"}, Managed: 1}, nil, true, reasonDiscoveryComplete, "0 excluded, 1 followed"},
 		{"incomplete", DiscoveryResult{Errors: []error{errors.New("object 7: refused")}}, nil, false, reasonDiscoveryIncomplete, "1 not taken over"},
 		{"failed", DiscoveryResult{}, errors.New("no namespace"), false, reasonDiscoveryFailed, "no namespace"},
 	}
@@ -389,5 +502,9 @@ func TestDiscoveryNamespaceMustBeAllowed(t *testing.T) {
 	pc = discoveryConfig("pve-refused", map[string]any{"mode": api.DiscoveryContinuous, "namespace": testNamespace, "interval": "30s"})
 	if err := suiteClient.Create(context.Background(), pc); err == nil || !strings.Contains(err.Error(), "at least 1m") {
 		t.Fatalf("Create() error = %v, want the interval refused", err)
+	}
+	pc = discoveryConfig("pve-refused", map[string]any{"mode": api.DiscoveryOnce, "namespace": testNamespace, "driftPolicy": "Follow"})
+	if err := suiteClient.Create(context.Background(), pc); err == nil || !strings.Contains(err.Error(), "Follow needs mode Continuous") {
+		t.Fatalf("Create() error = %v, want Follow refused in Once mode", err)
 	}
 }

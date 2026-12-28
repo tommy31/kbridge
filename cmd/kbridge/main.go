@@ -478,7 +478,7 @@ func report(ctx context.Context, logger *slog.Logger, stdout io.Writer, o discov
 		}
 	}
 	logger.InfoContext(ctx, "discovery pass", "providerConfig", o.ProviderConfig, "applied", o.Apply,
-		"new", len(res.Objects), "alreadyManaged", res.Managed, "excluded", res.Excluded, "failed", len(res.Errors))
+		"new", len(res.Objects), "alreadyManaged", res.Managed, "followed", len(res.Followed), "excluded", res.Excluded, "failed", len(res.Errors))
 	if len(res.Errors) > 0 {
 		return errDiscoveryIncomplete
 	}

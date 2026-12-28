@@ -352,7 +352,7 @@ func TestReport(t *testing.T) {
 					t.Errorf("stderr lacks %q:\n%s", e, stderr.String())
 				}
 			}
-			if !strings.Contains(stderr.String(), `"new":1,"alreadyManaged":2,"excluded":0`) {
+			if !strings.Contains(stderr.String(), `"new":1,"alreadyManaged":2,"followed":0,"excluded":0`) {
 				t.Errorf("stderr lacks the summary:\n%s", stderr.String())
 			}
 		})

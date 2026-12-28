@@ -58,6 +58,9 @@ const (
 	DriftReapply DriftPolicy = "Reapply"
 	DriftAlert   DriftPolicy = "Alert"
 	DriftIgnore  DriftPolicy = "Ignore"
+	// DriftFollow makes the external object the reference: discovery copies it into the spec, and nothing is sent.
+	// A descriptor cannot set it, because only the resources of a Continuous discovery are followed.
+	DriftFollow DriftPolicy = "Follow"
 )
 
 // Provider describes how to reach and authenticate against one external API.
