@@ -41,6 +41,7 @@ spec:
 - TrueNAS 25.04.
 - An API key, created in the web interface for a user who may manage datasets and shares.
 - HTTPS with a trusted certificate, or one of the choices of [Self-hosted APIs](operating.md#self-hosted-apis).
+- HTTPS all the way to TrueNAS, which **revokes an API key that it receives over plain HTTP**. A reverse proxy or an Ingress that talks HTTP to TrueNAS causes this even when its own address is HTTPS. Make it use HTTPS to TrueNAS, or give the address of TrueNAS itself as `endpoint`.
 
 ## Deleting a dataset
 
