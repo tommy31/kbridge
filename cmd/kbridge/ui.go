@@ -23,6 +23,7 @@ func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	fs.SetOutput(stderr)
 	cluster.bind(fs)
 	addr := fs.String("addr", "127.0.0.1:8090", "address to listen on; the interface has no login of its own")
+	logos := fs.Bool("logos", true, "let the page load the logo of each provider from cdn.jsdelivr.net")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -43,7 +44,7 @@ func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		_, _ = fmt.Fprintln(stderr, "warning: the interface has no login; whoever reaches this address reads every managed resource")
 	}
 	_, _ = fmt.Fprintf(stdout, "kbridge ui: http://%s\n", listener.Addr())
-	server := &http.Server{Handler: ui.Handler(reader, local), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
+	server := &http.Server{Handler: ui.Handler(reader, ui.Options{LocalOnly: local, Logos: *logos}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	return serveUntil(ctx, server, listener)
 }
 

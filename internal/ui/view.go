@@ -27,6 +27,8 @@ type overview struct {
 	ProviderConfigs []providerConfigView `json:"providerConfigs"`
 	Resources       []resourceView       `json:"resources"`
 	Errors          []string             `json:"errors"`
+	// LogoSource is the address that a provider name and ".svg" complete, or empty without logos.
+	LogoSource string `json:"logoSource,omitempty"`
 }
 
 // providerConfigView is one ProviderConfig; it names no Secret.

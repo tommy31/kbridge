@@ -28,6 +28,8 @@ const (
 	readTimeout = 30 * time.Second
 	// parallelLists bounds the kinds listed at once, to spare the API server.
 	parallelLists = 4
+	// logoSource holds one SVG file per product, named as kbridge names its providers. The browser loads them, not kbridge.
+	logoSource = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/"
 )
 
 //go:embed assets
@@ -39,23 +41,32 @@ type snapshot struct {
 	view  overview
 }
 
+// Options configures the interface.
+type Options struct {
+	// LocalOnly answers only the requests addressed to a loopback name, so that no web site can reach the interface
+	// through a DNS name that resolves to this machine.
+	LocalOnly bool
+	// Logos lets the page load the logo of each provider from a public CDN.
+	Logos bool
+}
+
 // server answers the requests of the page from the cluster.
 type server struct {
 	cluster client.Reader
 	now     func() time.Time
+	opts    Options
 
 	mu   sync.Mutex
 	last *snapshot
 }
 
-// Handler serves the page and the JSON it reads. With localOnly it answers only the requests addressed to a loopback name,
-// so that no web site can reach it through a DNS name that resolves to this machine.
-func Handler(cluster client.Reader, localOnly bool) http.Handler {
-	return newHandler(&server{cluster: cluster, now: time.Now}, localOnly)
+// Handler serves the page and the JSON it reads.
+func Handler(cluster client.Reader, opts Options) http.Handler {
+	return newHandler(&server{cluster: cluster, now: time.Now, opts: opts})
 }
 
 // newHandler routes the requests; only GET and HEAD exist, because the interface changes nothing.
-func newHandler(s *server, localOnly bool) http.Handler {
+func newHandler(s *server) http.Handler {
 	assets, err := fs.Sub(embedded, "assets")
 	if err != nil {
 		panic(err) // The directory is part of the binary.
@@ -65,18 +76,24 @@ func newHandler(s *server, localOnly bool) http.Handler {
 	mux.HandleFunc("GET /api/overview", s.overview)
 	mux.HandleFunc("GET /api/resource", s.resource)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	return protect(mux, localOnly)
+	return protect(mux, s.opts)
 }
 
-// protect sets the security headers and, with localOnly, rejects the names that are not of this machine.
-func protect(next http.Handler, localOnly bool) http.Handler {
+// protect sets the security headers and, with LocalOnly, rejects the names that are not of this machine.
+func protect(next http.Handler, opts Options) http.Handler {
+	images := "'self'"
+	if opts.Logos {
+		images += " " + logoSource
+	}
+	policy := "default-src 'none'; script-src 'self'; style-src 'self'; img-src " + images +
+		"; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", policy)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
-		if localOnly && !loopbackHost(r.Host) {
+		if opts.LocalOnly && !loopbackHost(r.Host) {
 			http.Error(w, "this interface only answers on a loopback address", http.StatusForbidden)
 			return
 		}
@@ -156,6 +173,9 @@ func (s *server) read(ctx context.Context) (*snapshot, error) {
 		view.ProviderConfigs = append(view.ProviderConfigs, newProviderConfigView(pc))
 	}
 	s.list(ctx, kinds, &view)
+	if s.opts.Logos {
+		view.LogoSource = logoSource
+	}
 	view.GeneratedAt = s.now()
 	s.last = &snapshot{kinds: kinds, view: view}
 	return s.last, nil

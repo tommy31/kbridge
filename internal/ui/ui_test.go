@@ -115,7 +115,7 @@ func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 }
 
 func TestOverview(t *testing.T) {
-	rec := get(t, Handler(cluster(t, nil, sample()...), true), http.MethodGet, "http://localhost:8090/api/overview")
+	rec := get(t, Handler(cluster(t, nil, sample()...), Options{LocalOnly: true}), http.MethodGet, "http://localhost:8090/api/overview")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("overview = %d %s", rec.Code, rec.Body)
 	}
@@ -144,7 +144,7 @@ func TestOverviewReportsTheKindsItCannotRead(t *testing.T) {
 		}
 		return c.List(context.Background(), l, opts...)
 	}, sample()...)
-	rec := get(t, Handler(c, true), http.MethodGet, "http://localhost/api/overview")
+	rec := get(t, Handler(c, Options{LocalOnly: true}), http.MethodGet, "http://localhost/api/overview")
 	view := decode[overview](t, rec)
 	if rec.Code != http.StatusOK || len(view.Resources) != 1 || len(view.Errors) != 2 || !strings.Contains(view.Errors[1], "RecordList") {
 		t.Errorf("overview = %d %+v, want the bucket and two errors", rec.Code, view)
@@ -158,7 +158,7 @@ func TestReadingIsShared(t *testing.T) {
 		return c.List(context.Background(), l, opts...)
 	}, sample()...)
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	h := newHandler(&server{cluster: c, now: func() time.Time { return now }}, true)
+	h := newHandler(&server{cluster: c, now: func() time.Time { return now }, opts: Options{LocalOnly: true}})
 	get(t, h, http.MethodGet, "http://localhost/api/overview")
 	first := lists.Load()
 	get(t, h, http.MethodGet, "http://localhost/api/overview")
@@ -173,7 +173,7 @@ func TestReadingIsShared(t *testing.T) {
 }
 
 func TestResource(t *testing.T) {
-	h := Handler(cluster(t, nil, sample()...), true)
+	h := Handler(cluster(t, nil, sample()...), Options{LocalOnly: true})
 	rec := get(t, h, http.MethodGet, "http://localhost/api/resource?group="+recordGroup+"&kind=Record&namespace=web&name=nas")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("resource = %d %s", rec.Code, rec.Body)
@@ -196,7 +196,7 @@ func TestResource(t *testing.T) {
 }
 
 func TestResourceErrors(t *testing.T) {
-	h := Handler(cluster(t, nil, sample()...), true)
+	h := Handler(cluster(t, nil, sample()...), Options{LocalOnly: true})
 	for name, query := range map[string]string{
 		"a kind that is not of kbridge": "group=&kind=Secret&namespace=web&name=unifi-credentials",
 		"a ProviderConfig":              "group=kbridge.io&kind=ProviderConfig&namespace=web&name=aws-prod",
@@ -207,7 +207,7 @@ func TestResourceErrors(t *testing.T) {
 			t.Errorf("%s: %d %s, want 404 with an error", name, rec.Code, rec.Body)
 		}
 	}
-	empty := Handler(cluster(t, nil), true)
+	empty := Handler(cluster(t, nil), Options{LocalOnly: true})
 	for _, path := range []string{"overview", "resource"} {
 		if rec := get(t, empty, http.MethodGet, "http://localhost/api/"+path); rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "no kbridge CRD") {
 			t.Errorf("%s without kbridge = %d %s", path, rec.Code, rec.Body)
@@ -255,14 +255,14 @@ func TestProtection(t *testing.T) {
 			t.Errorf("loopbackHost(%q) = %v", host, got)
 		}
 	}
-	if rec := get(t, Handler(c, true), http.MethodGet, "http://evil.example/api/overview"); rec.Code != http.StatusForbidden {
+	if rec := get(t, Handler(c, Options{LocalOnly: true}), http.MethodGet, "http://evil.example/api/overview"); rec.Code != http.StatusForbidden {
 		t.Errorf("foreign name on a loopback address = %d, want 403", rec.Code)
 	}
-	if rec := get(t, Handler(c, false), http.MethodGet, "http://kbridge.example/healthz"); rec.Code != http.StatusOK {
+	if rec := get(t, Handler(c, Options{}), http.MethodGet, "http://kbridge.example/healthz"); rec.Code != http.StatusOK {
 		t.Errorf("any name on a public address = %d, want 200", rec.Code)
 	}
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		if rec := get(t, Handler(c, true), method, "http://localhost/api/resource"); rec.Code != http.StatusMethodNotAllowed {
+		if rec := get(t, Handler(c, Options{LocalOnly: true}), method, "http://localhost/api/resource"); rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s = %d, want 405", method, rec.Code)
 		}
 	}
@@ -270,10 +270,13 @@ func TestProtection(t *testing.T) {
 
 // The content security policy only lets the page load its own files, so an inline script, style or foreign URL would silently fail.
 func TestPage(t *testing.T) {
-	h := Handler(cluster(t, nil), true)
+	h := Handler(cluster(t, nil), Options{LocalOnly: true})
 	page := get(t, h, http.MethodGet, "http://localhost/")
 	if page.Code != http.StatusOK || !strings.Contains(page.Header().Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Fatalf("page = %d, headers %v", page.Code, page.Header())
+	}
+	if policy := page.Header().Get("Content-Security-Policy"); strings.Contains(policy, "https:") {
+		t.Errorf("the policy without logos allows another site: %s", policy)
 	}
 	for _, m := range regexp.MustCompile(`(?:src|href)="([^"]*)"`).FindAllStringSubmatch(page.Body.String(), -1) {
 		if rec := get(t, h, http.MethodGet, "http://localhost/"+m[1]); rec.Code != http.StatusOK {
@@ -286,5 +289,16 @@ func TestPage(t *testing.T) {
 	script := get(t, h, http.MethodGet, "http://localhost/app.js").Body.String()
 	if m := regexp.MustCompile(`innerHTML|insertAdjacentHTML|document\.write|eval\(`).FindString(script); m != "" {
 		t.Errorf("the script uses %s: text from the cluster must never become HTML", m)
+	}
+}
+
+// Logos come from one directory of one other site, which both the policy and the page name.
+func TestLogos(t *testing.T) {
+	for _, logos := range []bool{true, false} {
+		rec := get(t, Handler(cluster(t, nil, sample()...), Options{Logos: logos}), http.MethodGet, "http://localhost/api/overview")
+		inPolicy := strings.Contains(rec.Header().Get("Content-Security-Policy"), "img-src 'self' "+logoSource+";")
+		if inPage := strings.Contains(rec.Body.String(), `"logoSource":"`+logoSource+`"`); inPolicy != logos || inPage != logos {
+			t.Errorf("logos %v: in the policy %v, in the page %v", logos, inPolicy, inPage)
+		}
 	}
 }

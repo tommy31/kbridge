@@ -32,16 +32,13 @@
         <select id="provider" aria-label="Provider"></select>
         <select id="kind" aria-label="Kind"></select>
         <select id="namespace" aria-label="Namespace"></select>
+        <select id="view" aria-label="View">
+          <option value="drawers">Drawers</option>
+          <option value="list">List</option>
+        </select>
       </div>
-      <div class="table">
-        <table>
-          <thead>
-            <tr><th scope="col">State</th><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Namespace</th><th scope="col">External name</th><th scope="col">ProviderConfig</th><th scope="col">Last sync</th></tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-        <p id="empty" class="empty">Reading the cluster…</p>
-      </div>
+      <div id="resources"></div>
+      <p id="empty" class="empty panel">Reading the cluster…</p>
     </section>
 
     <section aria-labelledby="configs-title">
