@@ -30,7 +30,7 @@ Secret keys by provider authentication type:
 
 `WebIdentity` uses the token that IRSA mounts (`AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE`). `PodIdentity` uses the EKS Pod Identity agent (`AWS_CONTAINER_CREDENTIALS_FULL_URI`, `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`). kbridge does not fall back to the default AWS credential chain.
 
-kbridge reads Secrets directly from the API server and reuses them for 5 minutes. A rotated Secret applies within 5 minutes, or at once when the `ProviderConfig` changes.
+kbridge reads Secrets directly from the API server and reuses them for 5 minutes. A rotated Secret applies within 5 minutes, or at once when the `ProviderConfig` changes. A newline at the end of a value is ignored, because a file often ends with one.
 
 Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml), [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml), [`providerconfig-proxmox.yaml`](examples/providerconfig-proxmox.yaml), [`providerconfig-unifi.yaml`](examples/providerconfig-unifi.yaml).
 
