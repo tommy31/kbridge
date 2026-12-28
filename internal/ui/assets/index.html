@@ -10,39 +10,47 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="top">
-    <img src="favicon.svg" alt="" width="28" height="28">
-    <h1>kbridge</h1>
-    <span class="tag">read-only</span>
-    <span id="updated" class="updated" role="status"></span>
-    <button id="refresh" type="button">Refresh</button>
+  <header class="nav">
+    <div class="container nav-inner">
+      <span class="brand"><img src="favicon.svg" alt="" width="28" height="28">kbridge</span>
+      <span class="tag">read-only</span>
+      <span id="updated" class="updated" role="status"></span>
+      <button id="refresh" class="primary" type="button">Refresh</button>
+    </div>
   </header>
 
   <main>
-    <div id="problems" class="problems" role="alert" hidden></div>
-
-    <section aria-label="States">
-      <div id="counters" class="counters"></div>
+    <section class="hero" aria-labelledby="headline">
+      <div class="glow glow-a"></div>
+      <div class="glow glow-b"></div>
+      <div class="container hero-inner">
+        <h1 id="headline"><span id="headline-count">Reading the cluster…</span> <span id="headline-state" class="gradient-text"></span></h1>
+        <p id="scope" class="scope"></p>
+        <div id="problems" class="problems" role="alert" hidden></div>
+        <div id="counters" class="counters" role="group" aria-label="Filter by state"></div>
+      </div>
     </section>
 
-    <section aria-labelledby="resources-title">
-      <div class="bar">
+    <section class="container" aria-labelledby="resources-title">
+      <div class="section-head">
         <h2 id="resources-title">Resources <span id="shown" class="count"></span></h2>
+        <div id="views" class="views" role="group" aria-label="View">
+          <button type="button" data-view="drawers">Drawers</button>
+          <button type="button" data-view="list">List</button>
+        </div>
+      </div>
+      <div class="bar">
         <input id="search" type="search" placeholder="Name, external name, message" aria-label="Search resources">
         <select id="provider" aria-label="Provider"></select>
-        <select id="kind" aria-label="Kind"></select>
         <select id="namespace" aria-label="Namespace"></select>
-        <select id="view" aria-label="View">
-          <option value="drawers">Drawers</option>
-          <option value="list">List</option>
-        </select>
+        <select id="kind" aria-label="Kind"></select>
       </div>
       <div id="resources"></div>
-      <p id="empty" class="empty panel">Reading the cluster…</p>
+      <p id="empty" class="empty">Reading the cluster…</p>
     </section>
 
-    <section aria-labelledby="configs-title">
-      <h2 id="configs-title">ProviderConfigs</h2>
+    <section class="container" aria-labelledby="configs-title">
+      <div class="section-head"><h2 id="configs-title">ProviderConfigs</h2></div>
       <div id="configs" class="configs"></div>
     </section>
   </main>

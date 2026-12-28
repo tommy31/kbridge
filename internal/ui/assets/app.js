@@ -16,12 +16,13 @@ let loading = false;
 // The view and the drawers opened or closed by hand survive a reload. A browser that refuses storage only forgets them.
 const saved = (() => { try { return JSON.parse(localStorage.getItem("kbridge")) || {}; } catch { return {}; } })();
 const drawers = new Map(Object.entries(saved.drawers || {}));
+let view = saved.view === "list" ? "list" : "drawers";
 // A search or a state opens every drawer that matches; what is closed meanwhile is only for that search.
 const closedInSearch = new Set();
 
 function save() {
   try {
-    localStorage.setItem("kbridge", JSON.stringify({ view: $("view").value, drawers: Object.fromEntries(drawers) }));
+    localStorage.setItem("kbridge", JSON.stringify({ view, drawers: Object.fromEntries(drawers) }));
   } catch { /* Nothing to do without storage. */ }
 }
 
@@ -80,7 +81,7 @@ async function load() {
   } catch (err) {
     // The last reading stays on screen, with its age.
     showProblems([err.message]);
-    if (!data) $("empty").textContent = "The cluster could not be read.";
+    if (!data) $("headline-count").textContent = $("empty").textContent = "The cluster could not be read.";
   } finally {
     loading = false;
     $("refresh").disabled = false;
@@ -108,10 +109,35 @@ function matches(r, ignoreState) {
 
 function render() {
   for (const [key, label] of [["provider", "providers"], ["kind", "kinds"], ["namespace", "namespaces"]]) renderSelect(key, label);
+  renderHeadline();
   renderCounters();
   renderRows();
   $("configs").replaceChildren(...data.providerConfigs.map(config));
   if (data.providerConfigs.length === 0) $("configs").append(el("p", { class: "muted" }, "No ProviderConfig in this cluster."));
+}
+
+function plural(count, name) {
+  return count + " " + name + (count === 1 ? "" : "s");
+}
+
+// renderHeadline sums up the whole cluster, whatever the filters.
+function renderHeadline() {
+  const all = data.resources;
+  const count = (...states) => all.filter((r) => states.includes(r.state)).length;
+  const attention = count("drifted", "failing"), moving = count("pending", "deleting");
+  let state = "All in sync.";
+  if (data.errors.length > 0) state = "Some could not be read.";
+  else if (attention > 0) state = attention + (attention === 1 ? " needs" : " need") + " attention.";
+  else if (moving > 0) state = moving + " in progress.";
+  else if (all.length === 0) state = "";
+  $("headline-count").textContent = plural(all.length, "resource") + ".";
+  $("headline-state").textContent = state;
+  $("scope").textContent = [["provider", "provider"], ["namespace", "namespace"], ["kind", "kind"]]
+    .map(([key, name]) => plural(new Set(all.map((r) => r[key])).size, name)).join(" · ");
+}
+
+function renderViews() {
+  for (const button of $("views").children) button.setAttribute("aria-pressed", String(button.dataset.view === view));
 }
 
 function renderSelect(key, label) {
@@ -144,7 +170,7 @@ function renderRows() {
   const focused = document.activeElement && document.activeElement.dataset.key;
   const visible = data.resources.filter((r) => matches(r, false));
   $("shown").textContent = visible.length === data.resources.length ? String(visible.length) : visible.length + " of " + data.resources.length;
-  const list = $("view").value === "list";
+  const list = view === "list";
   $("resources").replaceChildren(...(visible.length === 0 ? [] : list ? [rows(visible, true)] : level(visible, 0, [])));
   $("empty").hidden = visible.length > 0;
   $("empty").textContent = data.resources.length === 0 ? "kbridge manages no resource in this cluster." : "No resource matches the filters.";
@@ -284,8 +310,10 @@ $("search").addEventListener("input", (e) => {
   closedInSearch.clear();
   if (data) { renderCounters(); renderRows(); }
 });
-if (saved.view === "list") $("view").value = "list";
-$("view").addEventListener("change", () => { save(); if (data) renderRows(); });
+for (const button of $("views").children) {
+  button.addEventListener("click", () => { view = button.dataset.view; save(); renderViews(); if (data) renderRows(); });
+}
+renderViews();
 $("refresh").addEventListener("click", load);
 $("close").addEventListener("click", () => $("detail").close());
 $("detail").addEventListener("click", (e) => { if (e.target === $("detail")) $("detail").close(); });
