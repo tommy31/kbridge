@@ -97,7 +97,7 @@ Two cases need you:
 
 ## Take over a later change
 
-kbridge never writes an external change into the spec of a resource. With the default `Alert`, an object changed in the provider after its discovery leaves the resource with `Synced=False`, reason `Drifted`, and `status.atProvider` holds the current values. To accept the change, either edit the spec to match, or let discovery write it again:
+With the default `Alert`, kbridge does not write an external change into the spec: an object changed in the provider after its discovery leaves the resource with `Synced=False`, reason `Drifted`, and `status.atProvider` holds the current values. To accept the change, either edit the spec to match, or let discovery write it again:
 
 1. Check that the resource still has `deletionPolicy: Orphan`. With `Delete`, the next step deletes the external object.
 2. Delete the resource.
