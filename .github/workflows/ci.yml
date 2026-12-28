@@ -34,9 +34,9 @@ jobs:
       # make fmt rewrites files: a diff afterwards means unformatted code was committed.
       - name: Formatting
         run: make fmt && git diff --exit-code
-      # A stale deploy/generated.yaml fails the tests.
+      # A stale deploy/generated.yaml, or a stale copy of it in the chart, fails the tests.
       - name: Checks
-        run: make vet lint cover test-worker test-release-notes
+        run: make vet lint cover test-worker test-release-notes test-chart
 
   # Only a v* tag builds and publishes an image; main and pull requests run the checks only.
   image:
@@ -95,9 +95,33 @@ jobs:
           sbom: true
           cache-from: type=gha
 
-  # The release follows the image, so that its note never names an image that was not published.
-  release:
+  # The chart carries the version of the tag and runs the image of that tag, so it follows the image.
+  chart:
     needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package and publish
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          helm package charts/kbridge --version "$version" --app-version "$version" --destination "$RUNNER_TEMP"
+          printf '%s' "$REGISTRY_PASSWORD" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          helm push "$RUNNER_TEMP/kbridge-$version.tgz" "oci://ghcr.io/$OWNER/charts"
+
+  # The release follows the image and the chart, so that its note never names one that was not published.
+  release:
+    needs: [image, chart]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

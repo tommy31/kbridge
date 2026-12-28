@@ -1,0 +1,17 @@
+apiVersion: v2
+name: kbridge
+description: A generic Kubernetes controller that manages objects in external HTTP APIs from custom resources
+type: application
+# The CI sets both versions from the tag when it packages the chart: see docs/helm.md.
+version: 0.0.0
+appVersion: "0.0.0"
+home: https://kbridge.no-sla.site
+sources:
+  - https://github.com/tommy31/kbridge
+keywords:
+  - controller
+  - crd
+  - cloudflare
+  - proxmox
+  - unifi
+  - aws

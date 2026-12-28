@@ -9,7 +9,7 @@ ENVTEST_K8S_VERSION   := 1.37.0
 GOLANGCI_LINT         := $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 ENVTEST               := $(GO) run sigs.k8s.io/controller-runtime/tools/setup-envtest@$(ENVTEST_VERSION)
 
-.PHONY: build fmt vet lint test cover check manifests test-worker test-release-notes
+.PHONY: build fmt vet lint test cover check manifests test-worker test-release-notes test-chart
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="-s -w" -o $(BIN) ./cmd/kbridge
@@ -31,9 +31,10 @@ test:
 cover: test
 	@$(GO) tool cover -func=coverage.out | awk -v min=$(COVER_MIN) '/^total:/ { sub("%", "", $$3); if ($$3 + 0 < min) { printf "coverage %s%% is below %s%%\n", $$3, min; exit 1 } printf "coverage %s%%\n", $$3 }'
 
-# This target regenerates the CRDs and RBAC of the shipped providers in the deployment manifests.
+# This target regenerates the CRDs and RBAC of the shipped providers, for the kustomize manifests and for the Helm chart.
 manifests:
 	$(GO) run ./cmd/kbridge gen --descriptors providers --namespace kbridge --service-account kbridge > deploy/generated.yaml
+	cp deploy/generated.yaml charts/kbridge/files/generated.yaml
 
 # The Node test runner covers the authentication Worker in front of the site.
 test-worker:
@@ -43,4 +44,9 @@ test-worker:
 test-release-notes:
 	sh .github/release-notes_test.sh
 
-check: fmt vet lint cover test-worker test-release-notes
+# The chart is linted, then rendered with the values that change its manifests.
+test-chart:
+	helm lint --strict charts/kbridge
+	sh charts/kbridge/tests/render_test.sh
+
+check: fmt vet lint cover test-worker test-release-notes test-chart
