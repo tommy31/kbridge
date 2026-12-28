@@ -37,6 +37,8 @@ Each counter filters the resources by state:
 | Pending | The controller has not handled the current spec yet. A resource that stays here usually means that the controller does not run, or does not enable this kind. |
 | Deleting | The resource is being deleted. |
 
+The *Policies* column shows what kbridge does with the resource: its drift policy, for a change made outside, then its deletion policy. *Default* means that the resource sets no drift policy, so the one of its descriptor applies. The search also finds a policy, such as `orphan`.
+
 Select a resource to compare its fields: the declared value from `spec.forProvider`, and the observed one from `status.atProvider`. The fields that differ come first. A field *not reported by the API* cannot be compared, and one *not declared* is left to the provider.
 
 The observed values date from the last sync of the controller, which the page shows. The page itself refreshes every 15 seconds while its tab is visible, and all the open pages share one reading of the cluster every 5 seconds at most.
