@@ -113,7 +113,8 @@ func (s *credentialStore) readSecret(ctx context.Context, ref *api.SecretRef) (m
 	}
 	values := make(map[string]string, len(secret.Data))
 	for k, v := range secret.Data {
-		values[k] = string(v)
+		// A file or an echo often leaves a final newline, which no header accepts.
+		values[k] = strings.TrimRight(string(v), "\r\n")
 	}
 	return values, nil
 }

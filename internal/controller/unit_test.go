@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -222,6 +223,18 @@ func TestCredentialStore(t *testing.T) {
 	pc.SetName("aws")
 	if _, err := store.get(ctx, pc, failures["missing secret"], descriptor.AuthAWSSigV4); err == nil {
 		t.Fatal("AWS credentials resolved without a secret")
+	}
+}
+
+func TestCredentialStoreFinalNewline(t *testing.T) {
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "nas", Namespace: "kbridge"}, Data: map[string][]byte{
+		"token": []byte("tok\n"), "windows": []byte("tok\r\n"), "inner": []byte(" a\nb "), "blank": []byte("\n"),
+	}}
+	store := newCredentialStore(fake.NewClientBuilder().WithObjects(secret).Build(), "kbridge", time.Minute)
+	values, err := store.readSecret(context.Background(), &api.SecretRef{Name: "nas"})
+	want := map[string]string{"token": "tok", "windows": "tok", "inner": " a\nb ", "blank": ""}
+	if err != nil || !maps.Equal(values, want) {
+		t.Fatalf("readSecret() = %q, %v, want %q", values, err, want)
 	}
 }
 
