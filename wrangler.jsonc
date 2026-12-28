@@ -1,8 +1,7 @@
 {
-  // The name must match the Worker connected in the Cloudflare dashboard.
-  "name": "kbridge",
+  // No Worker is named at the top level: a deploy without --env fails instead of reaching production.
   "compatibility_date": "2026-12-05",
-  // This script builds the site with a pinned Hugo before every deploy, locally and in Workers Builds alike.
+  // This script builds the site with a pinned Hugo before every deploy, locally and in the CI alike.
   "build": {
     "command": "sh site/build.sh"
   },
@@ -18,5 +17,22 @@
   "previews": {},
   "observability": {
     "enabled": true
+  },
+  // Each environment is its own Worker with its own custom domain; they share no binding.
+  "env": {
+    // Every push on main deploys this environment.
+    "main": {
+      "name": "kbridge-main",
+      "routes": [
+        { "pattern": "main.kbridge.no-sla.site", "custom_domain": true }
+      ]
+    },
+    // Only a new v* tag deploys this environment, which keeps the Worker that existed before the environments.
+    "production": {
+      "name": "kbridge",
+      "routes": [
+        { "pattern": "kbridge.no-sla.site", "custom_domain": true }
+      ]
+    }
   }
 }
