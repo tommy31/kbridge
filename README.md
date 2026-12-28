@@ -275,3 +275,7 @@ GITHUB_REPOSITORY=tommy31/kbridge sh .github/release-notes.sh v0.6.0 | gh releas
 ```
 
 Dependabot proposes weekly updates of Go modules, actions and base images. Actions are pinned by commit.
+
+## License
+
+kbridge is licensed under the [Apache License 2.0](LICENSE). The copyright notice is in [NOTICE](NOTICE).
