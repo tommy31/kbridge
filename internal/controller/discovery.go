@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -53,6 +54,8 @@ type DiscoveryResult struct {
 	Objects []*unstructured.Unstructured
 	// Managed counts the external objects that already have a managed resource.
 	Managed int
+	// Followed names the managed resources whose spec took the values of their external object, or would without Apply.
+	Followed []string
 	// Excluded counts the external objects that spec.discovery.exclude leaves alone.
 	Excluded int
 	// Errors lists the objects that could not be taken over, and why; the others were.
@@ -125,6 +128,9 @@ const (
 // outcome turns the result of a pass into the Discovered condition: true only when no external object was left out by an error.
 func outcome(res DiscoveryResult, err error) (ok bool, reason, message string) {
 	counts := fmt.Sprintf("%d created, %d already managed, %d excluded", len(res.Objects), res.Managed, res.Excluded)
+	if len(res.Followed) > 0 {
+		counts += fmt.Sprintf(", %d followed", len(res.Followed))
+	}
 	switch {
 	case err != nil:
 		return false, reasonDiscoveryFailed, err.Error()
@@ -211,6 +217,7 @@ func (d *Discoverer) discover(ctx context.Context, r *descriptor.Resource, spec 
 		fail(err)
 		return
 	}
+	k := kindPass{gvk: gvk, call: call, settings: s, known: known}
 	waiting := 0
 	for _, l := range listed {
 		switch {
@@ -218,13 +225,21 @@ func (d *Discoverer) discover(ctx context.Context, r *descriptor.Resource, spec 
 			fail(l.Err)
 		case known.ids[l.ID]:
 			res.Managed++
+			if s.Excludes(r.Metadata.Name, l.ID) {
+				continue
+			}
+			for _, m := range known.followers[l.ID] {
+				if err := d.follow(ctx, k, l, m, res); err != nil {
+					fail(fmt.Errorf("follow %s: %w", m.key(), err))
+				}
+			}
 		case s.Excludes(r.Metadata.Name, l.ID):
 			res.Excluded++
 		case known.pending != "":
 			waiting++
 		default:
-			// Only an object that no resource names is read, so that a pass costs the listing calls once every object is managed.
-			if err := d.takeOver(ctx, kindPass{gvk: gvk, call: call, settings: s, known: known}, l, res); err != nil {
+			// Only an object that no resource names, or that one follows, is read: the others cost the listing calls alone.
+			if err := d.takeOver(ctx, k, l, res); err != nil {
 				fail(err)
 			}
 		}
@@ -273,10 +288,65 @@ func (d *Discoverer) takeOver(ctx context.Context, k kindPass, l engine.Listed, 
 	return nil
 }
 
+// follow copies an external object into the spec of a resource whose drift policy is Follow, fields added and removed included.
+// Immutable fields keep their value: the API server refuses to change them, and the reconciler reports their drift.
+func (d *Discoverer) follow(ctx context.Context, k kindPass, l engine.Listed, m managed, res *DiscoveryResult) error {
+	f, keep := d.engine.Describe(ctx, k.call, l)
+	switch {
+	case !keep:
+		// The object is gone, which the reconciler reports, or no longer fits the kind.
+		return nil
+	case f.Err != nil:
+		return f.Err
+	}
+	changed, err := setFollowed(m, k.call.Resource.Spec.CRD.Immutable, f.ForProvider)
+	if err != nil || !changed {
+		return err
+	}
+	if d.opts.Apply {
+		generation := m.obj.GetGeneration()
+		// The update carries the version that was listed, so an edit made since then, such as another policy, refuses it.
+		if err := d.client.Update(ctx, m.obj); apierrors.IsConflict(err) || apierrors.IsNotFound(err) {
+			slog.InfoContext(ctx, "resource changed during the pass; the next one follows it", "resource", m.key().String())
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if m.obj.GetGeneration() == generation {
+			// The API server dropped the difference, such as a field that the schema does not know.
+			return nil
+		}
+		slog.InfoContext(ctx, "followed", "kind", m.obj.GetKind(), "namespace", m.obj.GetNamespace(), "name", m.obj.GetName(), "externalName", l.ID)
+	}
+	res.Followed = append(res.Followed, m.key().String())
+	return nil
+}
+
+// setFollowed replaces the forProvider of m with the observed one, immutable fields aside, and reports whether it changed.
+func setFollowed(m managed, immutable []string, observed map[string]any) (bool, error) {
+	current, err := m.forProvider()
+	if err != nil {
+		return false, err
+	}
+	next := maps.Clone(observed)
+	for _, field := range immutable {
+		delete(next, field)
+		if v, ok := current[field]; ok {
+			next[field] = v
+		}
+	}
+	if engine.Equal(current, next) {
+		return false, nil
+	}
+	return true, unstructured.SetNestedField(m.obj.Object, next, "spec", "forProvider")
+}
+
 // knownObjects are the managed resources of one kind that exist: their external names, and their names in the target namespace.
 type knownObjects struct {
 	ids   map[string]bool
 	names map[string]bool
+	// followers holds, by external name, the resources whose drift policy is Follow.
+	followers map[string][]managed
 	// pending names a resource whose create is not recorded yet, and whose external name cannot be known before.
 	pending string
 }
@@ -288,13 +358,16 @@ func (d *Discoverer) existing(ctx context.Context, gvk schema.GroupVersionKind, 
 	if err := d.client.List(ctx, list); err != nil {
 		return knownObjects{}, fmt.Errorf("list %s: %w", gvk.Kind, err)
 	}
-	k := knownObjects{ids: map[string]bool{}, names: map[string]bool{}}
+	k := knownObjects{ids: map[string]bool{}, names: map[string]bool{}, followers: map[string][]managed{}}
 	for i := range list.Items {
 		o := &list.Items[i]
 		m := managed{obj: o}
 		if m.providerConfigRef() == d.opts.ProviderConfig {
 			if id := claimedID(ctx, m, call); id != "" {
 				k.ids[id] = true
+				if m.driftPolicy(call.Resource) == descriptor.DriftFollow && m.externalName() != "" && o.GetDeletionTimestamp().IsZero() {
+					k.followers[id] = append(k.followers[id], m)
+				}
 			} else if m.createPending() {
 				k.pending = m.key().String()
 			}

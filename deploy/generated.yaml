@@ -92,6 +92,7 @@ spec:
                     - Reapply
                     - Alert
                     - Ignore
+                    - Follow
                     type: string
                   exclude:
                     description: External objects that discovery leaves without a
@@ -151,6 +152,9 @@ spec:
                 x-kubernetes-validations:
                 - message: interval must be at least 1m
                   rule: '!has(self.interval) || duration(self.interval) >= duration(''1m'')'
+                - message: driftPolicy Follow needs mode Continuous
+                  rule: '!has(self.driftPolicy) || self.driftPolicy != ''Follow''
+                    || self.mode == ''Continuous'''
               endpoint:
                 description: Base URL of the API, for a provider whose descriptor
                   is self-hosted. HTTPS, without query or final slash.
@@ -239,6 +243,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -338,6 +343,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -484,6 +490,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -722,6 +729,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -852,6 +860,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -1063,6 +1072,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -1191,6 +1201,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -1453,6 +1464,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -1541,6 +1553,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
@@ -1712,6 +1725,7 @@ spec:
                 - Reapply
                 - Alert
                 - Ignore
+                - Follow
                 type: string
               forProvider:
                 properties:
