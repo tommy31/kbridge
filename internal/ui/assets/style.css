@@ -57,17 +57,33 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 9px 14px; vertical-align: top; }
 th { font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 tbody tr { border-top: 1px solid var(--border); }
-#rows tr { cursor: pointer; }
-#rows tr:hover { background: var(--surface-2); }
+.rows tbody tr { cursor: pointer; }
+.rows tbody tr:hover { background: var(--surface-2); }
 .name { background: none; border: 0; padding: 0; text-align: left; font-weight: 600; border-radius: 4px; }
 .name:hover { background: none; text-decoration: underline; }
-#rows td:nth-child(2) { min-width: 210px; }
+.rows td:nth-child(2) { min-width: 210px; }
 .why { display: block; color: var(--muted); font-size: 13px; max-width: 52ch; overflow-wrap: anywhere; }
 .empty { padding: 28px; text-align: center; color: var(--muted); }
+.panel { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+
+.drawer { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.drawer + .drawer { margin-top: 8px; }
+.drawer .drawer { background: none; }
+.drawer summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 10px 14px; cursor: pointer; border-radius: 10px; }
+.drawer summary::-webkit-details-marker { display: none; }
+.drawer summary::before { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.drawer[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.drawer summary:hover { background: var(--surface-2); }
+.logo { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 3px; border-radius: 6px; background: #fff; color: #1b1730; font: 700 14px/1 system-ui, sans-serif; }
+.logo img { width: 100%; height: 100%; object-fit: contain; }
+.drawer-name { font-weight: 600; overflow-wrap: anywhere; }
+.drawer-level { font-size: 13px; }
+.drawer-states { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-left: auto; font-size: 13px; }
+.drawer-body { padding: 0 10px 10px; }
 
 .configs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; margin-top: 12px; }
 .config { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 14px 16px; }
-.config h3 { margin-top: 0; }
+.config h3 { margin-top: 0; display: flex; align-items: center; gap: 10px; }
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 8px 0 0; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }

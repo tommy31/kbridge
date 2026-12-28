@@ -5,12 +5,25 @@
 const REFRESH_MS = 15000;
 const STATES = [["", "All"], ["synced", "In sync"], ["drifted", "Drifted"], ["failing", "Failing"], ["pending", "Pending"], ["deleting", "Deleting"]];
 const LABELS = Object.fromEntries(STATES);
+const LEVELS = [["provider", (r) => r.provider], ["namespace", (r) => r.namespace], ["kind", (r) => r.kind + "." + r.group]];
 const NOTES = { different: "differs", unobserved: "not reported by the API", unmanaged: "not declared" };
 
 const $ = (id) => document.getElementById(id);
 const filter = { state: "", provider: "", kind: "", namespace: "", search: "" };
 let data = null;
 let loading = false;
+
+// The view and the drawers opened or closed by hand survive a reload. A browser that refuses storage only forgets them.
+const saved = (() => { try { return JSON.parse(localStorage.getItem("kbridge")) || {}; } catch { return {}; } })();
+const drawers = new Map(Object.entries(saved.drawers || {}));
+// A search or a state opens every drawer that matches; what is closed meanwhile is only for that search.
+const closedInSearch = new Set();
+
+function save() {
+  try {
+    localStorage.setItem("kbridge", JSON.stringify({ view: $("view").value, drawers: Object.fromEntries(drawers) }));
+  } catch { /* Nothing to do without storage. */ }
+}
 
 // el builds an element: attributes, then children given as nodes or strings.
 function el(tag, attrs, ...children) {
@@ -20,6 +33,21 @@ function el(tag, attrs, ...children) {
     else node.setAttribute(name, value);
   }
   node.append(...children.filter((c) => c !== null && c !== undefined && c !== ""));
+  return node;
+}
+
+// logo shows the first letter of a provider until its logo is loaded, and keeps it when there is none.
+const logos = new Map();
+
+function logo(provider) {
+  const node = el("span", { class: "logo", "aria-hidden": "true" });
+  const letter = () => node.replaceChildren(provider.slice(0, 1).toUpperCase());
+  if (!data.logoSource || logos.get(provider) === "missing") { letter(); return node; }
+  const image = el("img", { alt: "", src: data.logoSource + encodeURIComponent(provider) + ".svg" });
+  image.addEventListener("load", () => { logos.set(provider, "loaded"); node.replaceChildren(image); });
+  image.addEventListener("error", () => { logos.set(provider, "missing"); letter(); });
+  // Every refresh draws the page again: a logo seen before goes in at once, so that it does not blink.
+  if (logos.get(provider) === "loaded") node.append(image); else letter();
   return node;
 }
 
@@ -106,7 +134,7 @@ function renderCounters() {
     const name = el("span", { class: state ? "state " + state : "" }, label);
     return el("button", {
       type: "button", class: "counter", "data-state": state || "all", "aria-pressed": String(filter.state === state),
-      onclick: () => { filter.state = filter.state === state ? "" : state; renderCounters(); renderRows(); },
+      onclick: () => { filter.state = filter.state === state ? "" : state; closedInSearch.clear(); renderCounters(); renderRows(); },
     }, el("b", null, String(count)), name);
   }));
   if (focused) document.querySelector(`[data-state="${focused}"]`).focus();
@@ -116,7 +144,8 @@ function renderRows() {
   const focused = document.activeElement && document.activeElement.dataset.key;
   const visible = data.resources.filter((r) => matches(r, false));
   $("shown").textContent = visible.length === data.resources.length ? String(visible.length) : visible.length + " of " + data.resources.length;
-  $("rows").replaceChildren(...visible.map(row));
+  const list = $("view").value === "list";
+  $("resources").replaceChildren(...(visible.length === 0 ? [] : list ? [rows(visible, true)] : level(visible, 0, [])));
   $("empty").hidden = visible.length > 0;
   $("empty").textContent = data.resources.length === 0 ? "kbridge manages no resource in this cluster." : "No resource matches the filters.";
   if (focused) {
@@ -125,14 +154,46 @@ function renderRows() {
   }
 }
 
-function row(r) {
+// level groups resources into the drawers of one level, down to the tables of the last one.
+function level(resources, depth, path) {
+  if (depth === LEVELS.length) return [rows(resources, false)];
+  const [name, keyOf] = LEVELS[depth];
+  const groups = new Map();
+  for (const r of resources) groups.set(keyOf(r), [...(groups.get(keyOf(r)) || []), r]);
+  return [...groups.keys()].sort().map((key) => drawer(name, groups.get(key), depth, [...path, key], groups.size === 1));
+}
+
+// drawer opens by itself when it has no sibling, because closing it would only cost a click.
+function drawer(name, resources, depth, path, only) {
+  const key = path.join("/");
+  const searching = Boolean(filter.search || filter.state);
+  const isOpen = searching ? !closedInSearch.has(key) : drawers.has(key) ? drawers.get(key) : only;
+  const states = STATES.filter(([s]) => s && resources.some((r) => r.state === s))
+    .map(([s, label]) => el("span", { class: "state " + s }, resources.filter((r) => r.state === s).length + " " + label.toLowerCase()));
+  const head = el("summary", { "data-key": key }, name === "provider" ? logo(resources[0].provider) : "",
+    el("span", { class: "drawer-name" }, resources[0][name]), el("span", { class: "muted drawer-level" }, name), el("span", { class: "drawer-states" }, ...states));
+  const node = el("details", { class: "drawer", ...(isOpen ? { open: "" } : {}) }, head, el("div", { class: "drawer-body" }, ...level(resources, depth + 1, path)));
+  // The click comes before the drawer moves, from the keyboard too.
+  head.addEventListener("click", () => {
+    if (!searching) { drawers.set(key, !node.open); save(); } else if (node.open) closedInSearch.add(key); else closedInSearch.delete(key);
+  });
+  return node;
+}
+
+// rows is the table of some resources; in a drawer, the kind and the namespace are already known.
+function rows(resources, full) {
+  const head = ["State", "Name", ...(full ? ["Kind", "Namespace"] : []), "External name", "ProviderConfig", "Last sync"];
+  return table("rows", head, resources.map((r) => row(r, full)));
+}
+
+function row(r, full) {
   const key = [r.group, r.kind, r.namespace, r.name].join("/");
   const why = r.state === "synced" && r.reason === "Synced" ? "" : [r.reason, r.message].filter(Boolean).join(": ");
   return el("tr", { onclick: () => open(r) },
     el("td", null, el("span", { class: "state " + r.state }, LABELS[r.state])),
     el("td", null, el("button", { type: "button", class: "name", "data-key": key }, r.name), why ? el("span", { class: "why" }, why) : ""),
-    el("td", null, r.kind, el("span", { class: "why" }, r.provider)),
-    el("td", null, r.namespace),
+    full ? el("td", null, r.kind, el("span", { class: "why" }, r.provider)) : "",
+    full ? el("td", null, r.namespace) : "",
     el("td", { class: "mono" }, r.externalName || "-"),
     el("td", null, r.providerConfig),
     el("td", null, ago(r.lastSync)));
@@ -150,7 +211,7 @@ function config(c) {
     const state = d.status === "True" ? "synced" : d.status === "False" ? "failing" : "pending";
     discovery = el("span", null, el("span", { class: "state " + state }, c.discoveryMode), d.message ? el("span", { class: "why" }, d.message) : "");
   }
-  return el("article", { class: "config" }, el("h3", { class: "mono" }, c.name), terms([
+  return el("article", { class: "config" }, el("h3", { class: "mono" }, logo(c.provider), c.name), terms([
     ["Provider", c.provider], ["Endpoint", c.endpoint], ["Resources", String(used)],
     ["Namespaces", (c.namespaces || []).map((n) => (n === "*" ? "all" : n)).join(", ")], ["Discovery", discovery],
   ]));
@@ -220,8 +281,11 @@ for (const key of ["provider", "kind", "namespace"]) {
 }
 $("search").addEventListener("input", (e) => {
   filter.search = e.target.value.trim().toLowerCase();
+  closedInSearch.clear();
   if (data) { renderCounters(); renderRows(); }
 });
+if (saved.view === "list") $("view").value = "list";
+$("view").addEventListener("change", () => { save(); if (data) renderRows(); });
 $("refresh").addEventListener("click", load);
 $("close").addEventListener("click", () => $("detail").close());
 $("detail").addEventListener("click", (e) => { if (e.target === $("detail")) $("detail").close(); });

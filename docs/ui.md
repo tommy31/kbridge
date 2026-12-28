@@ -21,10 +21,13 @@ It reads the kubeconfig as `kubectl` does, with your own permissions: the accoun
 | `--kubeconfig` | no | `KUBECONFIG`, then `~/.kube/config` | Kubeconfig file. In a pod without one, kbridge uses the service account. |
 | `--context` | no | current context | Kubeconfig context. |
 | `--addr` | no | `127.0.0.1:8090` | Address to listen on. See [Who can read the page](#who-can-read-the-page) before you change it. |
+| `--logos` | no | `true` | Show the logo of each provider. See [Logos](#logos). |
 
 ## What the page shows
 
-Each counter filters the table by state:
+The resources are in drawers: provider, then namespace, then kind. A closed drawer still counts its resources by state, so that a failure stays visible. A drawer without a sibling opens by itself, a search or a state opens every drawer that matches, and the browser remembers the ones that you open or close. *List* shows all the resources in one table instead.
+
+Each counter filters the resources by state:
 
 | State | Meaning |
 |---|---|
@@ -37,6 +40,12 @@ Each counter filters the table by state:
 Select a resource to compare its fields: the declared value from `spec.forProvider`, and the observed one from `status.atProvider`. The fields that differ come first. A field *not reported by the API* cannot be compared, and one *not declared* is left to the provider.
 
 The observed values date from the last sync of the controller, which the page shows. The page itself refreshes every 15 seconds while its tab is visible, and all the open pages share one reading of the cluster every 5 seconds at most.
+
+### Logos
+
+The logo of a provider is the file of the same name in [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons), so a provider of your own gets one too when the collection has it. The others show their first letter.
+
+Your browser loads the logos from `cdn.jsdelivr.net`, which therefore sees your address and the names of the providers. Start the interface with `--logos=false` to load nothing from another site.
 
 ## In the cluster
 
