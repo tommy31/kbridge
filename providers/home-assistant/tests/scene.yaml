@@ -62,12 +62,8 @@ spec:
     - name: discover
       operation: discover
       calls:
-        - expect: {method: GET, path: /api/states}
-          respond:
-            status: 200
-            body:
-              - {entity_id: scene.from_hue, state: unknown, attributes: {friendly_name: Hue}}
-              - {entity_id: scene.soiree_film, state: unknown, attributes: {id: "1700000000001"}}
+        - expect: {method: POST, path: /api/template}
+          respond: {status: 200, body: [{id: "1700000000001", entity: soiree_film}]}
         - expect: {method: GET, path: /api/config/scene/config/1700000000001}
           respond: {status: 200, body: {id: "1700000000001", name: Soirée film, icon: mdi:movie, entities: {light.a: {state: "on"}}, metadata: {}}}
       want:

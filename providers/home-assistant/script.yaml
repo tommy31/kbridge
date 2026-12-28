@@ -127,13 +127,18 @@ spec:
         - method: DELETE
           path: /config/script/config/{script}
           accept: [400, 404]
+  # Rendering a template changes nothing. GET /states would return every entity, and fails when a single one holds a value without a JSON form.
   # A script whose entity was renamed reads as absent, because its state no longer gives its identifier, and is left out.
   discovery:
     steps:
-      - name: states
-        method: GET
-        path: /states
-    items: 'steps.states.body.filter(s, s.entity_id.startsWith("script.")).map(s, {"id": s.entity_id.substring(7)})'
+      - name: list
+        method: POST
+        path: /template
+        body: >-
+          {"template": "{% set ns = namespace(found=[]) %}{% for s in states.script %}"
+            + "{% set ns.found = ns.found + [{'id': s.object_id}] %}"
+            + "{% endfor %}{{ ns.found | to_json }}"}
+    items: steps.list.body
     forProvider: >-
       observed.alias == "" || !("useBlueprint" in observed || "sequence" in observed) ? dyn(null)
         : dyn(merge({"id": spec.id}, observed.transformMapEntry(k, v, k == "description" && string(v) == "" ? {} : {k: v})))

@@ -121,15 +121,10 @@ spec:
     - name: discover leaves out the automations that the editor cannot reach
       operation: discover
       calls:
-        - expect: {method: GET, path: /api/states}
+        - expect: {method: POST, path: /api/template}
           respond:
             status: 200
-            body:
-              - {entity_id: light.porch, state: "on", attributes: {}}
-              - {entity_id: automation.no_id, state: "on", attributes: {friendly_name: No id}}
-              - {entity_id: automation.lumiere_du_porche, state: "on", attributes: {id: "1700000000000", friendly_name: Lumière du porche}}
-              - {entity_id: automation.in_a_package, state: "on", attributes: {id: packaged}}
-              - {entity_id: automation.motion, state: "off", attributes: {id: motion}}
+            body: [{id: "1700000000000", entity: lumiere_du_porche}, {id: packaged, entity: in_a_package}, {id: motion, entity: motion}]
         - expect: {method: GET, path: /api/config/automation/config/1700000000000}
           respond: {status: 200, body: {id: "1700000000000", alias: Lumière du porche, triggers: [{trigger: sun, event: sunset}], conditions: ["{{ true }}"], actions: [{action: light.turn_on}], mode: single}}
         - expect: {method: GET, path: /api/config/automation/config/packaged}

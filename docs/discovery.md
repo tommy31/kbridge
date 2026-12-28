@@ -152,6 +152,6 @@ The credentials need the right to list the objects, in addition to what the reso
 
 `cloudflare/secrets-store-secret` has no discovery: the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.
 
-Discovery of virtual machines and storages has listed a real Proxmox VE cluster. For the other providers it passed scripted test cases only: preview the result before you turn it on.
+Discovery has listed the virtual machines and storages of a real Proxmox VE cluster, the shares of a real TrueNAS system, and the automations, scripts and scenes of a real Home Assistant instance. For the other resources it passed scripted test cases only: preview the result before you turn it on.
 
 To add discovery to a descriptor, see the [descriptor reference](descriptor-reference.md#discovery).

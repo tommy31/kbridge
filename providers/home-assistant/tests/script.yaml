@@ -62,13 +62,11 @@ spec:
     - name: discover leaves out a renamed script
       operation: discover
       calls:
-        - expect: {method: GET, path: /api/states}
-          respond:
-            status: 200
-            body:
-              - {entity_id: script.good_night, state: "off", attributes: {friendly_name: Good night}}
-              - {entity_id: script.renamed, state: "off", attributes: {friendly_name: Renamed}}
-              - {entity_id: scene.movie, state: unknown, attributes: {id: movie}}
+        - expect:
+            method: POST
+            path: /api/template
+            body: {template: "{% set ns = namespace(found=[]) %}{% for s in states.script %}{% set ns.found = ns.found + [{'id': s.object_id}] %}{% endfor %}{{ ns.found | to_json }}"}
+          respond: {status: 200, body: [{id: good_night}, {id: renamed}]}
         - expect: {method: GET, path: /api/config/script/config/good_night}
           respond: {status: 200, body: {alias: Good night, sequence: [{delay: 5}], fields: {who: {selector: {text: null}}}}}
         - expect: {method: GET, path: /api/config/script/config/renamed}

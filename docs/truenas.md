@@ -4,7 +4,7 @@ The `truenas` provider manages the storage of a TrueNAS system: datasets, NFS an
 
 The descriptors use the REST API of TrueNAS 25.04. **TrueNAS deprecates this API and plans to remove it** in favour of a WebSocket API that kbridge does not speak: the [deprecation notes](https://www.truenas.com/docs/scale/gettingstarted/deprecations) give the release. Check them before you upgrade TrueNAS.
 
-They follow the API specification and the source code of 25.04 and passed scripted test cases only: they have not run against a real system yet.
+They follow the API specification and the source code of 25.04. On a real system, discovery has listed the shares, and existing datasets were adopted. Creates, updates, deletes and snapshot tasks passed scripted test cases only.
 
 ## Setup
 

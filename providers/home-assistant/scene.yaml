@@ -74,14 +74,18 @@ spec:
         - method: DELETE
           path: /config/scene/config/{scene}
           accept: [400, 404]
+  # Rendering a template changes nothing. GET /states would return every entity, and fails when a single one holds a value without a JSON form.
+  # A scene that an integration provides has no identifier.
   discovery:
     steps:
-      - name: states
-        method: GET
-        path: /states
-    items: >-
-      steps.states.body.filter(s, s.entity_id.startsWith("scene.") && s.attributes.?id.hasValue())
-        .map(s, {"id": string(s.attributes.id), "entity": s.entity_id.substring(6)})
+      - name: list
+        method: POST
+        path: /template
+        body: >-
+          {"template": "{% set ns = namespace(found=[]) %}{% for s in states.scene if s.attributes.id is defined %}"
+            + "{% set ns.found = ns.found + [{'id': s.attributes.id | string, 'entity': s.object_id}] %}"
+            + "{% endfor %}{{ ns.found | to_json }}"}
+    items: steps.list.body
     # An entity without a state cannot be described.
     forProvider: >-
       observed.name == "" || size(observed.entities) == 0 || observed.entities.exists(e, !("state" in observed.entities[e]))

@@ -140,15 +140,18 @@ spec:
         - method: DELETE
           path: /config/automation/config/{automation}
           accept: [400, 404]
-  # The states give the identifiers. An automation written elsewhere than in automations.yaml reads as absent, and is left out.
+  # Rendering a template changes nothing. GET /states would return every entity, and fails when a single one holds a value without a JSON form.
+  # An automation written elsewhere than in automations.yaml reads as absent, and is left out.
   discovery:
     steps:
-      - name: states
-        method: GET
-        path: /states
-    items: >-
-      steps.states.body.filter(s, s.entity_id.startsWith("automation.") && s.attributes.?id.hasValue())
-        .map(s, {"id": string(s.attributes.id), "entity": s.entity_id.substring(11)})
+      - name: list
+        method: POST
+        path: /template
+        body: >-
+          {"template": "{% set ns = namespace(found=[]) %}{% for s in states.automation if s.attributes.id is defined %}"
+            + "{% set ns.found = ns.found + [{'id': s.attributes.id | string, 'entity': s.object_id}] %}"
+            + "{% endfor %}{{ ns.found | to_json }}"}
+    items: steps.list.body
     forProvider: >-
       observed.alias == "" || !("useBlueprint" in observed || ("triggers" in observed && "actions" in observed)) ? dyn(null)
         : dyn(merge({"id": spec.id}, observed.transformMapEntry(k, v, k == "description" && string(v) == "" ? {} : {k: v})))

@@ -2,7 +2,7 @@
 
 The `home-assistant` provider manages the automations, scripts and scenes of a Home Assistant instance as `Automation`, `Script` and `Scene` resources of the group `automation.homeassistant.kbridge.io`. They stay editable in the interface, where kbridge detects a change as drift.
 
-The descriptors use the calls that the editors of the interface make (`/api/config/<kind>/config/<id>`). Home Assistant does not document them, so a release may change them. They follow the source code of Home Assistant 2026.12 and passed scripted test cases only: they have not run against a real instance yet.
+The descriptors use the calls that the editors of the interface make (`/api/config/<kind>/config/<id>`). Home Assistant does not document them, so a release may change them. They follow the source code of Home Assistant 2026.12. Discovery and reads have run against a real instance of that release; creates, updates and deletes passed scripted test cases only.
 
 ## Setup
 
@@ -78,6 +78,12 @@ spec:
 - Home Assistant checks an automation before it stores it. A refused one leaves the resource with `Synced=False` and the message of Home Assistant.
 - The specs are plain text in Kubernetes. Keep secrets out of them: `!secret` does not work in a resource.
 - kbridge does not turn an automation on or off, which is a state and not a setting.
+
+## Not managed
+
+Devices, entities, areas, labels and helpers such as `input_boolean` are out of reach. Home Assistant changes them through its WebSocket API only, which kbridge does not speak.
+
+A device could not be created from a resource in any case: its integration adds it, often after a pairing or a login. An automation, a script or a scene can still use the devices and entities that exist, by `device_id` or `entity_id`.
 
 ## Existing objects
 
