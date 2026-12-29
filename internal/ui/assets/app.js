@@ -5,7 +5,7 @@
 const REFRESH_MS = 15000;
 const STATES = [["", "All"], ["synced", "In sync"], ["drifted", "Drifted"], ["failing", "Failing"], ["pending", "Pending"], ["deleting", "Deleting"]];
 const LABELS = Object.fromEntries(STATES);
-const LEVELS = [["provider", (r) => r.provider], ["namespace", (r) => r.namespace], ["kind", (r) => r.kind + "." + r.group]];
+const LEVELS = [["category", (r) => r.category], ["provider", (r) => r.provider], ["namespace", (r) => r.namespace], ["kind", (r) => r.kind + "." + r.group]];
 const NOTES = { different: "differs", unobserved: "not reported by the API", unmanaged: "not declared" };
 
 // What each policy means, shown when the pointer rests on it.
@@ -16,7 +16,7 @@ const POLICIES = {
 };
 
 const $ = (id) => document.getElementById(id);
-const filter = { state: "", provider: "", kind: "", namespace: "", search: "" };
+const filter = { state: "", category: "", provider: "", kind: "", namespace: "", search: "" };
 let data = null;
 let loading = false;
 
@@ -29,7 +29,7 @@ const closedInSearch = new Set();
 
 function save() {
   try {
-    localStorage.setItem("kbridge", JSON.stringify({ view, drawers: Object.fromEntries(drawers) }));
+    localStorage.setItem("kbridge", JSON.stringify({ view, mapAll: chart.all, drawers: Object.fromEntries(drawers) }));
   } catch { /* Nothing to do without storage. */ }
 }
 
@@ -59,6 +59,14 @@ function logo(provider) {
   return node;
 }
 
+// categoryOf returns what a provider is used for. The server lists every category, in the order of the page.
+function categoryOf(provider) {
+  const found = data && data.categories.find((c) => c.providers.includes(provider));
+  return found ? found.name : "Other";
+}
+
+function categoryRank(name) { return data ? data.categories.findIndex((c) => c.name === name) : -1; }
+
 function ago(iso) {
   const seconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
   if (Number.isNaN(seconds)) return "never";
@@ -83,8 +91,11 @@ async function load() {
   $("refresh").disabled = true;
   try {
     data = await fetchJSON("api/overview");
+    for (const r of [...data.resources, ...data.providerConfigs]) r.category = categoryOf(r.provider);
     showProblems(data.errors);
     render();
+    showPage();
+    if (!$("page-map").hidden) await loadMap();
   } catch (err) {
     // The last reading stays on screen, with its age.
     showProblems([err.message]);
@@ -93,6 +104,22 @@ async function load() {
     loading = false;
     $("refresh").disabled = false;
     showAge();
+  }
+}
+
+// showPage follows the address: the map has a tab only when the server offers it.
+function showPage() {
+  const onMap = Boolean(data && data.map) && /^#map(\/|$)/.test(location.hash);
+  $("tabs").hidden = !(data && data.map);
+  $("page-map").hidden = !onMap;
+  $("page-resources").hidden = onMap;
+  document.body.classList.toggle("on-map", onMap);
+  if (onMap) setView(location.hash);
+  const back = $("map-back");
+  back.hidden = !onMap || !zoomed();
+  for (const link of $("tabs").children) {
+    if (link === back) continue;
+    if ((link.hash === "#map") === onMap) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
   }
 }
 
@@ -108,6 +135,7 @@ function showProblems(messages) {
 function matches(r, ignoreState) {
   const text = [r.name, r.externalName, r.message, r.reason, r.providerConfig, r.driftPolicy, r.deletionPolicy].join("\n").toLowerCase();
   return (ignoreState || !filter.state || r.state === filter.state)
+    && (!filter.category || r.category === filter.category)
     && (!filter.provider || r.provider === filter.provider)
     && (!filter.kind || r.kind === filter.kind)
     && (!filter.namespace || r.namespace === filter.namespace)
@@ -115,12 +143,13 @@ function matches(r, ignoreState) {
 }
 
 function render() {
-  for (const [key, label] of [["provider", "providers"], ["kind", "kinds"], ["namespace", "namespaces"]]) renderSelect(key, label);
+  for (const [key, label] of [["category", "categories"], ["provider", "providers"], ["kind", "kinds"], ["namespace", "namespaces"]]) renderSelect(key, label);
   renderHeadline();
   renderCounters();
   renderRows();
-  $("configs").replaceChildren(...data.providerConfigs.map(config));
-  if (data.providerConfigs.length === 0) $("configs").append(el("p", { class: "muted" }, "No ProviderConfig in this cluster."));
+  const configs = data.categories.map((c) => [c.name, data.providerConfigs.filter((p) => p.category === c.name)]).filter(([, list]) => list.length > 0);
+  $("configs").replaceChildren(...configs.map(([name, list]) => el("section", null, el("h3", { class: "category" }, name), el("div", { class: "configs" }, ...list.map(config)))));
+  if (configs.length === 0) $("configs").append(el("p", { class: "muted" }, "No ProviderConfig in this cluster."));
 }
 
 function plural(count, name) {
@@ -148,7 +177,7 @@ function renderViews() {
 }
 
 function renderSelect(key, label) {
-  const values = [...new Set(data.resources.map((r) => r[key]))].sort();
+  const values = [...new Set(data.resources.map((r) => r[key]))].sort(key === "category" ? byCategory : undefined);
   // A filter whose last resource disappeared would hide everything without a way to see why.
   if (!values.includes(filter[key])) filter[key] = "";
   // Rebuilding the options closes an open list, so an unchanged one stays as it is.
@@ -158,6 +187,8 @@ function renderSelect(key, label) {
   $(key).replaceChildren(...options);
   $(key).value = filter[key];
 }
+
+const byCategory = (a, b) => categoryRank(a) - categoryRank(b);
 
 function renderCounters() {
   const focused = document.activeElement && document.activeElement.dataset.state;
@@ -193,7 +224,7 @@ function level(resources, depth, path) {
   const [name, keyOf] = LEVELS[depth];
   const groups = new Map();
   for (const r of resources) groups.set(keyOf(r), [...(groups.get(keyOf(r)) || []), r]);
-  return [...groups.keys()].sort().map((key) => drawer(name, groups.get(key), depth, [...path, key], groups.size === 1));
+  return [...groups.keys()].sort(name === "category" ? byCategory : undefined).map((key) => drawer(name, groups.get(key), depth, [...path, key], groups.size === 1));
 }
 
 // drawer opens by itself when it has no sibling, because closing it would only cost a click.
@@ -254,7 +285,7 @@ function config(c) {
     const state = d.status === "True" ? "synced" : d.status === "False" ? "failing" : "pending";
     discovery = el("span", null, el("span", { class: "state " + state }, c.discoveryMode), d.message ? el("span", { class: "why" }, d.message) : "");
   }
-  return el("article", { class: "config" }, el("h3", { class: "mono" }, logo(c.provider), c.name), terms([
+  return el("article", { class: "config" }, el("h4", { class: "mono" }, logo(c.provider), c.name), terms([
     ["Provider", c.provider], ["Endpoint", c.endpoint], ["Resources", String(used)],
     ["Namespaces", (c.namespaces || []).map((n) => (n === "*" ? "all" : n)).join(", ")], ["Discovery", discovery],
   ]));
@@ -319,7 +350,7 @@ function value(v) {
   return el("pre", null, typeof v === "string" ? v || '""' : JSON.stringify(v, null, 2));
 }
 
-for (const key of ["provider", "kind", "namespace"]) {
+for (const key of ["category", "provider", "kind", "namespace"]) {
   $(key).addEventListener("change", (e) => { filter[key] = e.target.value; renderCounters(); renderRows(); });
 }
 $("search").addEventListener("input", (e) => {
@@ -331,6 +362,8 @@ for (const button of $("views").children) {
   button.addEventListener("click", () => { view = button.dataset.view; save(); renderViews(); if (data) renderRows(); });
 }
 renderViews();
+startMap(saved.mapAll === true);
+window.addEventListener("hashchange", () => { showPage(); window.scrollTo(0, 0); if (!$("page-map").hidden) loadMap(); });
 $("refresh").addEventListener("click", load);
 $("close").addEventListener("click", () => $("detail").close());
 $("detail").addEventListener("click", (e) => { if (e.target === $("detail")) $("detail").close(); });

@@ -1,0 +1,14 @@
+# The web interface with its map, instead of deploy/ui: "kubectl apply -k deploy/ui-map". See docs/ui.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../ui
+  - rbac.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: kbridge-ui
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --map

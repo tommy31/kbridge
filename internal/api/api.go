@@ -34,6 +34,15 @@ const (
 	AnnotationCreatePending = "kbridge.io/external-create-pending"
 	// AnnotationAllowExport is the opt-in of a Secret owner: without it, no managed resource can export the Secret.
 	AnnotationAllowExport = "kbridge.io/allow-export"
+	// AnnotationDependsOn lists, on any resource of the map, what it needs and the map cannot find by itself: names as "name",
+	// "namespace/name" or either with ":port", separated by commas.
+	AnnotationDependsOn = "kbridge.io/depends-on"
+	// AnnotationCategory gives, on a ProviderConfig, the category of its provider in the interface.
+	AnnotationCategory = "kbridge.io/category"
+	// AnnotationProbe gives, on an Ingress, the path that the map asks to measure its routes, or "false" to ask nothing.
+	AnnotationProbe = "kbridge.io/probe"
+	// AnnotationDisplayName gives, on a ProviderConfig, the name of the device that its endpoint reaches.
+	AnnotationDisplayName = "kbridge.io/display-name"
 	// LabelDiscoveredBy names the ProviderConfig whose discovery created a managed resource.
 	LabelDiscoveredBy = "kbridge.io/discovered-by"
 	// AnnotationDiscoveryHash records the discovery settings a discovery workload runs with.

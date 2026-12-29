@@ -62,16 +62,18 @@ func TestServeUI(t *testing.T) {
 	for _, tc := range []struct {
 		addr    string
 		foreign int
-		warning bool
+		warning string
+		flags   []string
 	}{
-		{"127.0.0.1:0", http.StatusForbidden, false},
-		{":0", http.StatusOK, true},
+		{"127.0.0.1:0", http.StatusForbidden, "", nil},
+		{":0", http.StatusOK, "reads every managed resource\n", nil},
+		{":0", http.StatusOK, "state of the workloads\n", []string{"--map", "--probe"}},
 	} {
 		ctx, cancel := context.WithCancel(context.Background())
 		var stdout, stderr syncBuffer
 		done := make(chan error, 1)
 		go func() {
-			done <- serveUI(ctx, []string{"--kubeconfig", kubeconfig, "--addr", tc.addr}, &stdout, &stderr)
+			done <- serveUI(ctx, append([]string{"--kubeconfig", kubeconfig, "--addr", tc.addr}, tc.flags...), &stdout, &stderr)
 		}()
 		port := ""
 		for deadline := time.Now().Add(10 * time.Second); port == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -91,8 +93,8 @@ func TestServeUI(t *testing.T) {
 		if code, _ := request(t, "http://127.0.0.1:"+port+"/healthz", "kbridge.example"); code != tc.foreign {
 			t.Errorf("%s: foreign host = %d, want %d", tc.addr, code, tc.foreign)
 		}
-		if got := strings.Contains(stderr.String(), "no login"); got != tc.warning {
-			t.Errorf("%s: warning = %v, want %v", tc.addr, got, tc.warning)
+		if got := stderr.String(); (got == "") != (tc.warning == "") || !strings.HasSuffix(got, tc.warning) {
+			t.Errorf("%s: warning = %q, want %q", tc.addr, got, tc.warning)
 		}
 		cancel()
 		if err := <-done; err != nil {
@@ -111,6 +113,7 @@ func TestServeUIErrors(t *testing.T) {
 	defer func() { _ = busy.Close() }()
 	for name, args := range map[string][]string{
 		"flag provided but not defined":   {"--nope"},
+		"--probe needs --map":             {"--probe"},
 		"kubernetes client configuration": {"--kubeconfig", filepath.Join(t.TempDir(), "absent")},
 		"address already in use":          {"--kubeconfig", kubeconfig, "--addr", busy.Addr().String()},
 	} {

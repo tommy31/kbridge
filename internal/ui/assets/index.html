@@ -7,6 +7,7 @@
   <title>kbridge</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <script src="map.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -14,12 +15,13 @@
     <div class="container nav-inner">
       <span class="brand"><img src="favicon.svg" alt="" width="28" height="28">kbridge</span>
       <span class="tag">read-only</span>
+      <nav id="tabs" class="views" aria-label="Pages" hidden><a href="#resources">Resources</a><a href="#map">Map</a><a id="map-back" href="#map" hidden>← Back to map</a></nav>
       <span id="updated" class="updated" role="status"></span>
       <button id="refresh" class="primary" type="button">Refresh</button>
     </div>
   </header>
 
-  <main>
+  <main id="page-resources">
     <section class="hero" aria-labelledby="headline">
       <div class="glow glow-a"></div>
       <div class="glow glow-b"></div>
@@ -41,6 +43,7 @@
       </div>
       <div class="bar">
         <input id="search" type="search" placeholder="Name, external name, policy, message" aria-label="Search resources">
+        <select id="category" aria-label="Category"></select>
         <select id="provider" aria-label="Provider"></select>
         <select id="namespace" aria-label="Namespace"></select>
         <select id="kind" aria-label="Kind"></select>
@@ -51,7 +54,34 @@
 
     <section class="container" aria-labelledby="configs-title">
       <div class="section-head"><h2 id="configs-title">ProviderConfigs</h2></div>
-      <div id="configs" class="configs"></div>
+      <div id="configs" class="categories"></div>
+    </section>
+  </main>
+
+  <main id="page-map" class="map-page" hidden>
+    <div class="map-head">
+      <div>
+        <h1 id="map-title">Infrastructure map</h1>
+      </div>
+      <p id="map-status" class="map-status" role="status">Loading…</p>
+      <select id="map-stack" aria-label="Stack"></select>
+      <div id="map-modes" class="views" role="group" aria-label="Scope">
+        <button type="button" data-mode="main">Exposed services</button>
+        <button type="button" data-mode="all">All workloads</button>
+      </div>
+    </div>
+    <dl id="map-facts" class="map-facts"></dl>
+    <div id="map-problems" class="problems" role="alert" hidden></div>
+    <div class="map-layout">
+      <div id="map-board" class="map-board">
+        <svg id="map-lines" class="map-lines" aria-hidden="true"></svg>
+        <div id="map-columns" class="map-columns"></div>
+      </div>
+      <aside id="map-panel" class="map-panel" tabindex="-1" aria-label="Incidents and selected item"></aside>
+    </div>
+    <section id="map-dependencies" aria-labelledby="map-dependencies-title" hidden>
+      <div class="section-head"><h2 id="map-dependencies-title">Dependencies</h2></div>
+      <div id="map-relations"></div>
     </section>
   </main>
 

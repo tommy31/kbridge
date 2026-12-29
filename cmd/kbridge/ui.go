@@ -24,8 +24,13 @@ func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	cluster.bind(fs)
 	addr := fs.String("addr", "127.0.0.1:8090", "address to listen on; the interface has no login of its own")
 	logos := fs.Bool("logos", true, "let the page load the logo of each provider from cdn.jsdelivr.net")
+	showMap := fs.Bool("map", false, "add a map of the cluster with the dependencies and the incidents; it also reads the workloads, the volumes and the ingresses")
+	measure := fs.Bool("probe", false, "with --map, send a GET request to each route, to tell the services that are interrupted from those that still answer")
 	if err := parse(fs, args); err != nil {
 		return err
+	}
+	if *measure && !*showMap {
+		return errors.New("--probe needs --map")
 	}
 	reader, err := cluster.client()
 	if err != nil {
@@ -41,11 +46,19 @@ func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		local = tcp.IP.IsLoopback()
 	}
 	if !local {
-		_, _ = fmt.Fprintln(stderr, "warning: the interface has no login; whoever reaches this address reads every managed resource")
+		_, _ = fmt.Fprintln(stderr, "warning: the interface has no login; whoever reaches this address reads every managed resource"+mapWarning(*showMap))
 	}
 	_, _ = fmt.Fprintf(stdout, "kbridge ui: http://%s\n", listener.Addr())
-	server := &http.Server{Handler: ui.Handler(reader, ui.Options{LocalOnly: local, Logos: *logos}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
+	server := &http.Server{Handler: ui.Handler(reader, ui.Options{LocalOnly: local, Logos: *logos, Map: *showMap, Probe: *measure}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	return serveUntil(ctx, server, listener)
+}
+
+// mapWarning completes the warning about the missing login with what the map shows.
+func mapWarning(shown bool) string {
+	if shown {
+		return ", and the names, addresses and state of the workloads"
+	}
+	return ""
 }
 
 // serveUntil serves until ctx ends, then lets the open requests finish.

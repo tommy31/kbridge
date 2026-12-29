@@ -208,6 +208,8 @@ Serves a read-only web page that shows the state of every managed resource, and 
 | `--kubeconfig` | no | `KUBECONFIG`, then `~/.kube/config` | Kubeconfig file. |
 | `--context` | no | current context | Kubeconfig context. |
 | `--addr` | no | `127.0.0.1:8090` | Address to listen on. The interface has no login: anywhere but on a loopback address, put it behind a proxy that authenticates. |
+| `--map` | no | `false` | Add the [map of the cluster](docs/ui.md#map): the dependencies between the workloads, and the active incidents. |
+| `--probe` | no | `false` | With `--map`, [measure](docs/ui.md#measures) which services are interrupted: each route gets a GET request. |
 
 ```bash
 ./bin/kbridge ui

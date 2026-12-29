@@ -280,6 +280,9 @@ func TestPage(t *testing.T) {
 		t.Errorf("the policy without logos allows another site: %s", policy)
 	}
 	for _, m := range regexp.MustCompile(`(?:src|href)="([^"]*)"`).FindAllStringSubmatch(page.Body.String(), -1) {
+		if strings.HasPrefix(m[1], "#") {
+			continue // A tab of the page itself.
+		}
 		if rec := get(t, h, http.MethodGet, "http://localhost/"+m[1]); rec.Code != http.StatusOK {
 			t.Errorf("the page loads %q, which answers %d", m[1], rec.Code)
 		}
@@ -287,9 +290,11 @@ func TestPage(t *testing.T) {
 	if m := regexp.MustCompile(` style="|<style|<script>| on[a-z]+="`).FindString(page.Body.String()); m != "" {
 		t.Errorf("the page holds inline code %q, which its own policy blocks", m)
 	}
-	script := get(t, h, http.MethodGet, "http://localhost/app.js").Body.String()
-	if m := regexp.MustCompile(`innerHTML|insertAdjacentHTML|document\.write|eval\(`).FindString(script); m != "" {
-		t.Errorf("the script uses %s: text from the cluster must never become HTML", m)
+	for _, name := range []string{"app.js", "map.js"} {
+		script := get(t, h, http.MethodGet, "http://localhost/"+name).Body.String()
+		if m := regexp.MustCompile(`innerHTML|insertAdjacentHTML|document\.write|eval\(`).FindString(script); m != "" {
+			t.Errorf("%s uses %s: text from the cluster must never become HTML", name, m)
+		}
 	}
 }
 

@@ -26,9 +26,12 @@ type overview struct {
 	GeneratedAt     time.Time            `json:"generatedAt"`
 	ProviderConfigs []providerConfigView `json:"providerConfigs"`
 	Resources       []resourceView       `json:"resources"`
+	Categories      []categoryView       `json:"categories"`
 	Errors          []string             `json:"errors"`
 	// LogoSource is the address that a provider name and ".svg" complete, or empty without logos.
 	LogoSource string `json:"logoSource,omitempty"`
+	// Map tells the page to show the map.
+	Map bool `json:"map,omitempty"`
 }
 
 // providerConfigView is one ProviderConfig; it names no Secret.

@@ -19,11 +19,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"kbridge/internal/inventory"
+	"kbridge/internal/probe"
+	"kbridge/internal/topology"
 )
 
 const (
 	// cacheTTL lets several open pages share one reading of the cluster.
 	cacheTTL = 5 * time.Second
+	// mapTTL is longer, because the map lists every pod of the cluster.
+	mapTTL = 10 * time.Second
 	// readTimeout bounds one reading, so that an unreachable cluster fails instead of hanging.
 	readTimeout = 30 * time.Second
 	// parallelLists bounds the kinds listed at once, to spare the API server.
@@ -37,8 +41,10 @@ var embedded embed.FS
 
 // snapshot is one reading of the cluster.
 type snapshot struct {
-	kinds []inventory.Kind
-	view  overview
+	kinds   []inventory.Kind
+	configs []inventory.ProviderConfig
+	view    overview
+	managed []topology.Managed
 }
 
 // Options configures the interface.
@@ -48,6 +54,10 @@ type Options struct {
 	LocalOnly bool
 	// Logos lets the page load the logo of each provider from a public CDN.
 	Logos bool
+	// Map adds the map of the cluster, which reads the workloads, the volumes and the ingresses, not only what kbridge manages.
+	Map bool
+	// Probe measures the routes of the map: each gets a GET request at most every minute, while somebody looks at the map.
+	Probe bool
 }
 
 // server answers the requests of the page from the cluster.
@@ -55,14 +65,23 @@ type server struct {
 	cluster client.Reader
 	now     func() time.Time
 	opts    Options
+	// measure asks the routes whether they answer, or is nil.
+	measure func([]topology.Target) map[string]topology.Probe
 
 	mu   sync.Mutex
 	last *snapshot
+
+	mapMu   sync.Mutex
+	lastMap *mapView
 }
 
 // Handler serves the page and the JSON it reads.
 func Handler(cluster client.Reader, opts Options) http.Handler {
-	return newHandler(&server{cluster: cluster, now: time.Now, opts: opts})
+	s := &server{cluster: cluster, now: time.Now, opts: opts}
+	if opts.Map && opts.Probe {
+		s.measure = probe.New().Measure
+	}
+	return newHandler(s)
 }
 
 // newHandler routes the requests; only GET and HEAD exist, because the interface changes nothing.
@@ -75,6 +94,9 @@ func newHandler(s *server) http.Handler {
 	mux.Handle("GET /", http.FileServerFS(assets))
 	mux.HandleFunc("GET /api/overview", s.overview)
 	mux.HandleFunc("GET /api/resource", s.resource)
+	if s.opts.Map {
+		mux.HandleFunc("GET /api/map", s.topology)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return protect(mux, s.opts)
 }
@@ -164,7 +186,7 @@ func (s *server) read(ctx context.Context) (*snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	view := overview{ProviderConfigs: []providerConfigView{}, Resources: []resourceView{}, Errors: []string{}}
+	view := overview{ProviderConfigs: []providerConfigView{}, Resources: []resourceView{}, Errors: []string{}, Map: s.opts.Map}
 	configs, err := inventory.ProviderConfigs(ctx, s.cluster)
 	if err != nil {
 		view.Errors = append(view.Errors, err.Error())
@@ -172,17 +194,19 @@ func (s *server) read(ctx context.Context) (*snapshot, error) {
 	for _, pc := range configs {
 		view.ProviderConfigs = append(view.ProviderConfigs, newProviderConfigView(pc))
 	}
-	s.list(ctx, kinds, &view)
+	view.Categories = categories(kinds, configs)
+	managed := s.list(ctx, kinds, &view)
 	if s.opts.Logos {
 		view.LogoSource = logoSource
 	}
 	view.GeneratedAt = s.now()
-	s.last = &snapshot{kinds: kinds, view: view}
+	s.last = &snapshot{kinds: kinds, configs: configs, view: view, managed: managed}
 	return s.last, nil
 }
 
-// list adds the resources of every kind; a kind that cannot be read is reported and hides no other.
-func (s *server) list(ctx context.Context, kinds []inventory.Kind, view *overview) {
+// list adds the resources of every kind; a kind that cannot be read is reported and hides no other. It returns what the
+// map needs to know about them.
+func (s *server) list(ctx context.Context, kinds []inventory.Kind, view *overview) []topology.Managed {
 	type result struct {
 		items []unstructured.Unstructured
 		err   error
@@ -198,14 +222,18 @@ func (s *server) list(ctx context.Context, kinds []inventory.Kind, view *overvie
 		})
 	}
 	wg.Wait()
+	var managed []topology.Managed
 	for i, res := range results {
 		if res.err != nil {
 			view.Errors = append(view.Errors, res.err.Error())
 		}
 		for _, u := range res.items {
-			view.Resources = append(view.Resources, newResourceView(kinds[i].Provider, u))
+			r := newResourceView(kinds[i].Provider, u)
+			view.Resources = append(view.Resources, r)
+			managed = append(managed, newManaged(r, u))
 		}
 	}
+	return managed
 }
 
 // fail answers with an error that the page shows.
