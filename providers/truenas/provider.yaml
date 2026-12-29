@@ -1,0 +1,22 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: truenas
+spec:
+  # Each system has its own address, which the ProviderConfig gives.
+  selfHosted: true
+  encoding: json
+  # The Secret holds an API key.
+  auth:
+    type: bearer
+  rateLimit:
+    rps: 5
+    burst: 10
+  timeout: 60s
+  retryable: [502, 503, 504]
+  # A refused value gives a map of field names to their errors; the other failures carry one message.
+  errorMessage: >-
+    type(response.body) != map ? ""
+      : type(response.body.?message.orValue(null)) == string ? response.body.message.trim()
+      : response.body.transformList(k, v, type(v) == list,
+          k + ": " + v.map(e, type(e) == map ? string(e.?message.orValue("")) : string(e)).join(", ")).sort().join("; ")

@@ -17,6 +17,7 @@ var setupPages = map[string][]string{
 	"unifi-network.md":            {"secret-unifi.sh", "providerconfig-unifi.yaml"},
 	"proxmox-vm.md":               {"secret-proxmox.sh", "providerconfig-proxmox.yaml"},
 	"home-assistant.md":           {"secret-home-assistant.sh", "providerconfig-home-assistant.yaml"},
+	"truenas.md":                  {"secret-truenas.sh", "providerconfig-truenas.yaml"},
 	"operating.md":                {"secret-aws.sh", "providerconfig-aws.yaml", "secret-proxmox.sh"},
 }
 

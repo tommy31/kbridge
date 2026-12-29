@@ -68,7 +68,7 @@ spec:
 
 ### Self-hosted APIs
 
-The Proxmox VE, UniFi and Home Assistant providers talk to your own installation, so their address is not known in advance. Their descriptors set `selfHosted`, and `spec.endpoint` of the `ProviderConfig` gives the base URL: `https://<node>:8006/api2/json` for Proxmox VE, with any node of the cluster. Requests then go only to the host of that endpoint.
+The Proxmox VE, UniFi, Home Assistant and TrueNAS providers talk to your own installation, so their address is not known in advance. Their descriptors set `selfHosted`, and `spec.endpoint` of the `ProviderConfig` gives the base URL: `https://<node>:8006/api2/json` for Proxmox VE, with any node of the cluster. Requests then go only to the host of that endpoint.
 
 kbridge trusts the system certificate authorities only, so it refuses the self-signed certificate that Proxmox VE and a new UniFi gateway install by default. Either:
 

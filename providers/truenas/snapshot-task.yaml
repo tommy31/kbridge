@@ -1,0 +1,134 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: snapshot-task
+spec:
+  provider: truenas
+  crd:
+    group: storage.truenas.kbridge.io
+    version: v1alpha1
+    kind: SnapshotTask
+    schema:
+      type: object
+      required: [dataset, keep, schedule]
+      properties:
+        dataset:
+          type: string
+          minLength: 1
+          maxLength: 200
+        recursive:
+          type: boolean
+        exclude:
+          type: array
+          items:
+            type: string
+        # TrueNAS deletes the snapshots of the task that are older.
+        keep:
+          type: object
+          required: [value, unit]
+          properties:
+            value:
+              type: integer
+              minimum: 1
+            unit:
+              type: string
+              enum: [HOUR, DAY, WEEK, MONTH, YEAR]
+        # The name of a snapshot must hold %Y, %m, %d, %H and %M.
+        namingSchema:
+          type: string
+          minLength: 1
+        allowEmpty:
+          type: boolean
+        # Fields of a cron schedule; begin and end bound the hours of a task that runs several times a day.
+        schedule:
+          type: object
+          minProperties: 1
+          properties:
+            minute: {type: string}
+            hour: {type: string}
+            dom: {type: string}
+            month: {type: string}
+            dow: {type: string}
+            begin: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$'}
+            end: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$'}
+        enabled:
+          type: boolean
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /pool/snapshottask/id/{id}
+          absentOn: [404]
+      # The schedule keeps only the fields the spec holds, so that those it leaves to TrueNAS never count as drift.
+      observe: >-
+        {
+          "dataset": steps.get.body.dataset,
+          "recursive": steps.get.body.recursive,
+          "exclude": steps.get.body.exclude,
+          "keep": {"value": steps.get.body.lifetime_value, "unit": steps.get.body.lifetime_unit},
+          "namingSchema": steps.get.body.naming_schema,
+          "allowEmpty": steps.get.body.allow_empty,
+          "schedule": steps.get.body.schedule.transformMapEntry(k, v,
+            !has(spec.schedule) || k in spec.schedule ? {k: v} : {}),
+          "enabled": steps.get.body.enabled
+        }
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /pool/snapshottask
+          body: >-
+            {
+              "dataset": spec.dataset,
+              "lifetime_value": spec.keep.value,
+              "lifetime_unit": spec.keep.unit,
+              "schedule": spec.schedule,
+              ?"recursive": spec.?recursive,
+              ?"exclude": spec.?exclude,
+              ?"naming_schema": spec.?namingSchema,
+              ?"allow_empty": spec.?allowEmpty,
+              ?"enabled": spec.?enabled
+            }
+      # TrueNAS assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /pool/snapshottask/id/{id}
+        # A schedule is replaced as a whole, so the update sends back the fields the spec does not hold.
+        - method: PUT
+          path: /pool/snapshottask/id/{id}
+          body: >-
+            {
+              "dataset": spec.dataset,
+              "lifetime_value": spec.keep.value,
+              "lifetime_unit": spec.keep.unit,
+              "schedule": merge(steps.current.body.schedule, spec.schedule),
+              ?"recursive": spec.?recursive,
+              ?"exclude": spec.?exclude,
+              ?"naming_schema": spec.?namingSchema,
+              ?"allow_empty": spec.?allowEmpty,
+              ?"enabled": spec.?enabled
+            }
+    delete:
+      steps:
+        # TrueNAS answers 422 to the deletion of a missing task as to a refusal, so a read tells them apart.
+        - name: get
+          method: GET
+          path: /pool/snapshottask/id/{id}
+          accept: [404]
+        # The snapshots that the task took stay.
+        - method: DELETE
+          path: /pool/snapshottask/id/{id}
+          when: steps.get.status == 200
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /pool/snapshottask
+    items: 'steps.list.body.map(t, {"taskId": string(t.id)})'
+    id: spec.taskId
+    forProvider: 'observed.transformMapEntry(k, v, type(v) == list && size(v) == 0 ? {} : {k: v})'
+    name: '"snapshot-" + id + "-" + observed.dataset'

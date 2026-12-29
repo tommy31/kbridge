@@ -1,0 +1,60 @@
+# This NASShare API creates a TrueNAS dataset, exports it over NFS and takes a snapshot of it every night.
+# Deleting an instance removes the share and the snapshot task, and leaves the dataset with its files.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: nas-share
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: NASShare
+    spec:
+      dataset: string | required=true pattern="^[a-z0-9]+(/[a-z0-9-]+)+$" description="Path of the dataset, which starts with the pool"
+      network: string | required=true description="Network that may mount the share, such as 192.168.10.0/24"
+    status:
+      dataset: ${dataset.metadata.annotations["kbridge.io/external-name"]}
+      path: ${share.status.atProvider.path}
+  resources:
+    - id: dataset
+      readyWhen:
+        - ${dataset.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: storage.truenas.kbridge.io/v1alpha1
+        kind: Dataset
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: nas
+          deletionPolicy: Orphan
+          forProvider:
+            name: ${schema.spec.dataset}
+            shareType: NFS
+    - id: share
+      readyWhen:
+        - ${share.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: sharing.truenas.kbridge.io/v1alpha1
+        kind: NFSShare
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: nas
+          forProvider:
+            path: /mnt/${dataset.metadata.annotations["kbridge.io/external-name"]}
+            networks:
+              - ${schema.spec.network}
+    - id: snapshots
+      template:
+        apiVersion: storage.truenas.kbridge.io/v1alpha1
+        kind: SnapshotTask
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: nas
+          forProvider:
+            dataset: ${dataset.metadata.annotations["kbridge.io/external-name"]}
+            keep: {value: 2, unit: WEEK}
+            schedule: {minute: "0", hour: "3"}
