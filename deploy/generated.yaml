@@ -1396,6 +1396,493 @@ kind: CustomResourceDefinition
 metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: truenas
+  name: datasets.storage.truenas.kbridge.io
+spec:
+  group: storage.truenas.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Dataset
+    listKind: DatasetList
+    plural: datasets
+    singular: dataset
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowDestroy:
+                    type: boolean
+                  atime:
+                    enum:
+                    - "ON"
+                    - "OFF"
+                    - INHERIT
+                    type: string
+                  comments:
+                    type: string
+                  compression:
+                    pattern: ^[A-Z0-9-]+$
+                    type: string
+                  name:
+                    maxLength: 200
+                    pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]([A-Za-z0-9_.:
+                      -]*[A-Za-z0-9_.:-])?)*$'
+                    type: string
+                  quota:
+                    format: int64
+                    type: integer
+                    x-kubernetes-validations:
+                    - message: use 0 for no quota, or at least 1 GiB
+                      rule: self == 0 || self >= 1073741824
+                  readOnly:
+                    enum:
+                    - "ON"
+                    - "OFF"
+                    - INHERIT
+                    type: string
+                  recordSize:
+                    pattern: ^([0-9]+[KM]|512|INHERIT)$
+                    type: string
+                  refQuota:
+                    format: int64
+                    type: integer
+                    x-kubernetes-validations:
+                    - message: use 0 for no quota, or at least 1 GiB
+                      rule: self == 0 || self >= 1073741824
+                  shareType:
+                    enum:
+                    - GENERIC
+                    - MULTIPROTOCOL
+                    - NFS
+                    - SMB
+                    - APPS
+                    type: string
+                  sync:
+                    enum:
+                    - STANDARD
+                    - ALWAYS
+                    - DISABLED
+                    - INHERIT
+                    type: string
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: the root dataset of a pool cannot be destroyed, so allowDestroy
+                    must not be true
+                  rule: self.name.contains('/') || !has(self.allowDestroy) || !self.allowDestroy
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: shareType is immutable
+                  rule: has(oldSelf.shareType) == has(self.shareType) && (!has(self.shareType)
+                    || self.shareType == oldSelf.shareType)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: truenas
+  name: nfsshares.sharing.truenas.kbridge.io
+spec:
+  group: sharing.truenas.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: NFSShare
+    listKind: NFSShareList
+    plural: nfsshares
+    singular: nfsshare
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  comment:
+                    type: string
+                  enabled:
+                    type: boolean
+                  hosts:
+                    items:
+                      type: string
+                    type: array
+                  mapallGroup:
+                    maxLength: 255
+                    type: string
+                  mapallUser:
+                    maxLength: 255
+                    type: string
+                  maprootGroup:
+                    maxLength: 255
+                    type: string
+                  maprootUser:
+                    maxLength: 255
+                    type: string
+                  networks:
+                    items:
+                      type: string
+                    type: array
+                  path:
+                    maxLength: 1023
+                    pattern: ^/mnt/
+                    type: string
+                  readOnly:
+                    type: boolean
+                  security:
+                    items:
+                      enum:
+                      - SYS
+                      - KRB5
+                      - KRB5I
+                      - KRB5P
+                      type: string
+                    type: array
+                required:
+                - path
+                type: object
+                x-kubernetes-validations:
+                - message: set maprootUser or mapallUser, not both
+                  rule: '!((has(self.maprootUser) && self.maprootUser != "") && (has(self.mapallUser)
+                    && self.mapallUser != ""))'
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: truenas
+  name: smbshares.sharing.truenas.kbridge.io
+spec:
+  group: sharing.truenas.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SMBShare
+    listKind: SMBShareList
+    plural: smbshares
+    singular: smbshare
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  accessBasedEnumeration:
+                    type: boolean
+                  browsable:
+                    type: boolean
+                  comment:
+                    type: string
+                  enabled:
+                    type: boolean
+                  name:
+                    maxLength: 80
+                    minLength: 1
+                    pattern: ^[^\\/\[\]:|<>+=;,*?"]+$
+                    type: string
+                  path:
+                    maxLength: 1023
+                    pattern: ^/mnt/
+                    type: string
+                  readOnly:
+                    type: boolean
+                required:
+                - name
+                - path
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: truenas
+  name: snapshottasks.storage.truenas.kbridge.io
+spec:
+  group: storage.truenas.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SnapshotTask
+    listKind: SnapshotTaskList
+    plural: snapshottasks
+    singular: snapshottask
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowEmpty:
+                    type: boolean
+                  dataset:
+                    maxLength: 200
+                    minLength: 1
+                    type: string
+                  enabled:
+                    type: boolean
+                  exclude:
+                    items:
+                      type: string
+                    type: array
+                  keep:
+                    properties:
+                      unit:
+                        enum:
+                        - HOUR
+                        - DAY
+                        - WEEK
+                        - MONTH
+                        - YEAR
+                        type: string
+                      value:
+                        minimum: 1
+                        type: integer
+                    required:
+                    - value
+                    - unit
+                    type: object
+                  namingSchema:
+                    minLength: 1
+                    type: string
+                  recursive:
+                    type: boolean
+                  schedule:
+                    minProperties: 1
+                    properties:
+                      begin:
+                        pattern: ^[0-2][0-9]:[0-5][0-9]$
+                        type: string
+                      dom:
+                        type: string
+                      dow:
+                        type: string
+                      end:
+                        pattern: ^[0-2][0-9]:[0-5][0-9]$
+                        type: string
+                      hour:
+                        type: string
+                      minute:
+                        type: string
+                      month:
+                        type: string
+                    type: object
+                required:
+                - dataset
+                - keep
+                - schedule
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: unifi
   name: records.dns.unifi.kbridge.io
 spec:
@@ -2446,6 +2933,40 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - sharing.truenas.kbridge.io
+  resources:
+  - nfsshares
+  - smbshares
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - sharing.truenas.kbridge.io
+  resources:
+  - nfsshares/status
+  - smbshares/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - sharing.truenas.kbridge.io
+  resources:
+  - nfsshares/finalizers
+  - smbshares/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - sharing.truenas.kbridge.io
+  resources:
+  - nfsshares
+  - smbshares
+  verbs:
+  - create
+- apiGroups:
   - storage.proxmox.kbridge.io
   resources:
   - storages
@@ -2473,6 +2994,40 @@ rules:
   - storage.proxmox.kbridge.io
   resources:
   - storages
+  verbs:
+  - create
+- apiGroups:
+  - storage.truenas.kbridge.io
+  resources:
+  - datasets
+  - snapshottasks
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - storage.truenas.kbridge.io
+  resources:
+  - datasets/status
+  - snapshottasks/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - storage.truenas.kbridge.io
+  resources:
+  - datasets/finalizers
+  - snapshottasks/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - storage.truenas.kbridge.io
+  resources:
+  - datasets
+  - snapshottasks
   verbs:
   - create
 - apiGroups:
@@ -2516,6 +3071,10 @@ rules:
   - scripts.automation.homeassistant.kbridge.io
   - storages.storage.proxmox.kbridge.io
   - virtualmachines.compute.proxmox.kbridge.io
+  - datasets.storage.truenas.kbridge.io
+  - nfsshares.sharing.truenas.kbridge.io
+  - smbshares.sharing.truenas.kbridge.io
+  - snapshottasks.storage.truenas.kbridge.io
   - records.dns.unifi.kbridge.io
   - policies.firewall.unifi.kbridge.io
   - zones.firewall.unifi.kbridge.io
