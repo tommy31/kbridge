@@ -8,7 +8,7 @@ SHA256_LINUX_ARM64=4b282afd8181e5ed182f50f293fc24dd6c42bfa569e555d53bfbc5ee6a1b2
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 
-# Only Linux builds, such as Workers Builds, download Hugo: a workstation uses its own, which hugo.toml checks.
+# Only Linux builds, such as those of the CI, download Hugo: a workstation uses its own, which hugo.toml checks.
 if [ "$(uname -s)" = Linux ]; then
   case "$(uname -m)" in
     x86_64) arch=amd64 sha256=$SHA256_LINUX_AMD64 ;;

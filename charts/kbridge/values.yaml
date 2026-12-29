@@ -1,0 +1,44 @@
+image:
+  repository: ghcr.io/tommy31/kbridge
+  # Empty means the version of the chart, which the CI publishes with the image of the same tag.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Two replicas give availability; leader election lets only one reconcile.
+replicaCount: 2
+
+# debug, info, warn or error; debug adds one line per API request.
+logLevel: info
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+serviceAccount:
+  # When false, the account named below must exist: the RBAC of the chart is bound to it.
+  create: true
+  name: kbridge
+  annotations: {}
+
+crds:
+  # When false, install the CRDs yourself before the controller, which checks them at startup.
+  install: true
+  # Keeps the CRDs on "helm uninstall": deleting a CRD deletes its resources, and kbridge
+  # then deletes the external objects whose deletionPolicy is Delete.
+  keep: true
+
+# Needs the ServiceMonitor CRD of the Prometheus operator.
+serviceMonitor:
+  enabled: false
+  interval: 60s
+  labels: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
