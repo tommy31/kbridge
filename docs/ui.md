@@ -116,6 +116,10 @@ The table of the dependencies gives the port that each relation uses. It is the 
 
 The overview is sorted by the [category](#categories) of the providers. It has a frame for each host, with the `ProviderConfig` of its hypervisor. The routes stand on the side of their ingress class, in its colour, and between them the workloads that others depend on. Longhorn has a frame of its own, with a box for each node that holds replicas, so a volume leads to all of its copies. Each device or API that kbridge manages has a frame too, with its resources: more than six of one kind share a box. *All workloads* shows every item.
 
+Click on a frame, outside its boxes, to close it like a drawer. A closed frame keeps its name and its nodes, counts what it holds and what goes wrong inside, and gathers the lines of its content. Your browser remembers the closed frames.
+
+The dots on the lines go from an item to what it needs. They show the direction of the dependencies at a constant speed, not a measured traffic. None goes to or from an item that is failing or inactive, and they are red where a failure spreads. *Flow* stops them, and they do not move when your system asks for less motion.
+
 A device has the name of the `ProviderConfig` that reaches it, or else of the only `Service` that points to it. The interface cannot ask the device itself. Set another name on the `ProviderConfig`:
 
 ```yaml

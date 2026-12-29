@@ -29,7 +29,7 @@ const closedInSearch = new Set();
 
 function save() {
   try {
-    localStorage.setItem("kbridge", JSON.stringify({ view, mapAll: chart.all, drawers: Object.fromEntries(drawers) }));
+    localStorage.setItem("kbridge", JSON.stringify({ view, mapAll: chart.all, mapFlow: chart.flow, mapFolded: [...chart.folded], drawers: Object.fromEntries(drawers) }));
   } catch { /* Nothing to do without storage. */ }
 }
 
@@ -362,7 +362,7 @@ for (const button of $("views").children) {
   button.addEventListener("click", () => { view = button.dataset.view; save(); renderViews(); if (data) renderRows(); });
 }
 renderViews();
-startMap(saved.mapAll === true);
+startMap(saved.mapAll === true, saved.mapFlow !== false, Array.isArray(saved.mapFolded) ? saved.mapFolded : []);
 window.addEventListener("hashchange", () => { showPage(); window.scrollTo(0, 0); if (!$("page-map").hidden) loadMap(); });
 $("refresh").addEventListener("click", load);
 $("close").addEventListener("click", () => $("detail").close());

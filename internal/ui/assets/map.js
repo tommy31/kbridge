@@ -19,7 +19,7 @@ const GROUP_OVER = 6;
 const INTERRUPTIONS = 6;
 const TITLES = { several: "Multiple hosts", nowhere: "Not scheduled", external: "External devices", storage: "Shared storage" };
 
-const chart = { data: null, items: new Map(), needs: new Map(), usedBy: new Map(), groups: new Map(), selected: "", hovered: "", all: false, stack: "", shown: new Set(), lines: [], error: "" };
+const chart = { data: null, items: new Map(), needs: new Map(), usedBy: new Map(), groups: new Map(), selected: "", hovered: "", all: false, flow: true, folded: new Set(), stack: "", shown: new Set(), lines: [], error: "" };
 
 async function loadMap() {
   try {
@@ -390,10 +390,40 @@ function frame(key, items) {
   const middle = rest.filter((it) => it.kind !== "Route").sort((a, b) => (b.kind === "Storage") - (a.kind === "Storage"));
   const isRow = system || (place && place.kind === "Provider");
   const tags = place && place.kind === "Machine" ? managers(place).map(providerTag) : [];
-  return el("section", { class: "map-frame " + (place ? "is-" + mapState(place) : "") },
-    el("div", { class: "map-frame-head" }, place ? box(place) : el("h3", null, system ? system + " storage" : TITLES[key]), ...tags, ...heads.map((it) => box(it, it.name.slice(it.kind === "Provider" ? 0 : cut)))),
-    rest.length === 0 ? "" : isRow ? column("Items", "map-row", middle)
-      : el("div", { class: "map-frame-body" }, column("Routes", "", on(false)), column("Workloads and storage", "middle", middle), column("Routes", "", on(true))));
+  const title = place ? place.name : system ? system + " storage" : TITLES[key];
+  const name = place ? box(place) : el("h3", null, title);
+  if (place) name.classList.add("is-title");
+  const head = [name, ...tags, ...heads.map((it) => box(it, it.name.slice(it.kind === "Provider" ? 0 : cut)))];
+  const state = place ? " is-" + mapState(place) : "";
+  if (rest.length === 0) return el("section", { class: "map-frame" + state }, el("div", { class: "map-frame-head" }, ...head));
+  const toggle = el("button", { type: "button", class: "map-toggle", "aria-label": title + " content" });
+  const drawer = el("div", { class: "map-drawer" }, isRow ? column("Items", "map-row", middle)
+    : el("div", { class: "map-frame-body" }, column("Routes", "", on(false)), column("Workloads and storage", "middle", middle), column("Routes", "", on(true))));
+  const node = el("section", { class: "map-frame has-drawer" + state, "data-frame": key }, el("div", { class: "map-frame-head" }, toggle, ...head, foldedNote(rest)), drawer);
+  const fold = (closed) => {
+    node.classList.toggle("folded", closed);
+    toggle.setAttribute("aria-expanded", String(!closed));
+    drawer.inert = closed;
+  };
+  fold(chart.folded.has(key));
+  // Every box has its own click: the rest of the frame opens and closes it.
+  node.addEventListener("click", (e) => {
+    if (e.target !== toggle && (e.target.closest("button") || String(getSelection()))) return;
+    if (!chart.folded.delete(key)) chart.folded.add(key);
+    fold(chart.folded.has(key));
+    save();
+    drawLines();
+  });
+  return node;
+}
+
+// foldedNote tells what a closed frame holds. What goes wrong inside stays visible.
+function foldedNote(items) {
+  const states = items.map(mapState), wrong = ["failing", "interrupted", "degraded", "affected", "drifted", "unsynced", "pending"].filter((s) => states.includes(s));
+  const routes = items.filter((it) => it.kind === "Route").length, others = items.length - routes;
+  const count = (n, name) => (n === 0 ? [] : [n + " " + name + (n > 1 ? "s" : "")]);
+  return el("span", { class: "map-folded" }, [...count(routes, "route"), ...count(others, "item")].join(", "),
+    ...wrong.map((s) => el("span", { class: "map-note is-" + s }, states.filter((o) => o === s).length + " " + MAP_LABELS[s].toLowerCase())));
 }
 
 // hostName is the name of the host that holds a part of a storage system.
@@ -543,12 +573,25 @@ function drawLines() {
   const svg = $("map-lines"), board = $("map-board").getBoundingClientRect();
   const boxes = new Map([...$("map-columns").querySelectorAll("[data-item]:not(.map-tag)")].map((n) => [n.dataset.item, n]));
   svg.setAttribute("viewBox", "0 0 " + board.width + " " + board.height);
-  // Two boxes of one title already stand together.
-  const head = (id) => boxes.get(id).closest(".map-frame-head");
-  chart.lines = lineEnds().filter((l) => boxes.has(l.from) && boxes.has(l.to) && !(head(l.from) && head(l.from) === head(l.to)));
+  // What a closed frame holds is joined by the frame, with one line for all that goes to the same place.
+  const closed = (node) => node.closest(".folded > .map-drawer"), frameAt = (node) => node.closest(".map-frame"), head = (node) => node.closest(".map-frame-head");
+  const lines = new Map();
+  for (const end of lineEnds()) {
+    const nodes = [end.from, end.to].map((id) => boxes.get(id));
+    if (nodes.includes(undefined)) continue;
+    const [a, b] = nodes, isClosed = nodes.some(closed);
+    // Two boxes of one title already stand together.
+    if (isClosed ? frameAt(a) === frameAt(b) : head(a) && head(a) === head(b)) continue;
+    const ends = nodes.map((node) => (closed(node) ? frameAt(node) : node)), key = ends.map((node) => node.dataset.frame || node.dataset.item).join(" ");
+    if (lines.has(key)) lines.get(key).ends.push(end);
+    else lines.set(key, { nodes: ends, ends: [end] });
+  }
+  chart.lines = [...lines.values()];
   for (const line of chart.lines) {
+    const [p, m, n, q] = curve(...line.nodes, board);
     line.node = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    line.node.setAttribute("d", curve(boxes.get(line.from), boxes.get(line.to), board));
+    line.node.setAttribute("d", `M${p}C${m} ${n} ${q}`);
+    line.track = track(p, m, n, q);
   }
   svg.replaceChildren(...chart.lines.map((l) => l.node));
   markLines();
@@ -561,10 +604,16 @@ function curve(from, to, board) {
     const r = node.getBoundingClientRect();
     return { left: r.left - board.left, right: r.right - board.left, top: r.top - board.top, bottom: r.bottom - board.top, x: r.left + r.width / 2 - board.left, y: r.top + r.height / 2 - board.top, row: Boolean(node.closest(".map-row")) };
   });
+  // A closed frame is as wide as the map: a line from above or from below reaches it straight.
+  for (const [node, e, other] of [[from, a, b], [to, b, a]]) {
+    if (!node.dataset.frame) continue;
+    e.row = other.x > e.left && other.x < e.right;
+    if (e.row && !(node === to && from.dataset.frame)) e.x = Math.max(e.left + 24, Math.min(e.right - 24, other.x));
+  }
   const [p, q] = [end(a, b), end(b, a)];
   const bend = (e, dx, dy) => Math.max(24, Math.min(90, Math.abs(e.dx ? dx : dy) / 2));
   const m = bend(p, q.x - p.x, q.y - p.y), n = bend(q, q.x - p.x, q.y - p.y);
-  return `M${p.x} ${p.y}C${p.x + p.dx * m} ${p.y + p.dy * m} ${q.x + q.dx * n} ${q.y + q.dy * n} ${q.x} ${q.y}`;
+  return [[p.x, p.y], [p.x + p.dx * m, p.y + p.dy * m], [q.x + q.dx * n, q.y + q.dy * n], [q.x, q.y]];
 }
 
 // end is where a line leaves a box for another, and in which direction.
@@ -586,12 +635,90 @@ function markLines() {
     node.classList.toggle("related", [it, ...(it.members || [])].some((o) => down.has(o.id) || up.has(o.id) || near.has(o.id)));
   }
   for (const line of chart.lines) {
-    const related = (down.has(line.from) && down.has(line.to)) || (up.has(line.from) && up.has(line.to)) || (line.to === id && (near.has(line.from) || line.from.startsWith("Group/")));
-    const to = chart.items.get(line.to), from = chart.items.get(line.from);
-    // The line to something lost is red, and so is the way to what it interrupts.
-    const lost = to.state === "failing", hurt = !line.soft && ["affected", "interrupted"].includes(mapState(to)) && mapState(from) !== "ok";
-    line.node.setAttribute("class", [tint(to), line.soft ? "soft" : "", related ? "related" : "", lost ? "lost" : "", lost || hurt ? "hurt" : ""].filter(Boolean).join(" "));
+    const ends = line.ends.map((l) => {
+      const to = chart.items.get(l.to), from = chart.items.get(l.from);
+      return {
+        soft: l.soft, tint: tint(to), lost: to.state === "failing",
+        related: (down.has(l.from) && down.has(l.to)) || (up.has(l.from) && up.has(l.to)) || (l.to === id && (near.has(l.from) || l.from.startsWith("Group/"))),
+        // The line to something lost is red, and so is the way to what it interrupts.
+        hurt: to.state === "failing" || (!l.soft && ["affected", "interrupted"].includes(mapState(to)) && mapState(from) !== "ok"),
+        // Nothing flows to or from what is stopped.
+        still: [to, from].some((it) => ["failing", "idle"].includes(it.state)),
+      };
+    });
+    const some = (key) => ends.some((e) => e[key]), every = (key) => ends.every((e) => e[key]);
+    const related = some("related"), soft = every("soft"), colour = ends.every((e) => e.tint === ends[0].tint) ? ends[0].tint : "";
+    line.node.setAttribute("class", [colour, soft ? "soft" : "", related ? "related" : "", every("lost") ? "lost" : "", some("hurt") ? "hurt" : ""].filter(Boolean).join(" "));
+    line.dots = every("still") || (id && !related) ? null : { color: getComputedStyle(line.node).stroke, radius: related ? 4 : soft ? 2 : 2.5, alpha: soft && !related ? .5 : .9 };
   }
+  runFlow();
+}
+
+// Flow: dots go along the lines, from an item to what it needs. They tell the direction, not a measured traffic. They are
+// painted on the visible part of the map only: to animate the lines themselves costs the browser several times more.
+
+const FLOW = { gap: 220, speed: .03, frame: 30, next: 0, painted: 0 };
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+// track cuts a line into short segments, with the distance from its start.
+function track(...ends) {
+  const points = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40, u = 1 - t, weights = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    const [x, y] = [0, 1].map((axis) => ends.reduce((sum, e, k) => sum + e[axis] * weights[k], 0));
+    const last = points[i - 1];
+    points.push({ x, y, at: last ? last.at + Math.hypot(x - last.x, y - last.y) : 0 });
+  }
+  return points;
+}
+
+function runFlow() {
+  if (!FLOW.next) FLOW.next = requestAnimationFrame(paintFlow);
+}
+
+function paintFlow(now) {
+  FLOW.next = 0;
+  const canvas = $("map-dots"), on = chart.flow && !calm.matches && !$("page-map").hidden;
+  canvas.hidden = !on;
+  if (!on || canvas.clientWidth === 0) return; // markLines, setFlow and a new size start it again.
+  runFlow();
+  if (now - FLOW.painted < FLOW.frame - 4) return;
+  FLOW.painted = now;
+  const board = $("map-board").getBoundingClientRect(), scale = devicePixelRatio || 1;
+  const top = Math.max(0, -board.top), height = Math.max(0, Math.min(board.height - top, innerHeight));
+  const [w, h] = [board.width, height].map((v) => Math.round(v * scale));
+  if (canvas.width !== w || canvas.height !== h) {
+    [canvas.width, canvas.height] = [w, h];
+    canvas.style.height = height + "px";
+  }
+  canvas.style.transform = "translateY(" + top + "px)";
+  const pen = canvas.getContext("2d");
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.clearRect(0, 0, w, h);
+  pen.setTransform(scale, 0, 0, scale, 0, -top * scale);
+  chart.lines.forEach((line, i) => {
+    if (!line.dots) return;
+    const { color, radius, alpha } = line.dots, points = line.track;
+    [pen.fillStyle, pen.globalAlpha] = [color, alpha];
+    pen.beginPath();
+    // The clock of the page gives the place of the dots, so a new reading does not send them back. Each line has its own shift.
+    let k = 1;
+    for (let at = (now * FLOW.speed + i * 47) % FLOW.gap; at < points[points.length - 1].at; at += FLOW.gap) {
+      while (points[k].at < at) k++;
+      const [a, b] = [points[k - 1], points[k]], part = (at - a.at) / (b.at - a.at);
+      const x = a.x + (b.x - a.x) * part, y = a.y + (b.y - a.y) * part;
+      if (y < top - radius || y > top + height + radius) continue;
+      pen.moveTo(x + radius, y);
+      pen.arc(x, y, radius, 0, 2 * Math.PI);
+    }
+    pen.fill();
+  });
+}
+
+function setFlow(on) {
+  chart.flow = on;
+  $("map-flow").setAttribute("aria-pressed", String(on));
+  runFlow();
 }
 
 // Panel
@@ -754,12 +881,16 @@ function setView(hash) {
 }
 
 // startMap connects the controls of the tab.
-function startMap(all) {
+function startMap(all, flow, folded) {
   chart.all = all;
+  chart.folded = new Set(folded);
+  setFlow(flow);
+  $("map-flow").addEventListener("click", () => { setFlow(!chart.flow); save(); });
   for (const button of $("map-modes").children) {
     button.addEventListener("click", () => { chart.all = button.dataset.mode === "all"; save(); if (chart.data) renderMap(); });
   }
   $("map-stack").addEventListener("change", (e) => viewStack(e.target.value));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed() && !$("page-map").hidden && !$("detail").open) zoom(""); });
   new ResizeObserver(drawLines).observe($("map-columns"));
+  calm.addEventListener("change", runFlow);
 }
