@@ -1060,26 +1060,60 @@ func TestDocExamples(t *testing.T) {
 	}
 }
 
+// TestProviderSchemas checks the rules of the CRDs that only the API server evaluates.
+func TestProviderSchemas(t *testing.T) {
+	requireEnv(t)
+	const ha = "automation.homeassistant.kbridge.io"
+	list := []any{map[string]any{"trigger": "sun"}, "{{ true }}"}
+	blueprint := map[string]any{"path": "a.yaml", "input": map[string]any{"wait": int64(5)}}
+	tests := []struct {
+		name, group, kind string
+		spec              map[string]any
+		want              string
+	}{
+		{"automation with lists", ha, "Automation", map[string]any{"id": "a", "alias": "A", "triggers": list, "conditions": list, "actions": list}, ""},
+		{"automation from a blueprint", ha, "Automation", map[string]any{"id": "a", "alias": "A", "useBlueprint": blueprint}, ""},
+		{"automation without actions", ha, "Automation", map[string]any{"id": "a", "alias": "A", "triggers": list}, "oneOf"},
+		{"automation with both", ha, "Automation", map[string]any{"id": "a", "alias": "A", "triggers": list, "actions": list, "useBlueprint": blueprint}, "oneOf"},
+		{"blueprint with conditions", ha, "Automation", map[string]any{"id": "a", "alias": "A", "conditions": list, "useBlueprint": blueprint}, "oneOf"},
+		{"script", ha, "Script", map[string]any{"id": "good_night", "alias": "A", "sequence": list}, ""},
+		{"script with a reserved identifier", ha, "Script", map[string]any{"id": "reload", "alias": "A", "sequence": list}, "reserves"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gvk := schema.GroupVersionKind{Group: tt.group, Version: "v1alpha1", Kind: tt.kind}
+			err := suiteClient.Create(context.Background(), managedObject(gvk, "schema-check", "pc", tt.spec, nil), client.DryRunAll)
+			if (err == nil) != (tt.want == "") || (err != nil && !strings.Contains(err.Error(), tt.want)) {
+				t.Fatalf("Create() error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 // kroSamples gives a value to each expression that kro resolves before it creates a kbridge resource.
 var kroSamples = map[string]any{
-	"${schema.metadata.name}":           "acme",
-	"${schema.metadata.namespace}":      "web",
-	"${schema.spec.prefix}":             "acme-web",
-	"${schema.spec.region}":             "eu-west-3",
-	"${schema.spec.jurisdiction}":       "eu",
-	"${schema.spec.app}":                "acme",
-	"${schema.spec.site}":               "acme",
-	"${schema.spec.storage}":            "kb-backups",
-	"${schema.spec.path}":               "/srv/kb-backups",
-	"${schema.spec.zoneId}":             dnsZone,
-	"${schema.spec.ingress}":            "web",
-	"${schema.spec.vmid}":               int64(201),
-	"${schema.spec.node}":               "pve1",
-	"${schema.spec.address}":            "192.168.2.11",
-	"${schema.spec.storeId}":            storeID,
-	"${schema.spec.name}":               "API_KEY",
-	"${schema.spec.secret}":             "api-key",
-	"${schema.spec.key}":                "value",
+	"${schema.metadata.name}":      "acme",
+	"${schema.metadata.namespace}": "web",
+	"${schema.spec.prefix}":        "acme-web",
+	"${schema.spec.region}":        "eu-west-3",
+	"${schema.spec.jurisdiction}":  "eu",
+	"${schema.spec.app}":           "acme",
+	"${schema.spec.site}":          "acme",
+	"${schema.spec.storage}":       "kb-backups",
+	"${schema.spec.path}":          "/srv/kb-backups",
+	"${schema.spec.zoneId}":        dnsZone,
+	"${schema.spec.ingress}":       "web",
+	"${schema.spec.vmid}":          int64(201),
+	"${schema.spec.node}":          "pve1",
+	"${schema.spec.address}":       "192.168.2.11",
+	"${schema.spec.storeId}":       storeID,
+	"${schema.spec.name}":          "API_KEY",
+	"${schema.spec.secret}":        "api-key",
+	"${schema.spec.key}":           "value",
+	"${schema.spec.routine}":       "evening",
+	"${schema.spec.light}":         "light.living_room",
+	"${schema.spec.at}":            "21:30:00",
+	`${script.metadata.annotations["kbridge.io/external-name"]}`: "evening",
 	"${schema.spec.vlanId}":             int64(99),
 	"${schema.spec.gateway}":            "10.99.0.1",
 	"${schema.spec.dhcpStart}":          "10.99.0.100",

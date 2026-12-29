@@ -1,0 +1,93 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: scene
+spec:
+  provider: home-assistant
+  crd:
+    group: automation.homeassistant.kbridge.io
+    version: v1alpha1
+    kind: Scene
+    immutable: [id]
+    schema:
+      type: object
+      required: [id, name, entities]
+      properties:
+        id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        icon:
+          type: string
+          pattern: '^[a-z0-9-]+:[a-z0-9-]+$'
+        # Each entity ID maps to a map that holds its state, as text, and its attributes.
+        entities:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: object
+            required: [state]
+            properties:
+              state:
+                type: string
+            x-kubernetes-preserve-unknown-fields: true
+  params:
+    scene: spec.id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/scene/config/{scene}
+          absentOn: [404]
+      # A scene written by hand may give a bare state, which YAML reads as a boolean for on and off.
+      observe: >-
+        {
+          "name": steps.get.body.?name.orValue(""),
+          ?"icon": steps.get.body.?icon,
+          "entities": steps.get.body.?entities.orValue({}).transformMap(k, v,
+            type(v) == map ? v : dyn({"state": type(v) == bool ? (v ? "on" : "off") : string(v)}))
+        }
+    create:
+      steps:
+        - method: POST
+          path: /config/scene/config/{scene}
+          body: '{"id": spec.id, "name": spec.name, "entities": spec.entities, ?"icon": spec.?icon}'
+      id: spec.id
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/scene/config/{scene}
+        # A write replaces the whole scene, so the update sends back the settings that the spec does not hold, such as metadata.
+        - method: POST
+          path: /config/scene/config/{scene}
+          body: >-
+            merge(steps.current.body,
+              {"id": spec.id, "name": spec.name, "entities": spec.entities, ?"icon": spec.?icon})
+    delete:
+      steps:
+        # Home Assistant answers 400 to the deletion of a missing scene.
+        - method: DELETE
+          path: /config/scene/config/{scene}
+          accept: [400, 404]
+  # Rendering a template changes nothing. GET /states would return every entity, and fails when a single one holds a value without a JSON form.
+  # A scene that an integration provides has no identifier.
+  discovery:
+    steps:
+      - name: list
+        method: POST
+        path: /template
+        body: >-
+          {"template": "{% set ns = namespace(found=[]) %}{% for s in states.scene if s.attributes.id is defined %}"
+            + "{% set ns.found = ns.found + [{'id': s.attributes.id | string, 'entity': s.object_id}] %}"
+            + "{% endfor %}{{ ns.found | to_json }}"}
+    items: steps.list.body
+    # An entity without a state cannot be described.
+    forProvider: >-
+      observed.name == "" || size(observed.entities) == 0 || observed.entities.exists(e, !("state" in observed.entities[e]))
+        ? dyn(null) : dyn(merge({"id": spec.id}, observed))
+    name: spec.entity

@@ -1,0 +1,20 @@
+# The identifier names the action script.good_night, which an automation can call.
+apiVersion: automation.homeassistant.kbridge.io/v1alpha1
+kind: Script
+metadata:
+  name: good-night
+  namespace: web
+spec:
+  providerConfigRef: home
+  forProvider:
+    id: good_night
+    alias: Good night
+    icon: mdi:weather-night
+    sequence:
+      - action: light.turn_off
+        target:
+          area_id: living_room
+      - delay: "00:00:30"
+      - action: lock.lock
+        target:
+          entity_id: lock.front_door

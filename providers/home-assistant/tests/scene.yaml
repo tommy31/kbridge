@@ -1,0 +1,73 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: scene
+spec:
+  resource: home-assistant/scene
+  endpoint: https://ha.example.internal/api
+  cases:
+    - name: create
+      operation: create
+      spec: {id: movie, name: Movie, entities: {light.living_room: {state: "on", brightness: 40}}}
+      calls:
+        - expect:
+            method: POST
+            path: /api/config/scene/config/movie
+            body: {id: movie, name: Movie, entities: {light.living_room: {state: "on", brightness: 40}}}
+          respond: {status: 200, body: {result: ok}}
+      want: {id: movie}
+
+    - name: read bare states as maps
+      operation: read
+      spec: {id: movie}
+      calls:
+        - expect: {method: GET, path: /api/config/scene/config/movie}
+          respond: {status: 200, body: {id: movie, name: Movie, entities: {light.a: true, light.b: "off", input_number.c: 3, light.d: {state: "on"}}}}
+      want:
+        observed:
+          name: Movie
+          entities: {light.a: {state: "on"}, light.b: {state: "off"}, input_number.c: {state: "3"}, light.d: {state: "on"}}
+
+    - name: read a missing scene
+      operation: read
+      spec: {id: movie}
+      calls:
+        - expect: {method: GET, path: /api/config/scene/config/movie}
+          respond: {status: 404, body: {message: Resource not found}}
+      want: {absent: true}
+
+    - name: sync keeps the metadata of the editor
+      operation: sync
+      spec: {id: movie, name: Movie, entities: {light.a: {state: "off"}}}
+      calls:
+        - expect: {method: GET, path: /api/config/scene/config/movie}
+          respond: {status: 200, body: &old {id: movie, name: Movie, entities: {light.a: {state: "on"}}, metadata: {light.a: {entity_only: true}}}}
+        - expect: {method: GET, path: /api/config/scene/config/movie}
+          respond: {status: 200, body: *old}
+        - expect: {method: POST, path: /api/config/scene/config/movie, body: &new {id: movie, name: Movie, entities: {light.a: {state: "off"}}, metadata: {light.a: {entity_only: true}}}}
+          respond: {status: 200, body: {result: ok}}
+        - expect: {method: GET, path: /api/config/scene/config/movie}
+          respond: {status: 200, body: *new}
+      want: {changed: [entities]}
+
+    - name: delete
+      operation: delete
+      spec: {id: movie}
+      id: movie
+      calls:
+        - expect: {method: DELETE, path: /api/config/scene/config/movie}
+          respond: {status: 200, body: {result: ok}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: POST, path: /api/template}
+          respond: {status: 200, body: [{id: "1700000000001", entity: soiree_film}]}
+        - expect: {method: GET, path: /api/config/scene/config/1700000000001}
+          respond: {status: 200, body: {id: "1700000000001", name: Soirée film, icon: mdi:movie, entities: {light.a: {state: "on"}}, metadata: {}}}
+      want:
+        discovered:
+          - id: "1700000000001"
+            name: soiree_film
+            forProvider: {id: "1700000000001", name: Soirée film, icon: mdi:movie, entities: {light.a: {state: "on"}}}

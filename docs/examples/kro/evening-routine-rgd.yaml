@@ -1,0 +1,53 @@
+# This EveningRoutine API creates a script that dims a light, and an automation that runs it every day at a given time.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: evening-routine
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: EveningRoutine
+    spec:
+      routine: string | required=true pattern="^[a-z][a-z0-9]{1,40}$" description="Identifier of the script and of the automation"
+      light: string | required=true pattern="^light[.]" description="Entity ID of the light"
+      at: string | required=true pattern="^[0-2][0-9]:[0-5][0-9]:00$" description="Time of the day"
+    status:
+      scriptId: ${script.metadata.annotations["kbridge.io/external-name"]}
+  resources:
+    - id: script
+      readyWhen:
+        - ${script.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: automation.homeassistant.kbridge.io/v1alpha1
+        kind: Script
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: home
+          forProvider:
+            id: ${schema.spec.routine}
+            alias: Evening routine ${schema.metadata.name}
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id: ${schema.spec.light}
+                data:
+                  brightness_pct: 30
+    - id: automation
+      template:
+        apiVersion: automation.homeassistant.kbridge.io/v1alpha1
+        kind: Automation
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: home
+          forProvider:
+            id: ${schema.spec.routine}
+            alias: Evening routine ${schema.metadata.name}
+            triggers:
+              - trigger: time
+                at: ${schema.spec.at}
+            actions:
+              - action: script.${script.metadata.annotations["kbridge.io/external-name"]}

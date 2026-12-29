@@ -1,0 +1,99 @@
+# Home Assistant automations, scripts and scenes
+
+The `home-assistant` provider manages the automations, scripts and scenes of a Home Assistant instance as `Automation`, `Script` and `Scene` resources of the group `automation.homeassistant.kbridge.io`. They stay editable in the interface, where kbridge detects a change as drift.
+
+The descriptors use the calls that the editors of the interface make (`/api/config/<kind>/config/<id>`). Home Assistant does not document them, so a release may change them. They follow the source code of Home Assistant 2026.12. Discovery and reads have run against a real instance of that release; creates, updates and deletes passed scripted test cases only.
+
+## Setup
+
+Create the Secret, then the `ProviderConfig` that names it. The token is a long-lived access token of an **administrator**, created in the user profile under *Security > Long-lived access tokens*: the other users cannot reach these calls.
+
+```bash
+# The long-lived token goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
+read -rs HA_TOKEN
+printf '%s' "$HA_TOKEN" | kubectl -n kbridge create secret generic home-assistant-token --from-file=token=/dev/stdin
+unset HA_TOKEN
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The endpoint is the HTTPS address of Home Assistant followed by /api.
+# The long-lived access token comes from the Secret kbridge/home-assistant-token (key token).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: home
+spec:
+  provider: home-assistant
+  allowedNamespaces: [web]
+  endpoint: https://home-assistant.example.internal/api
+  credentials:
+    source: Secret
+    secretRef:
+      name: home-assistant-token
+```
+
+## Prerequisites
+
+- HTTPS in front of Home Assistant, such as an Ingress: kbridge never sends a token over plain HTTP. [Self-hosted APIs](operating.md#self-hosted-apis) covers a self-signed certificate.
+- `default_config` or `config` in `configuration.yaml`, which serves the editors.
+- The default includes: `automation: !include automations.yaml`, `script: !include scripts.yaml` and `scene: !include scenes.yaml`. An automation written elsewhere, such as in a package, is out of reach.
+
+## Automation fields
+
+| Field | Required | Mutable | Description |
+|---|---|---|---|
+| `id` | yes | no | Identifier, and external name of the resource. The interface uses a timestamp; any text such as `porch_light` works. |
+| `alias` | yes | yes | Name shown in the interface. |
+| `description` | no | yes | Free text. |
+| `mode`, `max` | no | yes | `single`, `restart`, `queued` or `parallel`, and the number of runs of the last two. |
+| `triggers`, `conditions`, `actions` | `triggers` and `actions`, unless `useBlueprint` | yes | Lists in the shape that the YAML mode of the editor shows. |
+| `variables` | no | yes | Variables of the automation. |
+| `useBlueprint` | no | yes | `path` of a blueprint and its `input`, in place of the three lists. |
+
+## Script fields
+
+`id`, `alias`, `description`, `mode`, `max`, `variables` and `useBlueprint` are those of an automation. The `id` holds lowercase letters, digits and underscores, and names the action `script.<id>`.
+
+| Field | Required | Mutable | Description |
+|---|---|---|---|
+| `sequence` | unless `useBlueprint` | yes | Actions, in the shape that the YAML mode of the editor shows. |
+| `icon` | no | yes | Icon, such as `mdi:weather-night`. |
+| `fields` | no | yes | Parameters of the script. |
+
+## Scene fields
+
+| Field | Required | Mutable | Description |
+|---|---|---|---|
+| `id` | yes | no | Identifier, and external name of the resource. |
+| `name` | yes | yes | Name shown in the interface. |
+| `icon` | no | yes | Icon. |
+| `entities` | yes | yes | Map of entity IDs to a `state`, as quoted text, and attributes such as `brightness`. |
+
+## Behaviour to expect
+
+- A field left out is not managed. On an update, kbridge reads the object first and sends back the settings that the spec does not hold.
+- Home Assistant keeps the text it receives, so kbridge compares the lists as written. The interface may rewrite one when you save it, for example `platform` to `trigger`: kbridge then reports drift, or restores its own form.
+- Home Assistant checks an automation before it stores it. A refused one leaves the resource with `Synced=False` and the message of Home Assistant.
+- The specs are plain text in Kubernetes. Keep secrets out of them: `!secret` does not work in a resource.
+- kbridge does not turn an automation on or off, which is a state and not a setting.
+
+## Not managed
+
+Devices, entities, areas, labels and helpers such as `input_boolean` are out of reach. Home Assistant changes them through its WebSocket API only, which kbridge does not speak.
+
+A device could not be created from a resource in any case: its integration adds it, often after a pairing or a login. An automation, a script or a scene can still use the devices and entities that exist, by `device_id` or `entity_id`.
+
+## Existing objects
+
+[Discovery](discovery.md) creates the resources of the objects that the editors reach. It leaves out a script whose entity ID was renamed, because its state no longer gives its identifier: set the `kbridge.io/external-name` annotation yourself.
+
+## Examples
+
+| File | Use |
+|---|---|
+| [`home-assistant-automation.yaml`](examples/home-assistant-automation.yaml) | A light turned on before sunset. |
+| [`home-assistant-script.yaml`](examples/home-assistant-script.yaml) | A script that turns the lights off and locks the door. |
+| [`home-assistant-scene.yaml`](examples/home-assistant-scene.yaml) | A scene of two lights. |
+| [`kro/evening-routine-rgd.yaml`](examples/kro/evening-routine-rgd.yaml) | An `EveningRoutine` type: a script and the automation that runs it. |

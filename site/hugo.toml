@@ -55,6 +55,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "UniFi networks and firewall"
     summary = "VLANs, zones, policies and lists of a UniFi gateway, named instead of identified, and the choice of a drift policy."
   [[params.docs]]
+    file = "home-assistant"
+    title = "Home Assistant"
+    summary = "Automations, scripts and scenes: the token, the fields and the limits of the editor API."
+  [[params.docs]]
     file = "talos-cluster"
     title = "Full cluster with UniFi and Talos"
     summary = "A Kubernetes cluster from one kro resource: UniFi zone and VLAN, Proxmox VE guests and a Talos bootstrap Job."
@@ -80,6 +84,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     category = "UniFi"
     secret = "examples/secret-unifi.sh"
     config = "examples/providerconfig-unifi.yaml"
+
+  [[params.setups]]
+    category = "Home Assistant"
+    secret = "examples/secret-home-assistant.sh"
+    config = "examples/providerconfig-home-assistant.yaml"
 
   # The home page shows these resources, grouped by category in order of first appearance; paths are relative to the mounted assets.
   [[params.providers]]
@@ -192,6 +201,36 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "API key header"
     encoding = "JSON"
     calls = "One call per operation; UniFi assigns the list ID"
+  [[params.providers]]
+    id = "ha-automation"
+    category = "Home Assistant"
+    name = "Automation"
+    descriptor = "providers/home-assistant/automation.yaml"
+    example = "examples/home-assistant-automation.yaml"
+    kro = "examples/kro/evening-routine-rgd.yaml"
+    auth = "Long-lived token"
+    encoding = "JSON"
+    calls = "One call per operation; a read before each update, which sends back the unmanaged settings"
+  [[params.providers]]
+    id = "ha-script"
+    category = "Home Assistant"
+    name = "Script"
+    descriptor = "providers/home-assistant/script.yaml"
+    example = "examples/home-assistant-script.yaml"
+    kro = "examples/kro/evening-routine-rgd.yaml"
+    auth = "Long-lived token"
+    encoding = "JSON"
+    calls = "One call per operation; a read before each update"
+  [[params.providers]]
+    id = "ha-scene"
+    category = "Home Assistant"
+    name = "Scene"
+    descriptor = "providers/home-assistant/scene.yaml"
+    example = "examples/home-assistant-scene.yaml"
+    kro = "examples/kro/evening-routine-rgd.yaml"
+    auth = "Long-lived token"
+    encoding = "JSON"
+    calls = "One call per operation; a read before each update"
 
 [markup]
   [markup.highlight]

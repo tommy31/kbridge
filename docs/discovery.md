@@ -95,6 +95,16 @@ Two cases need you:
 - Two objects can give the same resource name. The first gets the resource; the log names the second. Write its resource yourself under another name, or leave the object out.
 - A resource whose create was [interrupted](operating.md#interrupted-creates) may be any object without a resource, when the provider assigns the identifiers. The objects of that kind then wait, and the error names the resource. Settle it as that section says; the next pass takes the objects over.
 
+## Take over a later change
+
+With the default `Alert`, kbridge does not write an external change into the spec: an object changed in the provider after its discovery leaves the resource with `Synced=False`, reason `Drifted`, and `status.atProvider` holds the current values. To accept the change, either edit the spec to match, or let discovery write it again:
+
+1. Check that the resource still has `deletionPolicy: Orphan`. With `Delete`, the next step deletes the external object.
+2. Delete the resource.
+3. In `Continuous` mode, the next pass creates it again with the current values. In `Once` mode, delete the `Job` to ask for a pass.
+
+A resource that comes from Git is different: change it there.
+
 ## Leave an object out
 
 When you delete a discovered resource, its object still exists, so the next pass creates the resource again. To leave the object out for good, read its identifier before you delete the resource, and add it to `exclude`:
@@ -143,10 +153,12 @@ The credentials need the right to list the objects, in addition to what the reso
 | `unifi/network` | Networks that the gateway does not manage. Only the DHCP mode is taken over, not the other DHCP settings. | None. |
 | `unifi/firewall-zone`, `unifi/traffic-matching-list` | Nothing more than the line below. | None. |
 | `unifi/firewall-policy` | Policies with a protocol or a filter that the kind cannot express. | None. |
+| `home-assistant/automation`, `home-assistant/scene` | Objects that the editors of the interface cannot reach, such as those of a package. | None. |
+| `home-assistant/script` | The same, and the scripts whose entity ID was renamed. | None. |
 | Every `unifi` resource | Objects that UniFi defines itself; objects after the first 200. | None. |
 
 `cloudflare/secrets-store-secret` has no discovery: the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.
 
-Discovery of virtual machines and storages has listed a real Proxmox VE cluster. For AWS, Cloudflare and UniFi it passed scripted test cases only: preview the result before you turn it on.
+Discovery has listed the virtual machines and storages of a real Proxmox VE cluster, and the automations, scripts and scenes of a real Home Assistant instance. For the other resources it passed scripted test cases only: preview the result before you turn it on.
 
 To add discovery to a descriptor, see the [descriptor reference](descriptor-reference.md#discovery).

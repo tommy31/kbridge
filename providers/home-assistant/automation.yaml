@@ -1,0 +1,159 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: automation
+spec:
+  provider: home-assistant
+  crd:
+    group: automation.homeassistant.kbridge.io
+    version: v1alpha1
+    kind: Automation
+    immutable: [id]
+    schema:
+      type: object
+      required: [id, alias]
+      # A blueprint gives the lists itself. Validation rules cannot read lists of any item, hence oneOf.
+      oneOf:
+        - required: [triggers, actions]
+          not:
+            required: [useBlueprint]
+        - required: [useBlueprint]
+          not:
+            anyOf:
+              - required: [triggers]
+              - required: [conditions]
+              - required: [actions]
+      properties:
+        # The interface assigns a timestamp to its own automations; any stable text works.
+        id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+        alias:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+        mode:
+          type: string
+          enum: [single, restart, queued, parallel]
+        max:
+          type: integer
+          minimum: 2
+        # These lists have the shape that the YAML mode of the automation editor shows. An item can be a template, as plain text.
+        triggers:
+          type: array
+          items:
+            x-kubernetes-preserve-unknown-fields: true
+        conditions:
+          type: array
+          items:
+            x-kubernetes-preserve-unknown-fields: true
+        actions:
+          type: array
+          items:
+            x-kubernetes-preserve-unknown-fields: true
+        variables:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+        useBlueprint:
+          type: object
+          required: [path]
+          properties:
+            path:
+              type: string
+              minLength: 1
+            input:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+  params:
+    automation: spec.id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/automation/config/{automation}
+          absentOn: [404]
+      # Home Assistant returns an automation as it was written, so an old one still has the singular keys.
+      observe: >-
+        {
+          "alias": steps.get.body.?alias.orValue(""),
+          "description": steps.get.body.?description.orValue(""),
+          "mode": steps.get.body.?mode.orValue("single"),
+          ?"max": steps.get.body.?max,
+          ?"triggers": steps.get.body.?triggers.or(steps.get.body.?trigger).optMap(t, toList(t)),
+          ?"conditions": "use_blueprint" in steps.get.body ? optional.none()
+            : optional.of(toList(steps.get.body.?conditions.or(steps.get.body.?condition).orValue([]))),
+          ?"actions": steps.get.body.?actions.or(steps.get.body.?action).optMap(a, toList(a)),
+          ?"variables": steps.get.body.?variables,
+          ?"useBlueprint": steps.get.body.?use_blueprint
+        }
+    create:
+      steps:
+        - method: POST
+          path: /config/automation/config/{automation}
+          body: >-
+            {
+              "id": spec.id,
+              "alias": spec.alias,
+              "description": spec.?description.orValue(""),
+              "mode": spec.?mode.orValue("single"),
+              ?"max": spec.?max,
+              ?"variables": spec.?variables,
+              ?"triggers": spec.?triggers,
+              ?"conditions": has(spec.useBlueprint) ? optional.none() : optional.of(spec.?conditions.orValue([])),
+              ?"actions": spec.?actions,
+              ?"use_blueprint": spec.?useBlueprint
+            }
+      id: spec.id
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/automation/config/{automation}
+        # A write replaces the whole automation, so the update sends back the settings that the spec does not hold, such as trace.
+        - method: POST
+          path: /config/automation/config/{automation}
+          body: >-
+            merge(
+              steps.current.body.transformMapEntry(k, v,
+                k in ["trigger", "action"]
+                || (k == "condition" && (has(spec.conditions) || has(spec.useBlueprint)))
+                || (has(spec.useBlueprint) && k in ["triggers", "conditions", "actions"])
+                || (!has(spec.useBlueprint) && k == "use_blueprint") ? {} : {k: v}),
+              {
+                "id": spec.id,
+                "alias": spec.alias,
+                ?"description": spec.?description,
+                ?"mode": spec.?mode,
+                ?"max": spec.?max,
+                ?"variables": spec.?variables,
+                ?"triggers": spec.?triggers,
+                ?"conditions": spec.?conditions,
+                ?"actions": spec.?actions,
+                ?"use_blueprint": spec.?useBlueprint
+              })
+    delete:
+      steps:
+        # Home Assistant answers 400 to the deletion of a missing automation.
+        - method: DELETE
+          path: /config/automation/config/{automation}
+          accept: [400, 404]
+  # Rendering a template changes nothing. GET /states would return every entity, and fails when a single one holds a value without a JSON form.
+  # An automation written elsewhere than in automations.yaml reads as absent, and is left out.
+  discovery:
+    steps:
+      - name: list
+        method: POST
+        path: /template
+        body: >-
+          {"template": "{% set ns = namespace(found=[]) %}{% for s in states.automation if s.attributes.id is defined %}"
+            + "{% set ns.found = ns.found + [{'id': s.attributes.id | string, 'entity': s.object_id}] %}"
+            + "{% endfor %}{{ ns.found | to_json }}"}
+    items: steps.list.body
+    forProvider: >-
+      observed.alias == "" || !("useBlueprint" in observed || ("triggers" in observed && "actions" in observed)) ? dyn(null)
+        : dyn(merge({"id": spec.id}, observed.transformMapEntry(k, v, k == "description" && string(v) == "" ? {} : {k: v})))
+    # The entity ID is already plain ASCII, unlike the alias.
+    name: spec.entity
