@@ -7,6 +7,15 @@ metadata:
   name: kbridge-ui
 rules:
 - apiGroups:
+  - automation.homeassistant.kbridge.io
+  resources:
+  - automations
+  - scenes
+  - scripts
+  verbs:
+  - get
+  - list
+- apiGroups:
   - compute.proxmox.kbridge.io
   resources:
   - virtualmachines
