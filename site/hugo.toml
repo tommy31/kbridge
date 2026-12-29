@@ -59,10 +59,6 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Home Assistant"
     summary = "Automations, scripts and scenes: the token, the fields and the limits of the editor API."
   [[params.docs]]
-    file = "truenas"
-    title = "TrueNAS"
-    summary = "Datasets, NFS and SMB shares and snapshot tasks, and what deleting a dataset does."
-  [[params.docs]]
     file = "talos-cluster"
     title = "Full cluster with UniFi and Talos"
     summary = "A Kubernetes cluster from one kro resource: UniFi zone and VLAN, Proxmox VE guests and a Talos bootstrap Job."
@@ -93,10 +89,6 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     category = "Home Assistant"
     secret = "examples/secret-home-assistant.sh"
     config = "examples/providerconfig-home-assistant.yaml"
-  [[params.setups]]
-    category = "TrueNAS"
-    secret = "examples/secret-truenas.sh"
-    config = "examples/providerconfig-truenas.yaml"
 
   # The home page shows these resources, grouped by category in order of first appearance; paths are relative to the mounted assets.
   [[params.providers]]
@@ -239,46 +231,6 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "Long-lived token"
     encoding = "JSON"
     calls = "One call per operation; a read before each update"
-  [[params.providers]]
-    id = "truenas-dataset"
-    category = "TrueNAS"
-    name = "Dataset"
-    descriptor = "providers/truenas/dataset.yaml"
-    example = "examples/truenas-dataset.yaml"
-    kro = "examples/kro/nas-share-rgd.yaml"
-    auth = "API key"
-    encoding = "JSON"
-    calls = "One call per write; a delete needs allowDestroy in the spec"
-  [[params.providers]]
-    id = "truenas-nfs"
-    category = "TrueNAS"
-    name = "NFS share"
-    descriptor = "providers/truenas/nfs-share.yaml"
-    example = "examples/truenas-nfs-share.yaml"
-    kro = "examples/kro/nas-share-rgd.yaml"
-    auth = "API key"
-    encoding = "JSON"
-    calls = "One call per write; TrueNAS assigns the share ID"
-  [[params.providers]]
-    id = "truenas-smb"
-    category = "TrueNAS"
-    name = "SMB share"
-    descriptor = "providers/truenas/smb-share.yaml"
-    example = "examples/truenas-smb-share.yaml"
-    kro = "examples/kro/nas-share-rgd.yaml"
-    auth = "API key"
-    encoding = "JSON"
-    calls = "One call per write; TrueNAS assigns the share ID"
-  [[params.providers]]
-    id = "truenas-snapshot"
-    category = "TrueNAS"
-    name = "Snapshot task"
-    descriptor = "providers/truenas/snapshot-task.yaml"
-    example = "examples/truenas-snapshot-task.yaml"
-    kro = "examples/kro/nas-share-rgd.yaml"
-    auth = "API key"
-    encoding = "JSON"
-    calls = "A read before each update, which sends back the rest of the schedule"
 
 [markup]
   [markup.highlight]

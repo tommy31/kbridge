@@ -1063,7 +1063,7 @@ func TestDocExamples(t *testing.T) {
 // TestProviderSchemas checks the rules of the CRDs that only the API server evaluates.
 func TestProviderSchemas(t *testing.T) {
 	requireEnv(t)
-	const ha, nas = "automation.homeassistant.kbridge.io", "storage.truenas.kbridge.io"
+	const ha = "automation.homeassistant.kbridge.io"
 	list := []any{map[string]any{"trigger": "sun"}, "{{ true }}"}
 	blueprint := map[string]any{"path": "a.yaml", "input": map[string]any{"wait": int64(5)}}
 	tests := []struct {
@@ -1078,11 +1078,6 @@ func TestProviderSchemas(t *testing.T) {
 		{"blueprint with conditions", ha, "Automation", map[string]any{"id": "a", "alias": "A", "conditions": list, "useBlueprint": blueprint}, "oneOf"},
 		{"script", ha, "Script", map[string]any{"id": "good_night", "alias": "A", "sequence": list}, ""},
 		{"script with a reserved identifier", ha, "Script", map[string]any{"id": "reload", "alias": "A", "sequence": list}, "reserves"},
-		{"dataset", nas, "Dataset", map[string]any{"name": "tank/Media files/a", "quota": int64(0)}, ""},
-		{"pool", nas, "Dataset", map[string]any{"name": "tank"}, ""},
-		{"pool to destroy", nas, "Dataset", map[string]any{"name": "tank", "allowDestroy": true}, "cannot be destroyed"},
-		{"dataset with a trailing slash", nas, "Dataset", map[string]any{"name": "tank/a/"}, "name"},
-		{"small quota", nas, "Dataset", map[string]any{"name": "tank/a", "quota": int64(1024)}, "at least 1 GiB"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1118,10 +1113,7 @@ var kroSamples = map[string]any{
 	"${schema.spec.routine}":       "evening",
 	"${schema.spec.light}":         "light.living_room",
 	"${schema.spec.at}":            "21:30:00",
-	"${schema.spec.dataset}":       "tank/media",
-	"${schema.spec.network}":       "192.168.10.0/24",
-	`${script.metadata.annotations["kbridge.io/external-name"]}`:  "evening",
-	`${dataset.metadata.annotations["kbridge.io/external-name"]}`: "tank/media",
+	`${script.metadata.annotations["kbridge.io/external-name"]}`: "evening",
 	"${schema.spec.vlanId}":             int64(99),
 	"${schema.spec.gateway}":            "10.99.0.1",
 	"${schema.spec.dhcpStart}":          "10.99.0.100",

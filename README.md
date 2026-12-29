@@ -6,7 +6,7 @@ Documentation: [kbridge.no-sla.site](https://kbridge.no-sla.site).
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO and an empty disk: created, updated, reverted after a change in the web interface, and deleted. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete. The Home Assistant descriptors have listed and read the objects of a real instance, and the TrueNAS dataset descriptor has adopted datasets of a real system; their creates, updates and deletes passed scripted test cases only.
+Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO and an empty disk: created, updated, reverted after a change in the web interface, and deleted. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete. The Home Assistant descriptors have listed and read the objects of a real instance; their creates, updates and deletes passed scripted test cases only.
 
 ## How it works
 
@@ -36,16 +36,12 @@ home-assistant/scene             Scene.automation.homeassistant.kbridge.io/v1alp
 home-assistant/script            Script.automation.homeassistant.kbridge.io/v1alpha1
 proxmox/storage                  Storage.storage.proxmox.kbridge.io/v1alpha1
 proxmox/virtual-machine          VirtualMachine.compute.proxmox.kbridge.io/v1alpha1
-truenas/dataset                  Dataset.storage.truenas.kbridge.io/v1alpha1
-truenas/nfs-share                NFSShare.sharing.truenas.kbridge.io/v1alpha1
-truenas/smb-share                SMBShare.sharing.truenas.kbridge.io/v1alpha1
-truenas/snapshot-task            SnapshotTask.storage.truenas.kbridge.io/v1alpha1
 unifi/dns-record                 Record.dns.unifi.kbridge.io/v1alpha1
 unifi/firewall-policy            Policy.firewall.unifi.kbridge.io/v1alpha1
 unifi/firewall-zone              Zone.firewall.unifi.kbridge.io/v1alpha1
 unifi/network                    Network.network.unifi.kbridge.io/v1alpha1
 unifi/traffic-matching-list      TrafficMatchingList.firewall.unifi.kbridge.io/v1alpha1
-18 resource(s) valid
+14 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file:
@@ -83,7 +79,7 @@ kubectl apply -f docs/examples/s3-bucket.yaml
 kubectl -n web get buckets.s3.aws.kbridge.io
 ```
 
-`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2, Proxmox VE, UniFi, Home Assistant and TrueNAS equivalents. The last four are self-hosted: see [Self-hosted APIs](docs/operating.md#self-hosted-apis) first. The test suite validates every example against the generated CRDs.
+`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2, Proxmox VE, UniFi and Home Assistant equivalents. The last three are self-hosted: see [Self-hosted APIs](docs/operating.md#self-hosted-apis) first. The test suite validates every example against the generated CRDs.
 
 ## Commands
 
@@ -215,7 +211,6 @@ unifi-home   unifi      https://192.0.2.1/api   web,arr      Continuous   True  
 - [UniFi DNS records](docs/unifi-dns.md): API key, site, record fields and identifiers on a UniFi gateway such as a UDM Pro.
 - [UniFi networks and firewall](docs/unifi-network.md): VLANs, zones, policies and lists of a UniFi gateway, named instead of identified, and the choice of a drift policy.
 - [Home Assistant](docs/home-assistant.md): automations, scripts and scenes, with the token, the fields and the limits of the editor API.
-- [TrueNAS](docs/truenas.md): datasets, NFS and SMB shares and snapshot tasks, and what deleting a dataset does.
 - [Composing with kro](docs/composing-with-kro.md): group kbridge resources into one API, pass outputs between them and order their creation.
 
 ## Development
