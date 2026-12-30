@@ -1,0 +1,183 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: import-list
+spec:
+  provider: sonarr
+  crd:
+    group: integration.sonarr.kbridge.io
+    version: v1alpha1
+    kind: ImportList
+    # The settings of one implementation mean nothing to another.
+    immutable: [implementation, configContract]
+    schema:
+      type: object
+      required: [name, implementation, configContract, rootFolder, qualityProfile]
+      properties:
+        # Unique among the objects of this kind.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # Name of the implementation, such as TraktUserImport or PlexImport, with its configContract, as /importlist/schema lists them.
+        implementation:
+          type: string
+          minLength: 1
+          maxLength: 64
+        configContract:
+          type: string
+          minLength: 1
+          maxLength: 64
+        # Path of the root folder that takes what the list adds.
+        rootFolder:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        # Name of the quality profile given to what the list adds.
+        qualityProfile:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # The list adds what it finds, and searches for it, unless the spec turns these off at creation.
+        enableAutomaticAdd:
+          type: boolean
+        searchForMissingEpisodes:
+          type: boolean
+        # Episodes monitored in a series that the list adds. Default at creation: all.
+        shouldMonitor:
+          type: string
+          enum: [all, future, missing, existing, firstSeason, lastSeason, latestSeason, pilot, recent, monitorSpecials, unmonitorSpecials, none, skip]
+        monitorNewItems:
+          type: string
+          enum: [all, none]
+        seriesType:
+          type: string
+          enum: [standard, daily, anime]
+        seasonFolder:
+          type: boolean
+        # Settings of the implementation, under the names that /importlist/schema lists. Those left out keep their value.
+        # A setting that the API never returns is given through the field of its name that ends in SecretRef.
+        settings:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+        # Labels of tags.
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+  # Each one sets the setting of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  secretRefs: [apiKeySecretRef, authTokenSecretRef, accessTokenSecretRef, refreshTokenSecretRef]
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /importlist/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+      # The settings read are those of the spec, or all of them for a discovery. A masked value cannot be compared: the one of the spec stands for it.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "implementation": steps.get.body.implementation,
+          "configContract": steps.get.body.configContract,
+          "rootFolder": steps.get.body.rootFolderPath,
+          "enableAutomaticAdd": steps.get.body.enableAutomaticAdd,
+          "searchForMissingEpisodes": steps.get.body.searchForMissingEpisodes,
+          "shouldMonitor": steps.get.body.shouldMonitor,
+          "monitorNewItems": steps.get.body.monitorNewItems,
+          "seriesType": steps.get.body.seriesType,
+          "seasonFolder": steps.get.body.seasonFolder,
+          "qualityProfile": steps.profiles.body.transformMapEntry(i, x, {x.id: x.name})[steps.get.body.qualityProfileId],
+          "settings": steps.get.body.fields
+            .filter(f, has(spec.settings) ? f.name in spec.settings : !(f.?privacy.orValue("normal") in ["apiKey", "password"]) && f.?value.orValue(null) != null)
+            .transformMapEntry(i, f, {f.name: f.?privacy.orValue("normal") in ["apiKey", "password"] ? spec.settings[f.name] : f.?value.orValue(null)}),
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct()
+        }
+    create:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+        # An unknown name fails its lookup, which names it in the error. The application tests an enabled object before it saves it.
+        - name: create
+          method: POST
+          path: /importlist
+          body: >-
+            {
+              "name": spec.name,
+              "implementation": spec.implementation,
+              "configContract": spec.configContract,
+              "rootFolderPath": spec.rootFolder,
+              "enableAutomaticAdd": spec.?enableAutomaticAdd.orValue(true),
+              "searchForMissingEpisodes": spec.?searchForMissingEpisodes.orValue(true),
+              "shouldMonitor": spec.?shouldMonitor.orValue("all"),
+              "monitorNewItems": spec.?monitorNewItems.orValue("all"),
+              "seriesType": spec.?seriesType.orValue("standard"),
+              "seasonFolder": spec.?seasonFolder.orValue(true),
+              "qualityProfileId": steps.profiles.body.transformMapEntry(i, x, {x.name: x.id})[spec.qualityProfile],
+              "tags": spec.?tags.orValue([]).map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]),
+              "fields": spec.?settings.orValue({}).map(k, k).sort().map(k, {"name": k, "value": spec.settings[k]})
+                + secrets.map(k, k).sort().map(k, {"name": k.replace("SecretRef", ""), "value": dyn(secrets[k])})
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+        - name: current
+          method: GET
+          path: /importlist/{id}
+        # The API replaces the whole object, so what the spec does not hold is sent back. A setting that the implementation does not have fails the lookup, which names it in the error.
+        - method: PUT
+          path: /importlist/{id}
+          body: >-
+            merge(steps.current.body, {
+              "name": spec.name,
+              "rootFolderPath": spec.rootFolder,
+              ?"enableAutomaticAdd": spec.?enableAutomaticAdd,
+              ?"searchForMissingEpisodes": spec.?searchForMissingEpisodes,
+              ?"shouldMonitor": spec.?shouldMonitor,
+              ?"monitorNewItems": spec.?monitorNewItems,
+              ?"seriesType": spec.?seriesType,
+              ?"seasonFolder": spec.?seasonFolder,
+              "qualityProfileId": steps.profiles.body.transformMapEntry(i, x, {x.name: x.id})[spec.qualityProfile],
+              ?"tags": spec.?tags.optMap(ls, ls.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l])),
+              "fields": (spec.?settings.orValue({}).map(k, k) + secrets.map(k, k.replace("SecretRef", "")))
+                  .exists(n, !steps.current.body.fields.exists(f, f.name == n))
+                ? {"": [dyn({})]}["unknown settings: " + (spec.?settings.orValue({}).map(k, k) + secrets.map(k, k.replace("SecretRef", "")))
+                    .filter(n, !steps.current.body.fields.exists(f, f.name == n)).join(", ")]
+                : steps.current.body.fields.map(f,
+                    f.name in spec.?settings.orValue({}) ? merge(f, {"value": spec.settings[f.name]})
+                    : (f.name + "SecretRef") in secrets ? merge(f, {"value": secrets[f.name + "SecretRef"]})
+                    : f)
+            })
+    delete:
+      steps:
+        - method: DELETE
+          path: /importlist/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /importlist
+    items: 'steps.list.body.map(x, {"importListId": string(x.id)})'
+    id: spec.importListId
+    forProvider: 'observed'
+    name: observed.name

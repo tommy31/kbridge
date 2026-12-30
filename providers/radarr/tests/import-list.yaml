@@ -1,0 +1,145 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: import-list
+spec:
+  resource: radarr/import-list
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {"name": "Radarr 4K", "implementation": "RadarrImport", "configContract": "RadarrSettings", "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "settings": {"baseUrl": "https://radarr-4k.example.internal"}, "apiKeySecretRef": {"name": "other", "key": "apiKey"}}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{"id": 1, "label": "kids"}, {"id": 2, "label": "anime"}]}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: &profiles [{"id": 1, "name": "HD-1080p"}, {"id": 2, "name": "Ultra-HD"}]}
+        - expect: {method: POST, path: /api/v3/importlist, body: {"name": "Radarr 4K", "implementation": "RadarrImport", "configContract": "RadarrSettings", "rootFolderPath": "/data/movies", "qualityProfileId": 1, "enabled": true, "enableAuto": true, "monitor": "movieOnly", "searchOnAdd": true, "minimumAvailability": "released", "tags": [], "fields": [{"name": "baseUrl", "value": "https://radarr-4k.example.internal"}, {"name": "apiKey", "value": "dummy-value"}]}}
+          respond: {status: 201, body: &object {"id": 6, "name": "Radarr 4K", "fields": [{"name": "baseUrl", "value": "https://radarr-4k.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "profileIds", "value": [], "type": "textbox", "privacy": "normal"}, {"name": "tagIds", "value": [], "type": "textbox", "privacy": "normal"}], "implementationName": "Radarr", "implementation": "RadarrImport", "configContract": "RadarrSettings", "tags": [], "enabled": true, "enableAuto": true, "monitor": "movieOnly", "searchOnAdd": true, "minimumAvailability": "released", "rootFolderPath": "/data/movies", "qualityProfileId": 1, "listType": "program", "listOrder": 0, "minRefreshInterval": "00:05:00"}}
+      want: {id: "6"}
+
+    - name: create refuses a name that exists
+      operation: create
+      spec: *spec
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: POST, path: /api/v3/importlist}
+          respond: {status: 400, body: [{"propertyName": "Name", "errorMessage": "Should be unique", "severity": "error"}]}
+      want: {error: "Name: Should be unique"}
+
+    - name: create names a tag that does not exist
+      operation: create
+      spec: {"name": "Radarr 4K", "implementation": "RadarrImport", "configContract": "RadarrSettings", "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "settings": {"baseUrl": "https://radarr-4k.example.internal"}, "apiKeySecretRef": {"name": "other", "key": "apiKey"}, "tags": ["missing"]}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want: {error: missing}
+
+    - name: read
+      operation: read
+      id: "6"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/importlist/6}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want:
+        observed: &observed {"name": "Radarr 4K", "implementation": "RadarrImport", "configContract": "RadarrSettings", "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "enabled": true, "enableAuto": true, "monitor": "movieOnly", "searchOnAdd": true, "minimumAvailability": "released", "settings": {"baseUrl": "https://radarr-4k.example.internal"}, "tags": []}
+
+    - name: read a missing object
+      operation: read
+      id: "6"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/importlist/6}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "6"
+      spec: &syncSpec {"name": "Radarr 4K", "implementation": "RadarrImport", "configContract": "RadarrSettings", "rootFolder": "/data/movies", "qualityProfile": "Ultra-HD", "settings": {"baseUrl": "https://radarr-4k.example.internal", "profileIds": [4]}, "apiKeySecretRef": {"name": "other", "key": "apiKey"}, "searchOnAdd": false}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/importlist/6}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/importlist/6}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/importlist/6, body: {"id": 6, "name": "Radarr 4K", "fields": [{"name": "baseUrl", "value": "https://radarr-4k.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "dummy-value", "type": "textbox", "privacy": "apiKey"}, {"name": "profileIds", "value": [4], "type": "textbox", "privacy": "normal"}, {"name": "tagIds", "value": [], "type": "textbox", "privacy": "normal"}], "implementationName": "Radarr", "implementation": "RadarrImport", "configContract": "RadarrSettings", "tags": [], "enabled": true, "enableAuto": true, "monitor": "movieOnly", "searchOnAdd": false, "minimumAvailability": "released", "rootFolderPath": "/data/movies", "qualityProfileId": 2, "listType": "program", "listOrder": 0, "minRefreshInterval": "00:05:00"}}
+          respond: {status: 202, body: &updated {"id": 6, "name": "Radarr 4K", "fields": [{"name": "baseUrl", "value": "https://radarr-4k.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "profileIds", "value": [4], "type": "textbox", "privacy": "normal"}, {"name": "tagIds", "value": [], "type": "textbox", "privacy": "normal"}], "implementationName": "Radarr", "implementation": "RadarrImport", "configContract": "RadarrSettings", "tags": [], "enabled": true, "enableAuto": true, "monitor": "movieOnly", "searchOnAdd": false, "minimumAvailability": "released", "rootFolderPath": "/data/movies", "qualityProfileId": 2, "listType": "program", "listOrder": 0, "minRefreshInterval": "00:05:00"}}
+        - expect: {method: GET, path: /api/v3/importlist/6}
+          respond: {status: 200, body: *updated}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want: {changed: ["qualityProfile", "searchOnAdd", "settings"]}
+
+    - name: update refuses a setting that the implementation does not have
+      operation: update
+      id: "6"
+      spec: {"name": "Radarr 4K", "implementation": "RadarrImport", "configContract": "RadarrSettings", "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "settings": {"baseUrl": "https://radarr-4k.example.internal", "nope": 1}, "apiKeySecretRef": {"name": "other", "key": "apiKey"}}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      changed: [settings]
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/importlist/6}
+          respond: {status: 200, body: *object}
+      want: {error: "unknown settings: nope"}
+
+    - name: delete
+      operation: delete
+      id: "6"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/importlist/6}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "6"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/importlist/6}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/importlist}
+          respond: {status: 200, body: [{"id": 6, "name": "Radarr 4K", "fields": [{"name": "baseUrl", "value": "https://radarr-4k.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "profileIds", "value": [], "type": "textbox", "privacy": "normal"}, {"name": "tagIds", "value": [], "type": "textbox", "privacy": "normal"}], "implementationName": "Radarr", "implementation": "RadarrImport", "configContract": "RadarrSettings", "tags": [], "enabled": true, "enableAuto": true, "monitor": "movieOnly", "searchOnAdd": true, "minimumAvailability": "released", "rootFolderPath": "/data/movies", "qualityProfileId": 1, "listType": "program", "listOrder": 0, "minRefreshInterval": "00:05:00"}]}
+        - expect: {method: GET, path: /api/v3/importlist/6}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want:
+        discovered:
+          - id: "6"
+            name: "Radarr 4K"
+            forProvider: {"name": "Radarr 4K", "implementation": "RadarrImport", "configContract": "RadarrSettings", "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "enabled": true, "enableAuto": true, "monitor": "movieOnly", "searchOnAdd": true, "minimumAvailability": "released", "settings": {"baseUrl": "https://radarr-4k.example.internal", "profileIds": [], "tagIds": []}, "tags": []}

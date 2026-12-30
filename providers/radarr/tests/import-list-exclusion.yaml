@@ -1,0 +1,86 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: import-list-exclusion
+spec:
+  resource: radarr/import-list-exclusion
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {tmdbId: 949, movieTitle: Heat, movieYear: 1995}
+      calls:
+        - expect: {method: POST, path: /api/v3/exclusions, body: {tmdbId: 949, movieTitle: Heat, movieYear: 1995}}
+          respond: {status: 201, body: &object {id: 4, tmdbId: 949, movieTitle: Heat, movieYear: 1995}}
+      want: {id: "4"}
+
+    - name: create refuses a movie that is already excluded
+      operation: create
+      spec: *spec
+      calls:
+        - expect: {method: POST, path: /api/v3/exclusions}
+          respond: {status: 400, body: [{propertyName: TmdbId, errorMessage: This exclusion has already been added, severity: error}]}
+      want: {error: "TmdbId: This exclusion has already been added"}
+
+    - name: read
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/exclusions/4}
+          respond: {status: 200, body: *object}
+      want:
+        observed: {tmdbId: 949, movieTitle: Heat, movieYear: 1995}
+
+    - name: read a missing object
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/exclusions/4}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: sync renames the exclusion
+      operation: sync
+      id: "4"
+      spec: {tmdbId: 949, movieTitle: Heat (1995), movieYear: 1995}
+      calls:
+        - expect: {method: GET, path: /api/v3/exclusions/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/exclusions/4, body: &updated {id: 4, tmdbId: 949, movieTitle: Heat (1995), movieYear: 1995}}
+          respond: {status: 202, body: *updated}
+        - expect: {method: GET, path: /api/v3/exclusions/4}
+          respond: {status: 200, body: *updated}
+      want: {changed: [movieTitle]}
+
+    - name: delete
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/exclusions/4}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/exclusions/4}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/exclusions}
+          respond: {status: 200, body: [*object]}
+        - expect: {method: GET, path: /api/v3/exclusions/4}
+          respond: {status: 200, body: *object}
+      want:
+        discovered:
+          - id: "4"
+            name: tmdb-949
+            forProvider: {tmdbId: 949, movieTitle: Heat, movieYear: 1995}

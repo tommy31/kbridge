@@ -1,0 +1,91 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: metadata
+spec:
+  resource: sonarr/metadata
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create takes over the consumer and applies the spec
+      operation: create
+      spec: &spec {implementation: XbmcMetadata, enabled: true, settings: {seriesImages: false}}
+      calls:
+        - expect: {method: GET, path: /api/v3/metadata}
+          respond:
+            status: 200
+            body:
+              - &object {id: 1, name: Kodi (XBMC) / Emby, implementationName: Kodi (XBMC) / Emby, implementation: XbmcMetadata, configContract: XbmcMetadataSettings, enable: false, tags: [],
+                  fields: [{name: seriesMetadata, value: true, type: checkbox}, {name: seriesImages, value: true, type: checkbox}, {name: metadataLink, type: info}]}
+              - {id: 2, name: Roksbox, implementationName: Roksbox, implementation: RoksboxMetadata, configContract: RoksboxMetadataSettings, enable: false, tags: [], fields: []}
+        - expect:
+            method: PUT
+            path: /api/v3/metadata
+            body: &applied {id: 1, name: Kodi (XBMC) / Emby, implementationName: Kodi (XBMC) / Emby, implementation: XbmcMetadata, configContract: XbmcMetadataSettings, enable: true, tags: [],
+              fields: [{name: seriesMetadata, value: true, type: checkbox}, {name: seriesImages, value: false, type: checkbox}, {name: metadataLink, type: info}]}
+          respond: {status: 202, body: *applied}
+      want: {id: "1"}
+
+    - name: create names a consumer that does not exist
+      operation: create
+      spec: {implementation: PlexMetadata}
+      calls:
+        - expect: {method: GET, path: /api/v3/metadata}
+          respond: {status: 200, body: [*object]}
+      want: {error: PlexMetadata}
+
+    - name: read
+      operation: read
+      id: "1"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/metadata/1}
+          respond: {status: 200, body: *object}
+      want:
+        observed: {implementation: XbmcMetadata, enabled: false, settings: {seriesImages: true}}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "1"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/metadata/1}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/metadata/1}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/metadata/1, body: *applied}
+          respond: {status: 202, body: *applied}
+        - expect: {method: GET, path: /api/v3/metadata/1}
+          respond: {status: 200, body: *applied}
+      want: {changed: [enabled, settings]}
+
+    - name: update refuses a setting that the consumer does not have
+      operation: update
+      id: "1"
+      spec: {implementation: XbmcMetadata, settings: {nope: 1}}
+      changed: [settings]
+      calls:
+        - expect: {method: GET, path: /api/v3/metadata/1}
+          respond: {status: 200, body: *object}
+      want: {error: "unknown settings: nope"}
+
+    - name: delete leaves the consumer as it is
+      operation: delete
+      id: "1"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/metadata/1}
+          respond: {status: 200, body: *object}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/metadata}
+          respond: {status: 200, body: [*object]}
+        - expect: {method: GET, path: /api/v3/metadata/1}
+          respond: {status: 200, body: *object}
+      want:
+        discovered:
+          - id: "1"
+            name: XbmcMetadata
+            forProvider: {implementation: XbmcMetadata, enabled: false, settings: {seriesMetadata: true, seriesImages: true}}

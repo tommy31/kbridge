@@ -1,0 +1,69 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: remote-path-mapping
+spec:
+  provider: radarr
+  crd:
+    group: integration.radarr.kbridge.io
+    version: v1alpha1
+    kind: RemotePathMapping
+    schema:
+      type: object
+      required: [host, remotePath, localPath]
+      properties:
+        # Host of the download client, as its settings give it.
+        host:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # Folder that the download client reports. The application stores a folder with its final separator, so both paths end with one.
+        remotePath:
+          type: string
+          maxLength: 4096
+          pattern: '^\S(.*\S)?[/\\]$'
+        # The same folder as the application sees it.
+        localPath:
+          type: string
+          maxLength: 4096
+          pattern: '[/\\]$'
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /remotepathmapping/{id}
+          absentOn: [404]
+      observe: >-
+        {
+          "host": steps.get.body.host,
+          "remotePath": steps.get.body.remotePath,
+          "localPath": steps.get.body.localPath
+        }
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /remotepathmapping
+          body: '{"host": spec.host, "remotePath": spec.remotePath, "localPath": spec.localPath}'
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - method: PUT
+          path: /remotepathmapping/{id}
+          body: '{"id": int(id), "host": spec.host, "remotePath": spec.remotePath, "localPath": spec.localPath}'
+    delete:
+      steps:
+        - method: DELETE
+          path: /remotepathmapping/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /remotepathmapping
+    items: 'steps.list.body.map(m, {"mappingId": string(m.id)})'
+    id: spec.mappingId
+    forProvider: observed
+    name: '"mapping-" + id + "-" + observed.host'

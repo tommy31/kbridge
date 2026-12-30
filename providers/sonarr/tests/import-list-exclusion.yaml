@@ -1,0 +1,86 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: import-list-exclusion
+spec:
+  resource: sonarr/import-list-exclusion
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {tvdbId: 81189, title: Breaking Bad}
+      calls:
+        - expect: {method: POST, path: /api/v3/importlistexclusion, body: {tvdbId: 81189, title: Breaking Bad}}
+          respond: {status: 201, body: &object {id: 4, tvdbId: 81189, title: Breaking Bad}}
+      want: {id: "4"}
+
+    - name: create refuses a series that is already excluded
+      operation: create
+      spec: *spec
+      calls:
+        - expect: {method: POST, path: /api/v3/importlistexclusion}
+          respond: {status: 400, body: [{propertyName: TvdbId, errorMessage: This exclusion has already been added, severity: error}]}
+      want: {error: "TvdbId: This exclusion has already been added"}
+
+    - name: read
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/importlistexclusion/4}
+          respond: {status: 200, body: *object}
+      want:
+        observed: {tvdbId: 81189, title: Breaking Bad}
+
+    - name: read a missing object
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/importlistexclusion/4}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: sync renames the exclusion
+      operation: sync
+      id: "4"
+      spec: {tvdbId: 81189, title: Breaking Bad (2008)}
+      calls:
+        - expect: {method: GET, path: /api/v3/importlistexclusion/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/importlistexclusion/4, body: &updated {id: 4, tvdbId: 81189, title: Breaking Bad (2008)}}
+          respond: {status: 202, body: *updated}
+        - expect: {method: GET, path: /api/v3/importlistexclusion/4}
+          respond: {status: 200, body: *updated}
+      want: {changed: [title]}
+
+    - name: delete
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/importlistexclusion/4}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/importlistexclusion/4}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/importlistexclusion}
+          respond: {status: 200, body: [*object]}
+        - expect: {method: GET, path: /api/v3/importlistexclusion/4}
+          respond: {status: 200, body: *object}
+      want:
+        discovered:
+          - id: "4"
+            name: tvdb-81189
+            forProvider: {tvdbId: 81189, title: Breaking Bad}

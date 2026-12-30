@@ -1,0 +1,86 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: remote-path-mapping
+spec:
+  resource: radarr/remote-path-mapping
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {host: sabnzbd.example.internal, remotePath: /downloads/complete/, localPath: /data/downloads/}
+      calls:
+        - expect: {method: POST, path: /api/v3/remotepathmapping, body: {host: sabnzbd.example.internal, remotePath: /downloads/complete/, localPath: /data/downloads/}}
+          respond: {status: 201, body: &object {id: 2, host: sabnzbd.example.internal, remotePath: /downloads/complete/, localPath: /data/downloads/}}
+      want: {id: "2"}
+
+    - name: read
+      operation: read
+      id: "2"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/remotepathmapping/2}
+          respond: {status: 200, body: *object}
+      want:
+        observed: {host: sabnzbd.example.internal, remotePath: /downloads/complete/, localPath: /data/downloads/}
+
+    - name: read a missing object
+      operation: read
+      id: "2"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/remotepathmapping/2}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "2"
+      spec: {host: sabnzbd.example.internal, remotePath: /downloads/complete/, localPath: /mnt/downloads/}
+      calls:
+        - expect: {method: GET, path: /api/v3/remotepathmapping/2}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/remotepathmapping/2, body: &updated {id: 2, host: sabnzbd.example.internal, remotePath: /downloads/complete/, localPath: /mnt/downloads/}}
+          respond: {status: 202, body: *updated}
+        - expect: {method: GET, path: /api/v3/remotepathmapping/2}
+          respond: {status: 200, body: *updated}
+      want: {changed: [localPath]}
+
+    - name: delete
+      operation: delete
+      id: "2"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/remotepathmapping/2}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "2"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/remotepathmapping/2}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: create
+      spec: *spec
+      calls:
+        - expect: {method: POST, path: /api/v3/remotepathmapping}
+          respond: {status: 400, body: [{propertyName: LocalPath, errorMessage: "Folder '/data/downloads/' does not exist", severity: error}]}
+      want: {error: "LocalPath: Folder '/data/downloads/' does not exist"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/remotepathmapping}
+          respond: {status: 200, body: [*object]}
+        - expect: {method: GET, path: /api/v3/remotepathmapping/2}
+          respond: {status: 200, body: *object}
+      want:
+        discovered:
+          - id: "2"
+            name: mapping-2-sabnzbd.example.internal
+            forProvider: {host: sabnzbd.example.internal, remotePath: /downloads/complete/, localPath: /data/downloads/}

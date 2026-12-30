@@ -1,0 +1,163 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: indexer
+spec:
+  provider: radarr
+  crd:
+    group: integration.radarr.kbridge.io
+    version: v1alpha1
+    kind: Indexer
+    # The settings of one implementation mean nothing to another.
+    immutable: [implementation, configContract]
+    schema:
+      type: object
+      required: [name, implementation, configContract]
+      properties:
+        # Unique among the objects of this kind.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # Name of the implementation, such as Newznab or Torznab, with its configContract, as /indexer/schema lists them.
+        implementation:
+          type: string
+          minLength: 1
+          maxLength: 64
+        configContract:
+          type: string
+          minLength: 1
+          maxLength: 64
+        # The three kinds of use are on unless the spec turns them off at creation.
+        enableRss:
+          type: boolean
+        enableAutomaticSearch:
+          type: boolean
+        enableInteractiveSearch:
+          type: boolean
+        # The lowest number wins.
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 50
+        # Name of the download client that takes the grabs of this indexer. Empty for any client.
+        downloadClient:
+          type: string
+          maxLength: 255
+        # Settings of the implementation, under the names that /indexer/schema lists. Those left out keep their value.
+        # A setting that the API never returns is given through the field of its name that ends in SecretRef.
+        settings:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+        # Labels of tags.
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+  # Each one sets the setting of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  secretRefs: [apiKeySecretRef, passkeySecretRef, passwordSecretRef]
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /indexer/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+        - name: clients
+          method: GET
+          path: /downloadclient
+      # The settings read are those of the spec, or all of them for a discovery. A masked value cannot be compared: the one of the spec stands for it.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "implementation": steps.get.body.implementation,
+          "configContract": steps.get.body.configContract,
+          "enableRss": steps.get.body.enableRss,
+          "enableAutomaticSearch": steps.get.body.enableAutomaticSearch,
+          "enableInteractiveSearch": steps.get.body.enableInteractiveSearch,
+          "priority": steps.get.body.priority,
+          "downloadClient": steps.get.body.downloadClientId == 0 ? "" : steps.clients.body.transformMapEntry(i, x, {x.id: x.name})[steps.get.body.downloadClientId],
+          "settings": steps.get.body.fields
+            .filter(f, has(spec.settings) ? f.name in spec.settings : !(f.?privacy.orValue("normal") in ["apiKey", "password"]) && f.?value.orValue(null) != null)
+            .transformMapEntry(i, f, {f.name: f.?privacy.orValue("normal") in ["apiKey", "password"] ? spec.settings[f.name] : f.?value.orValue(null)}),
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct()
+        }
+    create:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: clients
+          method: GET
+          path: /downloadclient
+        # An unknown name fails its lookup, which names it in the error. The application tests an enabled object before it saves it.
+        - name: create
+          method: POST
+          path: /indexer
+          body: >-
+            {
+              "name": spec.name,
+              "implementation": spec.implementation,
+              "configContract": spec.configContract,
+              "enableRss": spec.?enableRss.orValue(true),
+              "enableAutomaticSearch": spec.?enableAutomaticSearch.orValue(true),
+              "enableInteractiveSearch": spec.?enableInteractiveSearch.orValue(true),
+              "priority": spec.?priority.orValue(25),
+              "downloadClientId": spec.?downloadClient.orValue("") == "" ? 0 : steps.clients.body.transformMapEntry(i, x, {x.name: x.id})[spec.downloadClient],
+              "tags": spec.?tags.orValue([]).map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]),
+              "fields": spec.?settings.orValue({}).map(k, k).sort().map(k, {"name": k, "value": spec.settings[k]})
+                + secrets.map(k, k).sort().map(k, {"name": k.replace("SecretRef", ""), "value": dyn(secrets[k])})
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: clients
+          method: GET
+          path: /downloadclient
+        - name: current
+          method: GET
+          path: /indexer/{id}
+        # The API replaces the whole object, so what the spec does not hold is sent back. A setting that the implementation does not have fails the lookup, which names it in the error.
+        - method: PUT
+          path: /indexer/{id}
+          body: >-
+            merge(steps.current.body, {
+              "name": spec.name,
+              ?"enableRss": spec.?enableRss,
+              ?"enableAutomaticSearch": spec.?enableAutomaticSearch,
+              ?"enableInteractiveSearch": spec.?enableInteractiveSearch,
+              ?"priority": spec.?priority,
+              ?"downloadClientId": spec.?downloadClient.optMap(n, n == "" ? 0 : steps.clients.body.transformMapEntry(i, x, {x.name: x.id})[n]),
+              ?"tags": spec.?tags.optMap(ls, ls.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l])),
+              "fields": (spec.?settings.orValue({}).map(k, k) + secrets.map(k, k.replace("SecretRef", "")))
+                  .exists(n, !steps.current.body.fields.exists(f, f.name == n))
+                ? {"": [dyn({})]}["unknown settings: " + (spec.?settings.orValue({}).map(k, k) + secrets.map(k, k.replace("SecretRef", "")))
+                    .filter(n, !steps.current.body.fields.exists(f, f.name == n)).join(", ")]
+                : steps.current.body.fields.map(f,
+                    f.name in spec.?settings.orValue({}) ? merge(f, {"value": spec.settings[f.name]})
+                    : (f.name + "SecretRef") in secrets ? merge(f, {"value": secrets[f.name + "SecretRef"]})
+                    : f)
+            })
+    delete:
+      steps:
+        - method: DELETE
+          path: /indexer/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /indexer
+    items: 'steps.list.body.map(x, {"indexerId": string(x.id)})'
+    id: spec.indexerId
+    forProvider: 'observed.transformMapEntry(k, v, k in ["downloadClient"] && v == "" ? {} : {k: v})'
+    name: observed.name

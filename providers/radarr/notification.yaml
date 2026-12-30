@@ -1,0 +1,189 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: notification
+spec:
+  provider: radarr
+  crd:
+    group: integration.radarr.kbridge.io
+    version: v1alpha1
+    kind: Notification
+    # The settings of one implementation mean nothing to another.
+    immutable: [implementation, configContract]
+    schema:
+      type: object
+      required: [name, implementation, configContract]
+      properties:
+        # Unique among the objects of this kind.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # Name of the implementation, such as Discord or Webhook, with its configContract, as /notification/schema lists them.
+        implementation:
+          type: string
+          minLength: 1
+          maxLength: 64
+        configContract:
+          type: string
+          minLength: 1
+          maxLength: 64
+        # Events that send a notification. An implementation ignores those it does not support.
+        onGrab:
+          type: boolean
+        onDownload:
+          type: boolean
+        onUpgrade:
+          type: boolean
+        onRename:
+          type: boolean
+        onMovieAdded:
+          type: boolean
+        onMovieDelete:
+          type: boolean
+        onMovieFileDelete:
+          type: boolean
+        onMovieFileDeleteForUpgrade:
+          type: boolean
+        onHealthIssue:
+          type: boolean
+        includeHealthWarnings:
+          type: boolean
+        onHealthRestored:
+          type: boolean
+        onApplicationUpdate:
+          type: boolean
+        onManualInteractionRequired:
+          type: boolean
+        # Settings of the implementation, under the names that /notification/schema lists. Those left out keep their value.
+        # A setting that the API never returns is given through the field of its name that ends in SecretRef.
+        settings:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+        # Labels of tags.
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+  # Each one sets the setting of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  secretRefs: [apiKeySecretRef, passwordSecretRef, accessTokenSecretRef, accessTokenSecretSecretRef, appTokenSecretRef, authPasswordSecretRef, authTokenSecretRef, botTokenSecretRef, consumerKeySecretRef, consumerSecretSecretRef, encryptionKeySecretRef, keySecretRef, senderNumberSecretRef, webHookUrlSecretRef]
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /notification/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+      # The settings read are those of the spec, or all of them for a discovery. A masked value cannot be compared: the one of the spec stands for it.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "implementation": steps.get.body.implementation,
+          "configContract": steps.get.body.configContract,
+          "onGrab": steps.get.body.onGrab,
+          "onDownload": steps.get.body.onDownload,
+          "onUpgrade": steps.get.body.onUpgrade,
+          "onRename": steps.get.body.onRename,
+          "onMovieAdded": steps.get.body.onMovieAdded,
+          "onMovieDelete": steps.get.body.onMovieDelete,
+          "onMovieFileDelete": steps.get.body.onMovieFileDelete,
+          "onMovieFileDeleteForUpgrade": steps.get.body.onMovieFileDeleteForUpgrade,
+          "onHealthIssue": steps.get.body.onHealthIssue,
+          "includeHealthWarnings": steps.get.body.includeHealthWarnings,
+          "onHealthRestored": steps.get.body.onHealthRestored,
+          "onApplicationUpdate": steps.get.body.onApplicationUpdate,
+          "onManualInteractionRequired": steps.get.body.onManualInteractionRequired,
+          "settings": steps.get.body.fields
+            .filter(f, has(spec.settings) ? f.name in spec.settings : !(f.?privacy.orValue("normal") in ["apiKey", "password"]) && f.?value.orValue(null) != null)
+            .transformMapEntry(i, f, {f.name: f.?privacy.orValue("normal") in ["apiKey", "password"] ? spec.settings[f.name] : f.?value.orValue(null)}),
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct()
+        }
+    create:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        # An unknown name fails its lookup, which names it in the error. The application tests an enabled object before it saves it.
+        - name: create
+          method: POST
+          path: /notification
+          body: >-
+            {
+              "name": spec.name,
+              "implementation": spec.implementation,
+              "configContract": spec.configContract,
+              ?"onGrab": spec.?onGrab,
+              ?"onDownload": spec.?onDownload,
+              ?"onUpgrade": spec.?onUpgrade,
+              ?"onRename": spec.?onRename,
+              ?"onMovieAdded": spec.?onMovieAdded,
+              ?"onMovieDelete": spec.?onMovieDelete,
+              ?"onMovieFileDelete": spec.?onMovieFileDelete,
+              ?"onMovieFileDeleteForUpgrade": spec.?onMovieFileDeleteForUpgrade,
+              ?"onHealthIssue": spec.?onHealthIssue,
+              ?"includeHealthWarnings": spec.?includeHealthWarnings,
+              ?"onHealthRestored": spec.?onHealthRestored,
+              ?"onApplicationUpdate": spec.?onApplicationUpdate,
+              ?"onManualInteractionRequired": spec.?onManualInteractionRequired,
+              "tags": spec.?tags.orValue([]).map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]),
+              "fields": spec.?settings.orValue({}).map(k, k).sort().map(k, {"name": k, "value": spec.settings[k]})
+                + secrets.map(k, k).sort().map(k, {"name": k.replace("SecretRef", ""), "value": dyn(secrets[k])})
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: current
+          method: GET
+          path: /notification/{id}
+        # The API replaces the whole object, so what the spec does not hold is sent back. A setting that the implementation does not have fails the lookup, which names it in the error.
+        - method: PUT
+          path: /notification/{id}
+          body: >-
+            merge(steps.current.body, {
+              "name": spec.name,
+              ?"onGrab": spec.?onGrab,
+              ?"onDownload": spec.?onDownload,
+              ?"onUpgrade": spec.?onUpgrade,
+              ?"onRename": spec.?onRename,
+              ?"onMovieAdded": spec.?onMovieAdded,
+              ?"onMovieDelete": spec.?onMovieDelete,
+              ?"onMovieFileDelete": spec.?onMovieFileDelete,
+              ?"onMovieFileDeleteForUpgrade": spec.?onMovieFileDeleteForUpgrade,
+              ?"onHealthIssue": spec.?onHealthIssue,
+              ?"includeHealthWarnings": spec.?includeHealthWarnings,
+              ?"onHealthRestored": spec.?onHealthRestored,
+              ?"onApplicationUpdate": spec.?onApplicationUpdate,
+              ?"onManualInteractionRequired": spec.?onManualInteractionRequired,
+              ?"tags": spec.?tags.optMap(ls, ls.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l])),
+              "fields": (spec.?settings.orValue({}).map(k, k) + secrets.map(k, k.replace("SecretRef", "")))
+                  .exists(n, !steps.current.body.fields.exists(f, f.name == n))
+                ? {"": [dyn({})]}["unknown settings: " + (spec.?settings.orValue({}).map(k, k) + secrets.map(k, k.replace("SecretRef", "")))
+                    .filter(n, !steps.current.body.fields.exists(f, f.name == n)).join(", ")]
+                : steps.current.body.fields.map(f,
+                    f.name in spec.?settings.orValue({}) ? merge(f, {"value": spec.settings[f.name]})
+                    : (f.name + "SecretRef") in secrets ? merge(f, {"value": secrets[f.name + "SecretRef"]})
+                    : f)
+            })
+    delete:
+      steps:
+        - method: DELETE
+          path: /notification/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /notification
+    items: 'steps.list.body.map(x, {"notificationId": string(x.id)})'
+    id: spec.notificationId
+    forProvider: 'observed'
+    name: observed.name
