@@ -2,15 +2,17 @@
 files/generated.yaml is the output of "kbridge gen", which "make manifests" writes: the CRDs
 and the RBAC of the shipped providers. It is read as data, not as a template, so that a
 CRD description never needs escaping. The RBAC moves to the namespace and the service
-account of the release; the CRDs get the keep policy.
+account of the release; the CRDs get the keep policy. The "providers" value narrows the CRDs
+and the rules of the ClusterRole to the selected resources.
 */ -}}
+{{- $selection := include "kbridge.selection" . | fromJson }}
 {{- range $document := splitList "\n---\n" (.Files.Get "files/generated.yaml") }}
 {{- $object := fromYaml $document }}
 {{- if hasKey $object "Error" }}
 {{- fail (printf "files/generated.yaml: %s" $object.Error) }}
 {{- end }}
 {{- if eq $object.kind "CustomResourceDefinition" }}
-{{- if $.Values.crds.install }}
+{{- if and $.Values.crds.install (has $object.metadata.name $selection.crds) }}
 {{- if $.Values.crds.keep }}
 {{- $_ := set $object.metadata "annotations" (dict "helm.sh/resource-policy" "keep") }}
 {{- end }}
@@ -20,6 +22,34 @@ account of the release; the CRDs get the keep policy.
 {{- else if $object }}
 {{- if hasKey $object.metadata "namespace" }}
 {{- $_ := set $object.metadata "namespace" $.Release.Namespace }}
+{{- end }}
+{{- if and $selection.resources (eq $object.kind "ClusterRole") }}
+{{- $rules := list }}
+{{- range $rule := $object.rules }}
+{{- $group := first $rule.apiGroups }}
+{{- if hasKey $rule "resourceNames" }}
+{{- $names := list }}
+{{- range $name := $rule.resourceNames }}
+{{- if has $name $selection.crds }}
+{{- $names = append $names $name }}
+{{- end }}
+{{- end }}
+{{- $rules = append $rules (set $rule "resourceNames" $names) }}
+{{- else if hasSuffix ".kbridge.io" $group }}
+{{- $kept := list }}
+{{- range $resource := $rule.resources }}
+{{- if has (printf "%s.%s" (first (splitList "/" $resource)) $group) $selection.crds }}
+{{- $kept = append $kept $resource }}
+{{- end }}
+{{- end }}
+{{- if $kept }}
+{{- $rules = append $rules (set $rule "resources" $kept) }}
+{{- end }}
+{{- else }}
+{{- $rules = append $rules $rule }}
+{{- end }}
+{{- end }}
+{{- $_ := set $object "rules" $rules }}
 {{- end }}
 {{- range $subject := $object.subjects }}
 {{- $_ := set $subject "namespace" $.Release.Namespace }}
