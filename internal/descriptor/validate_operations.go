@@ -69,6 +69,9 @@ func (p *problems) step(env *cel.Env, path string, s *Step, read bool) {
 	if s.Body != nil && (s.Method == "GET" || s.Method == "HEAD") {
 		p.add(path+".body", "not allowed with %s", s.Method)
 	}
+	if s.Form && s.Body == nil {
+		p.add(path+".form", "needs a body")
+	}
 	if len(s.AbsentOn) > 0 && !read {
 		p.add(path+".absentOn", "only allowed in read steps")
 	}
