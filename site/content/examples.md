@@ -119,6 +119,21 @@ examples:
       - label: RBAC
         path: examples/kro/rbac.yaml
         lang: yaml
+  - id: torrent-port
+    tags: [qBittorrent, kro]
+    title: The port of qBittorrent kept on the one a VPN forwards
+    doc: qbittorrent
+    text: A VPN that forwards a port often gives a new one at each connection. One `TorrentPort` holds that port, kbridge writes it in the preferences of qBittorrent and puts it back when someone changes it in the web interface. Whatever learns the new port patches the resource.
+    files:
+      - label: Instance
+        path: examples/kro/torrent-port.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/torrent-port-rgd.yaml
+        lang: yaml
+      - label: RBAC
+        path: examples/kro/rbac.yaml
+        lang: yaml
   - id: holyarrs-setup
     title: A media server set up from Git, without its web interface
     doc: holyarrs

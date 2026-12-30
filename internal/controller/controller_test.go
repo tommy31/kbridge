@@ -1109,6 +1109,7 @@ var kroSamples = map[string]any{
 	"${schema.spec.tvdbId}":        int64(81189),
 	"${schema.spec.tmdbId}":        int64(949),
 	"${schema.spec.tag}":           "kids",
+	"${schema.spec.listenPort}":    int64(51413),
 	`${script.metadata.annotations["kbridge.io/external-name"]}`:  "evening",
 	`${dataset.metadata.annotations["kbridge.io/external-name"]}`: "tank/media",
 	"${schema.spec.vlanId}":             int64(99),

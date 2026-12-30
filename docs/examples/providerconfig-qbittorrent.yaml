@@ -1,0 +1,14 @@
+# The endpoint is the HTTPS address of the qBittorrent Web UI followed by /api/v2.
+# The API key comes from the Secret kbridge/qbittorrent-api-key (key token).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: qbittorrent
+spec:
+  provider: qbittorrent
+  allowedNamespaces: [web]
+  endpoint: https://qbittorrent.example.internal/api/v2
+  credentials:
+    source: Secret
+    secretRef:
+      name: qbittorrent-api-key

@@ -28,6 +28,13 @@ rules:
   - apiGroups: [""]
     resources: [configmaps]
     verbs: [get, list, watch, create, update, patch, delete]
+  # The port of qBittorrent: the instance kind, then the preferences it writes.
+  - apiGroups: [kro.run]
+    resources: [torrentports, torrentports/status]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [config.qbittorrent.kbridge.io]
+    resources: [preferences, preferences/status]
+    verbs: [get, list, watch, create, update, patch, delete]
   # externalRef only reads: kro never changes the watched Ingresses.
   - apiGroups: [networking.k8s.io]
     resources: [ingresses]

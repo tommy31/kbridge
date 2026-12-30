@@ -1,0 +1,66 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: preferences
+spec:
+  provider: qbittorrent
+  crd:
+    group: config.qbittorrent.kbridge.io
+    version: v1alpha1
+    kind: Preferences
+    schema:
+      type: object
+      properties:
+        # Port of the incoming connections. Setting it turns off the choice of a random port at each start.
+        listenPort:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        # Asks the router to forward the port, with UPnP or NAT-PMP.
+        upnp:
+          type: boolean
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /app/preferences
+      observe: '{"listenPort": steps.get.body.listen_port, "upnp": steps.get.body.upnp}'
+    # The preferences exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        # The call takes a form whose json field holds the preferences to change, and leaves the others as they are.
+        - method: POST
+          path: /app/setPreferences
+          form: true
+          body: >-
+            {"json": {
+              ?"listen_port": spec.?listenPort,
+              ?"random_port": spec.?listenPort.optMap(p, false),
+              ?"upnp": spec.?upnp
+            }}
+      id: '"preferences"'
+    update:
+      steps:
+        - method: POST
+          path: /app/setPreferences
+          form: true
+          body: >-
+            {"json": {
+              ?"listen_port": spec.?listenPort,
+              ?"random_port": spec.?listenPort.optMap(p, false),
+              ?"upnp": spec.?upnp
+            }}
+    delete:
+      steps:
+        # The API has no call that resets the preferences, so they stay as they are.
+        - method: GET
+          path: /app/preferences
+  # A random port reads as 0, which the spec cannot hold.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /app/preferences
+    items: '[{"name": "preferences"}]'
+    forProvider: 'observed.transformMapEntry(k, v, k == "listenPort" && v == 0 ? {} : {k: v})'

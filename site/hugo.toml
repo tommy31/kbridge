@@ -94,6 +94,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     group = "Providers"
     summary = "Library folders, Downloaders, Indexers, media servers, Quality Rules and settings of the one application for shows, movies and music."
   [[params.docs]]
+    file = "qbittorrent"
+    title = "qBittorrent"
+    group = "Providers"
+    summary = "The port of the incoming connections, with the API key and a port that a VPN forwards."
+  [[params.docs]]
     file = "github"
     title = "GitHub"
     group = "Providers"
@@ -174,6 +179,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     category = "HolyArrs"
     secret = "examples/secret-holyarrs.sh"
     config = "examples/providerconfig-holyarrs.yaml"
+  [[params.setups]]
+    category = "qBittorrent"
+    doc = "qbittorrent"
+    secret = "examples/secret-qbittorrent.sh"
+    config = "examples/providerconfig-qbittorrent.yaml"
   [[params.setups]]
     category = "GitHub"
     doc = "github"
@@ -555,6 +565,16 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "API key"
     encoding = "JSON"
     calls = "Adopted by its TMDB identifier, never created nor deleted"
+  [[params.providers]]
+    id = "qbittorrent-preferences"
+    category = "qBittorrent"
+    name = "Preferences"
+    descriptor = "providers/qbittorrent/preferences.yaml"
+    example = "examples/qbittorrent-preferences.yaml"
+    kro = "examples/kro/torrent-port-rgd.yaml"
+    auth = "API key"
+    encoding = "JSON, with a form for the writes"
+    calls = "One call per write, which changes the given preferences only"
   [[params.providers]]
     id = "github-directory"
     category = "GitHub"

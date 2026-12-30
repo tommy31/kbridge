@@ -1,0 +1,12 @@
+# The preferences exist once: the first sync takes them over, and the fields left out keep their value.
+# Deleting the resource leaves them as they are.
+apiVersion: config.qbittorrent.kbridge.io/v1alpha1
+kind: Preferences
+metadata:
+  name: preferences
+  namespace: web
+spec:
+  providerConfigRef: qbittorrent
+  forProvider:
+    listenPort: 51413
+    upnp: false

@@ -1,0 +1,27 @@
+# This TorrentPort API sets the port of the incoming connections of qBittorrent, and reports the one in place.
+# Whatever learns the port that a VPN forwards can then write it in an instance, with kubectl patch for example.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: torrent-port
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: TorrentPort
+    spec:
+      listenPort: integer | required=true minimum=1 maximum=65535 description="Port of the incoming connections"
+    status:
+      listenPort: ${preferences.status.atProvider.listenPort}
+  resources:
+    - id: preferences
+      template:
+        apiVersion: config.qbittorrent.kbridge.io/v1alpha1
+        kind: Preferences
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: qbittorrent
+          forProvider:
+            listenPort: ${schema.spec.listenPort}
+            upnp: false

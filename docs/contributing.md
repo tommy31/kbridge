@@ -67,6 +67,7 @@ home-assistant/scene                 Scene.automation.homeassistant.kbridge.io/v
 home-assistant/script                Script.automation.homeassistant.kbridge.io/v1alpha1
 proxmox/storage                      Storage.storage.proxmox.kbridge.io/v1alpha1
 proxmox/virtual-machine              VirtualMachine.compute.proxmox.kbridge.io/v1alpha1
+qbittorrent/preferences              Preferences.config.qbittorrent.kbridge.io/v1alpha1
 radarr/auto-tagging                  AutoTagging.integration.radarr.kbridge.io/v1alpha1
 radarr/collection                    Collection.library.radarr.kbridge.io/v1alpha1
 radarr/custom-format                 CustomFormat.profile.radarr.kbridge.io/v1alpha1
@@ -126,7 +127,7 @@ unifi/firewall-zone                  Zone.firewall.unifi.kbridge.io/v1alpha1
 unifi/network                        Network.network.unifi.kbridge.io/v1alpha1
 unifi/port-forward                   PortForward.nat.unifi.kbridge.io/v1alpha1
 unifi/traffic-matching-list          TrafficMatchingList.firewall.unifi.kbridge.io/v1alpha1
-112 resource(s) valid
+113 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file :
