@@ -1,0 +1,165 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: quality-profile
+spec:
+  provider: radarr
+  crd:
+    group: profile.radarr.kbridge.io
+    version: v1alpha1
+    kind: QualityProfile
+    schema:
+      type: object
+      required: [name, cutoff, qualities]
+      properties:
+        # The other kinds name a quality profile by it.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        upgradeAllowed:
+          type: boolean
+        # Name of the entry of qualities at which upgrades stop.
+        cutoff:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # The allowed qualities, the preferred one first. Every other quality is refused.
+        qualities:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            required: [name]
+            properties:
+              # Name of a quality that the application defines, such as Bluray-1080p, or free name of a group.
+              name:
+                type: string
+                minLength: 1
+                maxLength: 255
+              # Makes the entry a group of qualities held as equal, the preferred one first.
+              qualities:
+                type: array
+                minItems: 1
+                maxItems: 32
+                items: {type: string, minLength: 1, maxLength: 255}
+        minFormatScore:
+          type: integer
+        cutoffFormatScore:
+          type: integer
+        minUpgradeFormatScore:
+          type: integer
+          minimum: 1
+        # Score of each custom format, by its name. A format left out scores 0; without this field the scores stay as they are.
+        formatScores:
+          type: object
+          maxProperties: 512
+          additionalProperties:
+            type: integer
+        # Name of the language that a release must have, as /language lists them. Default at creation: English.
+        language:
+          type: string
+          minLength: 1
+          maxLength: 64
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /qualityprofile/{id}
+          absentOn: [404]
+      # The application lists the qualities from the least preferred one, refused ones included.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "upgradeAllowed": steps.get.body.upgradeAllowed,
+          "cutoff": steps.get.body.items.transformMapEntry(i, x, x.?quality.orValue(null) == null ? {x.id: x.name} : {x.quality.id: x.quality.name})[steps.get.body.cutoff],
+          "qualities": steps.get.body.items.filter(x, x.allowed).map(x, x.?quality.orValue(null) == null
+            ? {"name": x.name, "qualities": x.items.map(y, y.quality.name).reverse()}
+            : {"name": x.quality.name}).reverse(),
+          "minFormatScore": steps.get.body.minFormatScore,
+          "cutoffFormatScore": steps.get.body.cutoffFormatScore,
+          "minUpgradeFormatScore": steps.get.body.minUpgradeFormatScore,
+          "formatScores": steps.get.body.formatItems
+            .filter(f, f.score != 0 || f.name in spec.?formatScores.orValue({}))
+            .transformMapEntry(i, f, {f.name: f.score}),
+          "language": steps.get.body.language.name
+        }
+    create:
+      steps:
+        # The template holds every quality and every custom format, which a profile must list.
+        - name: schema
+          method: GET
+          path: /qualityprofile/schema
+        - name: languages
+          method: GET
+          path: /language
+        # An unknown quality, cutoff, language or custom format fails its lookup, which names it in the error.
+        - name: create
+          method: POST
+          path: /qualityprofile
+          body: >-
+            {
+              "name": spec.name,
+              "upgradeAllowed": spec.?upgradeAllowed.orValue(false),
+              "minFormatScore": spec.?minFormatScore.orValue(0),
+              "cutoffFormatScore": spec.?cutoffFormatScore.orValue(0),
+              "minUpgradeFormatScore": spec.?minUpgradeFormatScore.orValue(1),
+              "language": steps.languages.body.transformMapEntry(i, l, {l.name: {"id": l.id, "name": l.name}})[spec.?language.orValue("English")],
+              "cutoff": spec.qualities.transformMapEntry(i, q, {q.name: has(q.qualities) ? 1001 + i : steps.schema.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().transformMapEntry(i, x, {x.quality.name: x})[q.name].quality.id})[spec.cutoff],
+              "items": steps.schema.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().filter(x, !(x.quality.name in spec.qualities.map(q, has(q.qualities) ? q.qualities : [q.name]).flatten())).map(x, merge(x, {"allowed": false}))
+                + spec.qualities.transformList(i, q, has(q.qualities)
+                    ? {"id": 1001 + i, "name": q.name, "allowed": true,
+                        "items": q.qualities.map(n, merge(steps.schema.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().transformMapEntry(i, x, {x.quality.name: x})[n], {"allowed": true})).reverse()}
+                    : merge(steps.schema.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().transformMapEntry(i, x, {x.quality.name: x})[q.name], {"allowed": true})).reverse(),
+              "formatItems": spec.?formatScores.orValue({}).exists(n, !steps.schema.body.formatItems.exists(f, f.name == n))
+                ? {"": [dyn({})]}["unknown custom formats: " + spec.formatScores.map(k, k).sort().filter(n, !steps.schema.body.formatItems.exists(f, f.name == n)).join(", ")]
+                : steps.schema.body.formatItems.map(f, has(spec.formatScores) ? merge(f, {"score": spec.formatScores[?f.name].orValue(0)}) : f)
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /qualityprofile/{id}
+        - name: languages
+          method: GET
+          path: /language
+        # The API replaces the whole profile, so what the spec does not hold is sent back. A group takes a new identifier, which the cutoff follows.
+        - method: PUT
+          path: /qualityprofile/{id}
+          body: >-
+            merge(steps.current.body, {
+              "name": spec.name,
+              ?"upgradeAllowed": spec.?upgradeAllowed,
+              ?"minFormatScore": spec.?minFormatScore,
+              ?"cutoffFormatScore": spec.?cutoffFormatScore,
+              ?"minUpgradeFormatScore": spec.?minUpgradeFormatScore,
+              ?"language": spec.?language.optMap(n, steps.languages.body.transformMapEntry(i, l, {l.name: {"id": l.id, "name": l.name}})[n]),
+              "cutoff": spec.qualities.transformMapEntry(i, q, {q.name: has(q.qualities) ? 1001 + i : steps.current.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().transformMapEntry(i, x, {x.quality.name: x})[q.name].quality.id})[spec.cutoff],
+              "items": steps.current.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().filter(x, !(x.quality.name in spec.qualities.map(q, has(q.qualities) ? q.qualities : [q.name]).flatten())).map(x, merge(x, {"allowed": false}))
+                + spec.qualities.transformList(i, q, has(q.qualities)
+                    ? {"id": 1001 + i, "name": q.name, "allowed": true,
+                        "items": q.qualities.map(n, merge(steps.current.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().transformMapEntry(i, x, {x.quality.name: x})[n], {"allowed": true})).reverse()}
+                    : merge(steps.current.body.items.map(x, x.?quality.orValue(null) != null ? [x] : x.items).flatten().transformMapEntry(i, x, {x.quality.name: x})[q.name], {"allowed": true})).reverse(),
+              "formatItems": spec.?formatScores.orValue({}).exists(n, !steps.current.body.formatItems.exists(f, f.name == n))
+                ? {"": [dyn({})]}["unknown custom formats: " + spec.formatScores.map(k, k).sort().filter(n, !steps.current.body.formatItems.exists(f, f.name == n)).join(", ")]
+                : steps.current.body.formatItems.map(f, has(spec.formatScores) ? merge(f, {"score": spec.formatScores[?f.name].orValue(0)}) : f)
+            })
+    delete:
+      steps:
+        # The application refuses to delete a profile that is in use.
+        - method: DELETE
+          path: /qualityprofile/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /qualityprofile
+    items: 'steps.list.body.map(p, {"profileId": string(p.id)})'
+    id: spec.profileId
+    forProvider: observed
+    name: observed.name

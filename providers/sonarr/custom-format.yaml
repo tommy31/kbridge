@@ -1,0 +1,124 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: custom-format
+spec:
+  provider: sonarr
+  crd:
+    group: profile.sonarr.kbridge.io
+    version: v1alpha1
+    kind: CustomFormat
+    schema:
+      type: object
+      required: [name, specifications]
+      properties:
+        # Unique among the formats. The quality profiles name a format by it.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # Adds the name of the format to the file names that hold the Custom Formats token.
+        includeCustomFormatWhenRenaming:
+          type: boolean
+        # Conditions, in the order of the application.
+        specifications:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            required: [name, implementation, settings]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 255
+              # Name of the condition type, such as ReleaseTitleSpecification, as /customformat/schema lists them.
+              implementation:
+                type: string
+                minLength: 1
+                maxLength: 64
+              # Both are off when left out, and kbridge then does not compare them.
+              negate:
+                type: boolean
+              required:
+                type: boolean
+              # Settings of the condition type, under the names that /customformat/schema lists. Most types have one, named value.
+              settings:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /customformat/{id}
+          absentOn: [404]
+      # Each condition is read in the shape that the spec gives it, or in full for a discovery.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "includeCustomFormatWhenRenaming": steps.get.body.includeCustomFormatWhenRenaming,
+          "specifications": steps.get.body.specifications.transformList(i, s, {
+            "name": s.name,
+            "implementation": s.implementation,
+            ?"negate": i >= size(spec.?specifications.orValue([])) || has(spec.specifications[i].negate) ? optional.of(s.negate) : optional.none(),
+            ?"required": i >= size(spec.?specifications.orValue([])) || has(spec.specifications[i].required) ? optional.of(s.required) : optional.none(),
+            "settings": s.fields
+              .filter(f, i < size(spec.?specifications.orValue([])) ? f.name in spec.specifications[i].settings : f.?value.orValue(null) != null)
+              .transformMapEntry(j, f, {f.name: f.?value.orValue(null)})
+          })
+        }
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /customformat
+          body: >-
+            {
+              "name": spec.name,
+              "includeCustomFormatWhenRenaming": spec.?includeCustomFormatWhenRenaming.orValue(false),
+              "specifications": spec.specifications.map(s, {
+                "name": s.name,
+                "implementation": s.implementation,
+                "negate": s.?negate.orValue(false),
+                "required": s.?required.orValue(false),
+                "fields": s.settings.map(k, k).sort().map(k, {"name": k, "value": s.settings[k]})
+              })
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /customformat/{id}
+        # The API replaces the whole format, so what the spec does not hold is sent back.
+        - method: PUT
+          path: /customformat/{id}
+          body: >-
+            merge(steps.current.body, {
+              "name": spec.name,
+              ?"includeCustomFormatWhenRenaming": spec.?includeCustomFormatWhenRenaming,
+              "specifications": spec.specifications.map(s, {
+                "name": s.name,
+                "implementation": s.implementation,
+                "negate": s.?negate.orValue(false),
+                "required": s.?required.orValue(false),
+                "fields": s.settings.map(k, k).sort().map(k, {"name": k, "value": s.settings[k]})
+              })
+            })
+    delete:
+      steps:
+        - method: DELETE
+          path: /customformat/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /customformat
+    items: 'steps.list.body.map(a, {"formatId": string(a.id)})'
+    id: spec.formatId
+    forProvider: observed
+    name: observed.name
