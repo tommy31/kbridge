@@ -1,0 +1,135 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: movie
+spec:
+  resource: radarr/movie
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {"tmdbId": 949, "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "tags": ["anime"], "addOptions": {"searchForMovie": true}}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{"id": 1, "label": "kids"}, {"id": 2, "label": "anime"}]}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: &profiles [{"id": 1, "name": "HD-1080p"}, {"id": 2, "name": "Ultra-HD"}]}
+        - expect: {method: POST, path: /api/v3/movie, body: {"tmdbId": 949, "rootFolderPath": "/data/movies", "qualityProfileId": 1, "monitored": true, "minimumAvailability": "released", "tags": [2], "addOptions": {"monitor": "movieOnly", "searchForMovie": true}}}
+          respond: {status: 201, body: &object {"id": 7, "title": "Heat", "titleSlug": "heat-949", "tmdbId": 949, "path": "/data/movies/Heat", "rootFolderPath": "/data/movies/", "qualityProfileId": 1, "monitored": true, "minimumAvailability": "released", "tags": [2], "status": "released", "hasFile": false}}
+      want: {"id": "7"}
+
+    - name: create refuses a movie that the library has
+      operation: create
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: POST, path: /api/v3/movie}
+          respond: {status: 400, body: [{"propertyName": "TmdbId", "errorMessage": "This movie has already been added", "severity": "error"}]}
+      want: {"error": "This movie has already been added"}
+
+    - name: create names a quality profile that does not exist
+      operation: create
+      spec: {"tmdbId": 949, "rootFolder": "/data/movies", "qualityProfile": "missing", "tags": ["anime"], "addOptions": {"searchForMovie": true}}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want: {"error": "missing"}
+
+    - name: read
+      operation: read
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/movie/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want:
+        observed: {"tmdbId": 949, "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "monitored": true, "minimumAvailability": "released", "tags": ["anime"], "addOptions": {"searchForMovie": true}, "title": "Heat", "path": "/data/movies/Heat"}
+
+    - name: read a missing object
+      operation: read
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/movie/7}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {"absent": true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "7"
+      spec: {"tmdbId": 949, "rootFolder": "/data/movies", "qualityProfile": "Ultra-HD", "tags": ["anime"], "addOptions": {"searchForMovie": true}, "monitored": false, "minimumAvailability": "inCinemas"}
+      calls:
+        - expect: {method: GET, path: /api/v3/movie/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/movie/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/movie/7, body: {"id": 7, "title": "Heat", "titleSlug": "heat-949", "tmdbId": 949, "path": "/data/movies/Heat", "rootFolderPath": "/data/movies/", "qualityProfileId": 2, "monitored": false, "minimumAvailability": "inCinemas", "tags": [2], "status": "released", "hasFile": false}}
+          respond: {status: 202, body: &updated {"id": 7, "title": "Heat", "titleSlug": "heat-949", "tmdbId": 949, "path": "/data/movies/Heat", "rootFolderPath": "/data/movies/", "qualityProfileId": 2, "monitored": false, "minimumAvailability": "inCinemas", "tags": [2], "status": "released", "hasFile": false}}
+        - expect: {method: GET, path: /api/v3/movie/7}
+          respond: {status: 200, body: *updated}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want: {"changed": ["minimumAvailability", "monitored", "qualityProfile"]}
+
+    - name: delete keeps the files
+      operation: delete
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/movie/7}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete with allowDestroy deletes the files
+      operation: delete
+      id: "7"
+      spec: {"tmdbId": 949, "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "tags": ["anime"], "addOptions": {"searchForMovie": true}, "allowDestroy": true}
+      calls:
+        - expect: {method: DELETE, path: "/api/v3/movie/7?deleteFiles=true"}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/movie/7}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/movie}
+          respond: {status: 200, body: [{"id": 7, "title": "Heat", "titleSlug": "heat-949", "tmdbId": 949, "path": "/data/movies/Heat", "rootFolderPath": "/data/movies/", "qualityProfileId": 1, "monitored": true, "minimumAvailability": "released", "tags": [2], "status": "released", "hasFile": false}]}
+        - expect: {method: GET, path: /api/v3/movie/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want:
+        discovered:
+          - id: "7"
+            name: heat-949
+            forProvider: {"tmdbId": 949, "rootFolder": "/data/movies/", "qualityProfile": "HD-1080p", "monitored": true, "minimumAvailability": "released", "tags": ["anime"]}

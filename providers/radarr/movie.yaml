@@ -1,0 +1,151 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: movie
+spec:
+  provider: radarr
+  crd:
+    group: library.radarr.kbridge.io
+    version: v1alpha1
+    kind: Movie
+    # The application places the folder under the root folder at creation, and the options of the creation apply once.
+    immutable: [tmdbId, rootFolder, addOptions]
+    schema:
+      type: object
+      required: [tmdbId, rootFolder, qualityProfile]
+      properties:
+        # TMDB identifier of the movie. The application reads the title and the rest from there.
+        tmdbId:
+          type: integer
+          minimum: 1
+        # Path of a root folder.
+        rootFolder:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        # Name of a quality profile.
+        qualityProfile:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # On unless the spec turns it off at creation.
+        monitored:
+          type: boolean
+        # Default at creation: released.
+        minimumAvailability:
+          type: string
+          enum: [announced, inCinemas, released]
+        # Labels of tags.
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+        # What the application does when it adds the movie. kbridge sends it at creation and never compares it.
+        addOptions:
+          type: object
+          properties:
+            # What is monitored at creation. Default: movieOnly.
+            monitor:
+              type: string
+              enum: [movieOnly, movieAndCollection, none]
+            searchForMovie:
+              type: boolean
+        # Deleting the resource removes the movie from the library and keeps its files, unless this is true: the files are then deleted too.
+        allowDestroy:
+          type: boolean
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /movie/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+      # The application knows neither addOptions nor allowDestroy, so observe repeats them, lest they count as drift.
+      # A root folder reads the same with or without its final separator. The title and the path are there for the status.
+      observe: >-
+        {
+          "tmdbId": steps.get.body.tmdbId,
+          "rootFolder": has(spec.rootFolder) && (spec.rootFolder.endsWith("/") ? spec.rootFolder : spec.rootFolder + "/")
+              == (steps.get.body.rootFolderPath.endsWith("/") ? steps.get.body.rootFolderPath : steps.get.body.rootFolderPath + "/")
+            ? spec.rootFolder : steps.get.body.rootFolderPath,
+          "qualityProfile": steps.profiles.body.transformMapEntry(i, x, {x.id: x.name})[steps.get.body.qualityProfileId],
+          "monitored": steps.get.body.monitored,
+          "minimumAvailability": steps.get.body.minimumAvailability,
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct(),
+          ?"addOptions": spec.?addOptions,
+          ?"allowDestroy": spec.?allowDestroy,
+          "title": steps.get.body.title,
+          "path": steps.get.body.path
+        }
+    create:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+        # An unknown name fails its lookup, which names it in the error. The application refuses a movie that it already has.
+        - name: create
+          method: POST
+          path: /movie
+          body: >-
+            {
+              "tmdbId": spec.tmdbId,
+              "rootFolderPath": spec.rootFolder,
+              "qualityProfileId": steps.profiles.body.transformMapEntry(i, x, {x.name: x.id})[spec.qualityProfile],
+              "monitored": spec.?monitored.orValue(true),
+              "minimumAvailability": spec.?minimumAvailability.orValue("released"),
+              "tags": spec.?tags.orValue([]).map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]),
+              "addOptions": {"monitor": spec.?addOptions.?monitor.orValue("movieOnly"), "searchForMovie": spec.?addOptions.?searchForMovie.orValue(false)}
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+        - name: current
+          method: GET
+          path: /movie/{id}
+        # The API replaces the whole object, so what the spec does not hold is sent back.
+        - method: PUT
+          path: /movie/{id}
+          body: >-
+            merge(steps.current.body, {
+              "qualityProfileId": steps.profiles.body.transformMapEntry(i, x, {x.name: x.id})[spec.qualityProfile],
+              ?"monitored": spec.?monitored,
+              ?"minimumAvailability": spec.?minimumAvailability,
+              ?"tags": spec.?tags.optMap(ls, ls.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]))
+            })
+    delete:
+      steps:
+        - when: '!spec.?allowDestroy.orValue(false)'
+          method: DELETE
+          path: /movie/{id}
+          accept: [404]
+        - when: spec.?allowDestroy.orValue(false)
+          method: DELETE
+          path: /movie/{id}?deleteFiles=true
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /movie
+    items: 'steps.list.body.map(x, {"movieId": string(x.id), "slug": x.titleSlug})'
+    id: spec.movieId
+    forProvider: 'observed.transformMapEntry(k, v, k in ["title", "path"] ? {} : {k: v})'
+    name: spec.slug
