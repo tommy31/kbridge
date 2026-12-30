@@ -1,0 +1,21 @@
+# The webhook address is a secret that the API returns in clear: the Secret keeps it out of the spec.
+# It comes from the key "url" of the Secret discord, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: Notification
+metadata:
+  name: discord
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: Discord
+    implementation: Discord
+    configContract: DiscordSettings
+    onDownload: true
+    onUpgrade: true
+    onHealthIssue: true
+    settings:
+      username: Sonarr
+    webHookUrlSecretRef:
+      name: discord
+      key: url

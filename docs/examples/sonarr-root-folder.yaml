@@ -1,0 +1,10 @@
+# The folder exists already, and Sonarr can write to it. Deleting the resource leaves the files.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: library
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    path: /data/tv

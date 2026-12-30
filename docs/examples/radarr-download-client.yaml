@@ -1,0 +1,21 @@
+# The settings are those of the implementation, as /downloadclient/schema lists them.
+# The API key comes from the key "apiKey" of the Secret sabnzbd, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: DownloadClient
+metadata:
+  name: sabnzbd
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    name: SABnzbd
+    implementation: Sabnzbd
+    configContract: SabnzbdSettings
+    settings:
+      host: sabnzbd.example.internal
+      port: 443
+      useSsl: true
+      movieCategory: movies
+    apiKeySecretRef:
+      name: sabnzbd
+      key: apiKey

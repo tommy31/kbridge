@@ -1,0 +1,45 @@
+# This SeriesRequest API adds a series to Sonarr under a tag of its own, which it creates first.
+# Deleting an instance removes the series from Sonarr, keeps its files, and deletes the tag.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: series-request
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: SeriesRequest
+    spec:
+      tvdbId: integer | required=true minimum=1 description="TheTVDB identifier of the series"
+      tag: string | required=true pattern="^[a-z0-9-]+$" description="Label of the tag that marks the request"
+    status:
+      title: ${series.status.atProvider.title}
+      path: ${series.status.atProvider.path}
+  resources:
+    - id: tag
+      readyWhen:
+        - ${tag.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: config.sonarr.kbridge.io/v1alpha1
+        kind: Tag
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: sonarr
+          forProvider:
+            label: ${schema.spec.tag}
+    - id: series
+      template:
+        apiVersion: library.sonarr.kbridge.io/v1alpha1
+        kind: Series
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: sonarr
+          forProvider:
+            tvdbId: ${schema.spec.tvdbId}
+            rootFolder: /data/tv
+            qualityProfile: HD-1080p
+            tags:
+              - ${tag.status.atProvider.label}

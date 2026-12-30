@@ -1,0 +1,15 @@
+# Radarr creates a collection with the first of its movies: kbridge takes it over and never deletes it.
+# A monitored collection adds its missing movies with these settings.
+apiVersion: library.radarr.kbridge.io/v1alpha1
+kind: Collection
+metadata:
+  name: the-matrix
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    tmdbId: 2344
+    monitored: true
+    rootFolder: /data/movies
+    qualityProfile: HD-1080p
+    minimumAvailability: released

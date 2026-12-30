@@ -1,0 +1,18 @@
+# The identifier comes from TMDB, and Radarr reads the title and the rest from there.
+# Deleting the resource removes the movie from Radarr and keeps its files.
+apiVersion: library.radarr.kbridge.io/v1alpha1
+kind: Movie
+metadata:
+  name: heat
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    tmdbId: 949
+    rootFolder: /data/movies
+    qualityProfile: HD-1080p
+    monitored: true
+    minimumAvailability: released
+    tags: [kids]
+    addOptions:
+      searchForMovie: true

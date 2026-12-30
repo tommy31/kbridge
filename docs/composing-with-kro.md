@@ -43,6 +43,8 @@ Each shipped resource has a short graph that passes instance values into the kbr
 | UniFi DNS record | [`ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) | an existing Ingress: host, load balancer | record name, record ID |
 | Home Assistant script and automation | [`evening-routine-rgd.yaml`](examples/kro/evening-routine-rgd.yaml) | `routine`, `light`, `at` | script ID |
 | TrueNAS dataset, NFS share and snapshot task | [`nas-share-rgd.yaml`](examples/kro/nas-share-rgd.yaml) | `dataset`, `network` | dataset name, exported path |
+| Sonarr tag and series | [`series-request-rgd.yaml`](examples/kro/series-request-rgd.yaml) | `tvdbId`, `tag` | title, path |
+| Radarr tag and movie | [`movie-request-rgd.yaml`](examples/kro/movie-request-rgd.yaml) | `tmdbId`, `tag` | title, path |
 | UniFi network, zone, policy and list | [`lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) | `name`, `vlanId`, `gateway`, `dhcpStart`, `dhcpStop` | zone ID, network ID |
 
 The test suite checks the kbridge templates of every example against the generated CRDs.

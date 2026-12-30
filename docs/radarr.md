@@ -1,0 +1,171 @@
+# Radarr
+
+The `radarr` provider manages a Radarr instance: its settings, its indexers, download clients and other integrations, its profiles and custom formats, and the movies of its library.
+
+The descriptors use the API v3 of Radarr, and follow its specification and its source code. **They have not run against a real instance yet**: they passed scripted test cases only. Preview a [discovery](discovery.md) and try a change on one resource before you rely on them.
+
+The [`sonarr` provider](sonarr.md) has the same kinds under the same names, with the same fields wherever the two APIs agree.
+
+## Setup
+
+Create the Secret, then the `ProviderConfig` that names it.
+
+```bash
+# The API key goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
+read -rs RADARR_KEY
+printf '%s' "$RADARR_KEY" | kubectl -n kbridge create secret generic radarr-api-key --from-file=value=/dev/stdin
+unset RADARR_KEY
+```
+
+Apply this file with `kubectl apply -f` once its values are yours:
+
+```yaml
+# The endpoint is the HTTPS address of Radarr followed by /api/v3.
+# The API key comes from the Secret kbridge/radarr-api-key (key value).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: radarr
+spec:
+  provider: radarr
+  allowedNamespaces: [web]
+  endpoint: https://radarr.example.internal/api/v3
+  credentials:
+    source: Secret
+    secretRef:
+      name: radarr-api-key
+```
+
+## Prerequisites
+
+- A recent Radarr with the API v3.
+- The API key that Settings > General shows. It gives every right on the instance: Radarr has no narrower key.
+- HTTPS with a trusted certificate, or one of the choices of [Self-hosted APIs](operating.md#self-hosted-apis).
+- A base URL, if the instance has one, before `/api/v3` in the endpoint.
+
+## Kinds
+
+Four API groups hold the kinds: `config`, `integration`, `profile` and `library`, each followed by `.radarr.kbridge.io`.
+
+| Kind | Descriptor | Object |
+|---|---|---|
+| `Tag` | [`tag.yaml`](../providers/radarr/tag.yaml) | A tag, which the other kinds name by its label. |
+| `RootFolder` | [`root-folder.yaml`](../providers/radarr/root-folder.yaml) | A root folder. Its path cannot change. |
+| `HostConfig`, `UIConfig`, `NamingConfig`, `MediaManagementConfig`, `IndexerConfig`, `DownloadClientConfig`, `ImportListConfig`, `MetadataConfig` | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
+| `QualityDefinition` | [`quality-definition.yaml`](../providers/radarr/quality-definition.yaml) | Title and sizes of one quality that the application defines. |
+| `Indexer`, `DownloadClient`, `Notification`, `ImportList` | [`indexer.yaml`](../providers/radarr/indexer.yaml) and the like | See [Integrations](#integrations). |
+| `Metadata` | [`metadata.yaml`](../providers/radarr/metadata.yaml) | One metadata consumer that the application defines, named by its `implementation`. |
+| `RemotePathMapping` | [`remote-path-mapping.yaml`](../providers/radarr/remote-path-mapping.yaml) | `host`, `remotePath` and `localPath`. Both paths end with their separator. |
+| `ImportListExclusion` | [`import-list-exclusion.yaml`](../providers/radarr/import-list-exclusion.yaml) | `tmdbId`, `movieTitle`, `movieYear`. |
+| `AutoTagging` | [`auto-tagging.yaml`](../providers/radarr/auto-tagging.yaml) | A rule that sets tags, with its conditions. |
+| `CustomFormat` | [`custom-format.yaml`](../providers/radarr/custom-format.yaml) | A custom format, with its conditions. |
+| `QualityProfile` | [`quality-profile.yaml`](../providers/radarr/quality-profile.yaml) | See [Quality profiles](#quality-profiles). |
+| `DelayProfile` | [`delay-profile.yaml`](../providers/radarr/delay-profile.yaml) | Delays for each protocol, for the movies that carry its tags. |
+| `ReleaseProfile` | [`release-profile.yaml`](../providers/radarr/release-profile.yaml) | `required` and `ignored` terms, `indexer`, `tags`. |
+| `Movie` | [`movie.yaml`](../providers/radarr/movie.yaml) | A movie of the library, named by its TMDB identifier. |
+| `Collection` | [`collection.yaml`](../providers/radarr/collection.yaml) | A collection that Radarr knows: adopted, never created nor deleted. |
+
+The schema of each kind is in its descriptor, and `kubectl explain` shows it once the CRDs are installed.
+
+A field of the API keeps its name. The only exception is `enable`, which reads `enabled` as in the other providers.
+
+## Names instead of identifiers
+
+Radarr links its objects by numbers. A spec never holds one: it gives the label of a tag, the name of a quality profile, of a download client or of an indexer, the path of a root folder. kbridge looks the number up at each sync, and an unknown name fails the sync with that name in the error.
+
+Create the named object first. kbridge does not order the resources: a resource that names a missing object fails, then succeeds at a later sync. To order them, see [Composing with kro](composing-with-kro.md).
+
+## Settings that exist once
+
+`HostConfig`, `UIConfig`, `NamingConfig`, `MediaManagementConfig`, `IndexerConfig`, `DownloadClientConfig`, `ImportListConfig`, `MetadataConfig` and `QualityDefinition` describe settings that Radarr always has. The first sync takes them over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are: the API has no call that resets them.
+
+Keep one resource of each kind for each `ProviderConfig`: two would overwrite each other. `HostConfig` leaves out the address, the port, the authentication and the API key of the instance, which a mistake would lock kbridge out of.
+
+`Metadata` follows the same rule for each consumer, and the default `DelayProfile` can be adopted with its identifier, `1`, but never deleted.
+
+## Integrations
+
+`Indexer`, `DownloadClient`, `Notification` and `ImportList` share one shape:
+
+| Field | Required | Mutable | Description |
+|---|---|---|---|
+| `name` | yes | yes | Unique within the kind. |
+| `implementation`, `configContract` | yes | no | Type of the integration, such as `Newznab` and `NewznabSettings`. The `schema` call of the kind lists them: `GET /api/v3/indexer/schema`. |
+| `settings` | no | yes | Settings of the implementation, under the names of the same call: `baseUrl`, `categories`, and so on. A setting left out keeps its value. A setting that the implementation does not have fails the sync. |
+| `<setting>SecretRef` | no | yes | Value of a setting that the API never returns, such as `apiKeySecretRef` for `apiKey`. See [Write-only values](descriptor-reference.md#write-only-values). Each kind lists the ones it takes in `secretRefs` of its descriptor. |
+| `tags` | no | yes | Labels of tags. |
+
+Then come the fields of each kind:
+
+- `Indexer`: `enableRss`, `enableAutomaticSearch`, `enableInteractiveSearch`, `priority`, and `downloadClient`, the name of a client or an empty text for any.
+- `DownloadClient`: `enabled`, `priority`, `removeCompletedDownloads`, `removeFailedDownloads`.
+- `Notification`: the events, `onGrab`, `onDownload`, `onUpgrade`, `onRename`, `onMovieAdded`, `onMovieDelete`, `onMovieFileDelete`, `onMovieFileDeleteForUpgrade`, and those of the health checks and updates.
+- `ImportList`: `rootFolder` and `qualityProfile`, both required, then `enabled`, `enableAuto`, `monitor`, `searchOnAdd`, `minimumAvailability`.
+
+Radarr masks a secret setting when it returns it, so kbridge cannot compare it: a value changed in the interface stays until the Secret changes. A secret setting written in `settings` works, but shows in the spec.
+
+**Radarr tests an enabled integration before it saves it.** A create or an update fails while the indexer or the client does not answer, or refuses the key, and the error says so. kbridge tries again at the next sync.
+
+## Quality profiles
+
+```yaml
+forProvider:
+  name: HD-1080p
+  upgradeAllowed: true
+  cutoff: WEB 1080p
+  qualities:
+    - name: Bluray-1080p
+    - name: WEB 1080p
+      qualities: [WEBDL-1080p, WEBRip-1080p]
+    - name: HDTV-1080p
+  formatScores:
+    x265: -100
+```
+
+- `qualities` lists the allowed qualities, the preferred one first, as the interface shows them. Every quality left out is refused. An entry with its own `qualities` is a group, whose name is free.
+- `cutoff` names the entry at which upgrades stop.
+- `formatScores` gives a score to custom formats, by name. A format left out scores 0. Without the field, the scores stay as they are.
+- `minFormatScore`, `cutoffFormatScore` and `minUpgradeFormatScore` are those of the interface.
+`language` names the language that a release must have, as `/language` lists them: `English`, `Original` or `Any`, for example.
+
+Radarr refuses to delete a profile that a movie or an import list uses.
+
+## Movies and collections
+
+A `Movie` names its movie by `tmdbId`, the TMDB identifier, and Radarr reads the title and the rest from there. `rootFolder` and `qualityProfile` are required; `monitored`, `minimumAvailability` and `tags` are optional.
+
+`tmdbId` and `rootFolder` cannot change. Radarr places the folder of the movie under the root folder at creation: moving it is done in the interface, and the resource then reports the difference.
+
+`addOptions` holds what Radarr does at creation: `monitor`, which can also monitor the collection, and `searchForMovie`. kbridge sends it once and never compares it.
+
+**Deleting the resource removes the movie from Radarr and keeps its files.** With `allowDestroy: true` in the spec, the files are deleted too. Set `spec.deletionPolicy: Orphan` to release the resource and leave the movie.
+
+The status shows the title and the path under `atProvider`.
+
+A `Collection` exists as soon as Radarr holds one of its movies. kbridge looks it up by `tmdbId`, takes it over at the first sync and applies the spec at the next one. Deleting the resource leaves the collection as it is.
+
+## Not managed
+
+Commands such as a search or a backup, the queue, the history, the blocklist, and the authentication settings of the application.
+
+## Identifiers
+
+Radarr assigns a number to every object, which kbridge stores in the `kbridge.io/external-name` annotation. To manage an existing object, set this annotation, name the fields to look it up with in [`kbridge.io/adopt`](operating.md#adopting-by-fields), such as `name` or `label`, or use [discovery](discovery.md), which every kind has.
+
+A create interrupted before kbridge recorded the number stops with `CreatePending`, as described in [Interrupted creates](operating.md#interrupted-creates).
+
+## Examples
+
+| File | Use |
+|---|---|
+| [`radarr-tag.yaml`](examples/radarr-tag.yaml) | A tag. |
+| [`radarr-root-folder.yaml`](examples/radarr-root-folder.yaml) | A root folder. |
+| [`radarr-naming-config.yaml`](examples/radarr-naming-config.yaml) | The naming settings, taken over. |
+| [`radarr-download-client.yaml`](examples/radarr-download-client.yaml) | SABnzbd, with its API key in a Secret. |
+| [`radarr-indexer.yaml`](examples/radarr-indexer.yaml) | A Newznab indexer tied to that client. |
+| [`radarr-notification.yaml`](examples/radarr-notification.yaml) | A Discord webhook, with its address in a Secret. |
+| [`radarr-custom-format.yaml`](examples/radarr-custom-format.yaml) | A format that matches x265 releases. |
+| [`radarr-quality-profile.yaml`](examples/radarr-quality-profile.yaml) | A 1080p profile that scores that format down. |
+| [`kro/movie-request-rgd.yaml`](examples/kro/movie-request-rgd.yaml) | A `MovieRequest` type: a tag, then the movie that carries it. |
+| [`radarr-movie.yaml`](examples/radarr-movie.yaml) | A movie, searched for at creation. |
+| [`radarr-collection.yaml`](examples/radarr-collection.yaml) | A monitored collection. |

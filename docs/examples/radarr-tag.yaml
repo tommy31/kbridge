@@ -1,0 +1,10 @@
+# The other kinds name this tag by its label.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: Tag
+metadata:
+  name: kids
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    label: kids

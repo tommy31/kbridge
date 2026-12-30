@@ -1,0 +1,22 @@
+# Sonarr tests an enabled indexer before it saves it, so the indexer must answer.
+# The API key comes from the key "apiKey" of the Secret nzbgeek, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: Indexer
+metadata:
+  name: nzbgeek
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: NZBgeek
+    implementation: Newznab
+    configContract: NewznabSettings
+    priority: 25
+    downloadClient: SABnzbd
+    settings:
+      baseUrl: https://api.nzbgeek.info
+      apiPath: /api
+      categories: [5030, 5040]
+    apiKeySecretRef:
+      name: nzbgeek
+      key: apiKey
