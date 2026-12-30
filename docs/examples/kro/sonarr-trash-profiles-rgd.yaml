@@ -1,0 +1,178 @@
+# This SonarrTrashProfiles API installs quality profiles of the TRaSH Guides in Sonarr, with the custom formats they score.
+# It reads the guides through three Directory resources, so a change of the guides reaches Sonarr at their next sync.
+# Deleting an instance deletes the profiles and the formats, unless deletionPolicy is Orphan.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: sonarr-trash-profiles
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: SonarrTrashProfiles
+    types:
+      ProfileOverride:
+        name: string | required=true description="Name of the profile, as the guides write it"
+        upgrade:
+          min_format_score: integer | description="Score a release must add to replace a file"
+    spec:
+      providerConfig: string | required=true description="ProviderConfig of the Sonarr instance"
+      github: string | required=true description="ProviderConfig of GitHub"
+      ref: string | default="master" description="Branch, tag or commit of the guides"
+      templateUrls: '[]string | description="Addresses of quality profiles of the guides; the file name selects the profile"'
+      qualityProfiles: '[]ProfileOverride | description="Values that replace those of the guides"'
+      deletionPolicy: string | default="Delete" enum="Delete,Orphan" description="What happens in Sonarr when a profile or a format leaves the selection"
+  resources:
+    - id: formats
+      readyWhen:
+        - ${has(formats.status.atProvider) && has(formats.status.atProvider.files)}
+      template:
+        apiVersion: content.github.kbridge.io/v1alpha1
+        kind: Directory
+        metadata:
+          name: ${schema.metadata.name}-formats
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.github}
+          forProvider:
+            owner: TRaSH-Guides
+            repo: Guides
+            ref: ${schema.spec.ref}
+            path: docs/json/sonarr/cf
+    - id: groups
+      readyWhen:
+        - ${has(groups.status.atProvider) && has(groups.status.atProvider.files)}
+      template:
+        apiVersion: content.github.kbridge.io/v1alpha1
+        kind: Directory
+        metadata:
+          name: ${schema.metadata.name}-groups
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.github}
+          forProvider:
+            owner: TRaSH-Guides
+            repo: Guides
+            ref: ${schema.spec.ref}
+            path: docs/json/sonarr/cf-groups
+    - id: profiles
+      readyWhen:
+        - ${has(profiles.status.atProvider) && has(profiles.status.atProvider.files)}
+      template:
+        apiVersion: content.github.kbridge.io/v1alpha1
+        kind: Directory
+        metadata:
+          name: ${schema.metadata.name}-profiles
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.github}
+          forProvider:
+            owner: TRaSH-Guides
+            repo: Guides
+            ref: ${schema.spec.ref}
+            path: docs/json/sonarr/quality-profiles
+    # The selection: each profile with its formats, which are its own and those of the default groups that include it.
+    - id: selection
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-selection
+          namespace: ${schema.metadata.namespace}
+        data:
+          profiles: >-
+            ${json.marshal(schema.spec.templateUrls.map(u, json.unmarshal(profiles.status.atProvider.files[u.split("/")[size(u.split("/")) - 1]])).map(p, {
+              "id": p.trash_id,
+              "scoreSet": p.?trash_score_set.orValue("default"),
+              "formats": (p.formatItems.map(k, p.formatItems[k])
+                + groups.status.atProvider.files.map(f, f).sort().map(f, json.unmarshal(groups.status.atProvider.files[f]))
+                    .filter(g, g[?"default"].orValue(false) in [dyn(true), dyn("true")] && p.name in g.?quality_profiles.?include.orValue({}))
+                    .map(g, g.custom_formats.filter(c, c.?required.orValue(false) == true || c[?"default"].orValue(false) in [dyn(true), dyn("true")]).map(c, c.trash_id))
+                    .flatten()).distinct(),
+              "spec": {
+                "name": p.name,
+                "upgradeAllowed": p.upgradeAllowed,
+                "cutoff": p.cutoff,
+                "minFormatScore": p.minFormatScore,
+                "cutoffFormatScore": p.cutoffFormatScore,
+                "minUpgradeFormatScore": schema.spec.?qualityProfiles.orValue([]).exists(o, o.name == p.name && has(o.upgrade) && has(o.upgrade.min_format_score))
+                  ? schema.spec.?qualityProfiles.orValue([]).filter(o, o.name == p.name)[0].upgrade.min_format_score
+                  : p.?minUpgradeFormatScore.orValue(1),
+                "qualities": p.items.filter(i, i.allowed).map(i, has(i.items) ? {"name": i.name, "qualities": i.items} : {"name": i.name})
+              }
+            }))}
+    # The formats of the guides that a selected profile uses, by identifier.
+    - id: catalog
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-catalog
+          namespace: ${schema.metadata.namespace}
+        data:
+          formats: >-
+            ${json.marshal(formats.status.atProvider.files.map(f, f).sort().map(f, json.unmarshal(formats.status.atProvider.files[f]))
+              .filter(c, json.unmarshal(selection.data.profiles).exists(p, c.trash_id in p.formats))
+              .transformMapEntry(i, c, {c.trash_id: c}))}
+          # A text keeps the list typed, which forEach needs.
+          ids: >-
+            ${formats.status.atProvider.files.map(f, f).sort().map(f, json.unmarshal(formats.status.atProvider.files[f]))
+              .filter(c, json.unmarshal(selection.data.profiles).exists(p, c.trash_id in p.formats))
+              .map(c, string(c.trash_id)).join(",")}
+    # What Sonarr receives: each format, then each profile with the scores of its set.
+    - id: resolved
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${schema.metadata.name}-resolved
+          namespace: ${schema.metadata.namespace}
+        data:
+          formats: >-
+            ${json.marshal(catalog.data.ids.split(",").map(id, json.unmarshal(catalog.data.formats)[id]).transformMapEntry(i, c, {c.trash_id: {
+              "name": c.name,
+              "includeCustomFormatWhenRenaming": c.?includeCustomFormatWhenRenaming.orValue(false),
+              "specifications": c.specifications.map(s, {"name": s.name, "implementation": s.implementation, "negate": s.negate, "required": s.required, "settings": s.fields})
+            }}))}
+          # A format without a score in the set of the profile takes its default score, and none is written at zero.
+          profiles: >-
+            ${json.marshal(json.unmarshal(selection.data.profiles).map(p, p.spec.deepMerge({"formatScores":
+              p.formats.map(id, json.unmarshal(catalog.data.formats)[id])
+                .filter(c, c.?trash_scores[?p.scoreSet].orValue(c.?trash_scores[?"default"].orValue(0)) != 0)
+                .transformMapEntry(i, c, {c.name: c.?trash_scores[?p.scoreSet].orValue(c.?trash_scores[?"default"].orValue(0))})})))}
+    - id: customFormats
+      forEach:
+        - id: ${catalog.data.ids.split(",")}
+      readyWhen:
+        - ${each.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: profile.sonarr.kbridge.io/v1alpha1
+        kind: CustomFormat
+        metadata:
+          name: ${"cf-" + id}
+          namespace: ${schema.metadata.namespace}
+          annotations:
+            # A format of this name that Sonarr already holds is taken over instead of refused.
+            kbridge.io/adopt: name
+            trash-guides.info/trash-id: ${id}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          deletionPolicy: ${schema.spec.deletionPolicy}
+          forProvider: ${json.unmarshal(resolved.data.formats)[id]}
+    - id: qualityProfiles
+      forEach:
+        - index: ${lists.range(size(schema.spec.templateUrls))}
+      template:
+        apiVersion: profile.sonarr.kbridge.io/v1alpha1
+        kind: QualityProfile
+        metadata:
+          name: ${"qp-" + json.unmarshal(selection.data.profiles)[index].id}
+          namespace: ${schema.metadata.namespace}
+          annotations:
+            kbridge.io/adopt: name
+            trash-guides.info/trash-id: ${json.unmarshal(selection.data.profiles)[index].id}
+            # A profile names its formats, so it waits until Sonarr holds them all.
+            trash-guides.info/formats: ${string(size(customFormats))}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          deletionPolicy: ${schema.spec.deletionPolicy}
+          forProvider: ${json.unmarshal(resolved.data.profiles)[index]}

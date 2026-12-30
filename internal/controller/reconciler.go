@@ -177,10 +177,14 @@ func (r *Reconciler) sync(ctx context.Context, m managed, st *status) error {
 
 // ensure makes the external object exist; proceed is false when the drift policy leaves it deleted.
 func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err error) {
+	// The adopt annotation gives a way to look the object up without its identifier: when that lookup finds
+	// nothing, an interrupted create left no object behind.
+	absent := false
 	if _, asked := p.m.adoptFields(); asked && p.call.Vars.ID == "" && !p.obs.Exists {
 		if err = r.adoptExisting(ctx, p); err != nil {
 			return false, err
 		}
+		absent = p.call.Vars.ID == ""
 	}
 	id, exists := p.call.Vars.ID, p.obs.Exists
 	switch {
@@ -188,7 +192,7 @@ func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err err
 		if p.call.Vars.ID, err = r.adopt(ctx, p.m, p.call); err != nil {
 			return false, err
 		}
-	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID() && !p.st.createRejected():
+	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID() && !p.st.createRejected() && !absent:
 		// Creating again could duplicate an object whose create response was lost.
 		return false, permanent(reasonCreatePending,
 			"a previous create may have succeeded, and the object cannot be looked up without its identifier; "+
