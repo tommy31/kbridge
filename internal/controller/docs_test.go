@@ -15,6 +15,7 @@ var setupPages = map[string][]string{
 	"cloudflare-secrets-store.md": {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
 	"unifi-dns.md":                {"secret-unifi.sh", "providerconfig-unifi.yaml"},
 	"unifi-network.md":            {"secret-unifi.sh", "providerconfig-unifi.yaml"},
+	"unifi-port-forward.md":       {"secret-unifi.sh", "providerconfig-unifi-private.yaml"},
 	"proxmox-vm.md":               {"secret-proxmox.sh", "providerconfig-proxmox.yaml"},
 	"home-assistant.md":           {"secret-home-assistant.sh", "providerconfig-home-assistant.yaml"},
 	"truenas.md":                  {"secret-truenas.sh", "providerconfig-truenas.yaml"},

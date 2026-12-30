@@ -1,0 +1,308 @@
+# The responses follow the specification of UniFi Network 11.1.69; an IPV4 rule on addresses and ports has run against a real UDM Pro on Network 11.1.61.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: acl-rule
+spec:
+  resource: unifi/acl-rule
+  endpoint: https://unifi.example.internal/proxy/network/integration/v1
+  config: {siteId: 88f7af54-98f8-306a-a1c7-c9349722b1f6}
+  cases:
+    - name: create an IPv4 rule between two networks
+      operation: create
+      spec:
+        name: Lab to printers
+        type: IPV4
+        action: BLOCK
+        protocol: TCP_UDP
+        source: {networks: [Lab]}
+        destination: {networks: [Printers], ports: [9100, 631]}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond:
+            status: 200
+            body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{id: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001, name: Lab}, {id: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0002, name: Printers}]}
+        - expect:
+            method: POST
+            host: unifi.example.internal
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules
+            headers: {X-API-KEY: test-token}
+            body:
+              type: IPV4
+              name: Lab to printers
+              action: BLOCK
+              enabled: true
+              protocolFilter: [TCP, UDP]
+              sourceFilter: {type: NETWORKS, networkIds: [0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001]}
+              destinationFilter: {type: NETWORKS, networkIds: [0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0002], portFilter: [9100, 631]}
+          respond:
+            status: 201
+            body: {type: IPV4, id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0001, name: Lab to printers, action: BLOCK, enabled: true, index: 0, metadata: {origin: USER_DEFINED}}
+      want: {id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0001}
+
+    - name: create an IPv4 rule on addresses and on ports alone
+      operation: create
+      spec:
+        name: Block telnet
+        type: IPV4
+        action: BLOCK
+        enabled: false
+        description: No telnet from the lab
+        protocol: TCP
+        source: {addresses: [10.99.0.0/24, 10.99.1.10]}
+        destination: {ports: [23]}
+      calls:
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules
+            body:
+              type: IPV4
+              name: Block telnet
+              action: BLOCK
+              enabled: false
+              description: No telnet from the lab
+              protocolFilter: [TCP]
+              sourceFilter: {type: IP_ADDRESSES_OR_SUBNETS, ipAddressesOrSubnets: [10.99.0.0/24, 10.99.1.10]}
+              destinationFilter: {type: PORTS, portFilter: [23]}
+          respond:
+            status: 201
+            body: {type: IPV4, id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002, name: Block telnet, action: BLOCK, enabled: false, index: 1, metadata: {origin: USER_DEFINED}}
+      want: {id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002}
+
+    - name: create a MAC rule names its network
+      operation: create
+      spec:
+        name: Allow the camera
+        type: MAC
+        action: ALLOW
+        network: Lab
+        source: {macAddresses: ["00:11:22:33:44:55"]}
+        destination: {macAddresses: ["00:11:22:00:00:00"], prefixLength: 24}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond:
+            status: 200
+            body: {offset: 0, limit: 200, count: 1, totalCount: 1, data: [{id: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001, name: Lab}]}
+        - expect:
+            method: POST
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules
+            body:
+              type: MAC
+              name: Allow the camera
+              action: ALLOW
+              enabled: true
+              networkIdFilter: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001
+              sourceFilter: {type: MAC_ADDRESSES, macAddresses: ["00:11:22:33:44:55"]}
+              destinationFilter: {type: MAC_ADDRESSES, macAddresses: ["00:11:22:00:00:00"], prefixLength: 24}
+          respond:
+            status: 201
+            body: {type: MAC, id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0003, name: Allow the camera, action: ALLOW, enabled: true, index: 2, metadata: {origin: USER_DEFINED}}
+      want: {id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0003}
+
+    - name: an unknown network fails before the write
+      operation: create
+      spec: {name: Lab to printers, type: IPV4, action: BLOCK, source: {networks: [Missing]}}
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond:
+            status: 200
+            body: {offset: 0, limit: 200, count: 1, totalCount: 1, data: [{id: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001, name: Lab}]}
+      want: {error: "no such key: Missing"}
+
+    - name: read an IPv4 rule names its networks and orders the lists as the spec does
+      operation: read
+      spec:
+        name: Lab to printers
+        type: IPV4
+        action: BLOCK
+        source: {networks: [Lab]}
+        destination: {networks: [Printers], ports: [9100, 631]}
+      id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0001
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0001}
+          respond:
+            status: 200
+            body:
+              type: IPV4
+              id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0001
+              name: Lab to printers
+              action: BLOCK
+              enabled: true
+              index: 0
+              metadata: {origin: USER_DEFINED}
+              protocolFilter: [TCP, UDP]
+              sourceFilter: {type: NETWORKS, networkIds: [0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001]}
+              destinationFilter: {type: NETWORKS, networkIds: [0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0002], portFilter: [631, 9100]}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond:
+            status: 200
+            body: {offset: 0, limit: 200, count: 2, totalCount: 2, data: [{id: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001, name: Lab}, {id: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0002, name: Printers}]}
+      want:
+        observed:
+          name: Lab to printers
+          type: IPV4
+          action: BLOCK
+          enabled: true
+          description: ""
+          protocol: TCP_UDP
+          source: {networks: [Lab]}
+          destination: {networks: [Printers], ports: [9100, 631]}
+
+    - name: read a rule without filters, with null fields
+      operation: read
+      spec: {name: Block all, type: IPV4, action: BLOCK}
+      id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0004
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0004}
+          respond:
+            status: 200
+            body: {type: IPV4, id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0004, name: Block all, action: BLOCK, enabled: true, index: 3, metadata: {origin: USER_DEFINED}, description: null, protocolFilter: null, sourceFilter: null, destinationFilter: null, enforcingDeviceFilter: null}
+      want:
+        observed: {name: Block all, type: IPV4, action: BLOCK, enabled: true, description: "", protocol: ALL, source: {}, destination: {}}
+
+    - name: read a MAC rule in lowercase with colons
+      operation: read
+      spec: {name: Allow the camera, type: MAC, action: ALLOW, network: Lab}
+      id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0003
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0003}
+          respond:
+            status: 200
+            body:
+              type: MAC
+              id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0003
+              name: Allow the camera
+              action: ALLOW
+              enabled: true
+              index: 2
+              metadata: {origin: USER_DEFINED}
+              networkIdFilter: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001
+              sourceFilter: {type: MAC_ADDRESSES, macAddresses: ["00-11-22-33-44-AA"]}
+              destinationFilter: {type: MAC_ADDRESSES, macAddresses: ["00:11:22:00:00:00"], prefixLength: 24}
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/networks?limit=200"}
+          respond:
+            status: 200
+            body: {offset: 0, limit: 200, count: 1, totalCount: 1, data: [{id: 0a1c0f6e-6d3f-4b8e-9a59-3d1d3c5d0001, name: Lab}]}
+      want:
+        observed:
+          name: Allow the camera
+          type: MAC
+          action: ALLOW
+          enabled: true
+          description: ""
+          network: Lab
+          source: {macAddresses: ["00:11:22:33:44:aa"]}
+          destination: {macAddresses: ["00:11:22:00:00:00"], prefixLength: 24}
+
+    - name: a deleted rule reads as absent
+      operation: read
+      spec: {name: Block all, type: IPV4, action: BLOCK}
+      id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0004
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0004}
+          respond:
+            status: 404
+            body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}
+      want: {absent: true}
+
+    - name: sync removes a filter and keeps the switches that enforce the rule
+      operation: sync
+      spec: {name: Block telnet, type: IPV4, action: BLOCK, protocol: TCP, source: {}, destination: {ports: [23]}}
+      id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002
+      calls:
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002}
+          respond:
+            status: 200
+            body: &drifted
+              type: IPV4
+              id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002
+              name: Block telnet
+              action: BLOCK
+              enabled: false
+              index: 1
+              metadata: {origin: USER_DEFINED}
+              description: No telnet from the lab
+              enforcingDeviceFilter: {type: DEVICES, deviceIds: [7c1b0d0a-3f5e-4a0b-9d7e-6a5b4c3d2e1f]}
+              sourceFilter: {type: IP_ADDRESSES_OR_SUBNETS, ipAddressesOrSubnets: [10.99.0.0/24]}
+              destinationFilter: {type: PORTS, portFilter: [23]}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002}
+          respond:
+            status: 200
+            body: *drifted
+        - expect:
+            method: PUT
+            path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002
+            body:
+              type: IPV4
+              name: Block telnet
+              action: BLOCK
+              enabled: false
+              description: No telnet from the lab
+              enforcingDeviceFilter: {type: DEVICES, deviceIds: [7c1b0d0a-3f5e-4a0b-9d7e-6a5b4c3d2e1f]}
+              protocolFilter: [TCP]
+              destinationFilter: {type: PORTS, portFilter: [23]}
+          respond:
+            status: 200
+            body: &synced
+              type: IPV4
+              id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002
+              name: Block telnet
+              action: BLOCK
+              enabled: false
+              index: 1
+              metadata: {origin: USER_DEFINED}
+              description: No telnet from the lab
+              enforcingDeviceFilter: {type: DEVICES, deviceIds: [7c1b0d0a-3f5e-4a0b-9d7e-6a5b4c3d2e1f]}
+              protocolFilter: [TCP]
+              destinationFilter: {type: PORTS, portFilter: [23]}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002}
+          respond:
+            status: 200
+            body: *synced
+      want:
+        changed: [protocol, source]
+        observed: {name: Block telnet, type: IPV4, action: BLOCK, enabled: false, description: No telnet from the lab, protocol: TCP, source: {}, destination: {ports: [23]}}
+
+    - name: an API error carries its code and message
+      operation: create
+      spec: {name: Block all, type: IPV4, action: BLOCK}
+      calls:
+        - expect: {method: POST, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules}
+          respond:
+            status: 400
+            body: {statusCode: 400, statusName: BAD_REQUEST, code: api.request.argument-invalid, message: Invalid request}
+      want: {error: "api.request.argument-invalid: Invalid request"}
+
+    - name: delete accepts a rule already gone
+      operation: delete
+      spec: {name: Block all, type: IPV4, action: BLOCK}
+      id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0004
+      calls:
+        - expect: {method: DELETE, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0004}
+          respond:
+            status: 404
+            body: {statusCode: 404, statusName: NOT_FOUND, code: api.resource-not-found, message: Requested resource does not exist}
+
+    - name: discover the rules that a user created
+      operation: discover
+      calls:
+        - expect: {method: GET, path: "/proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules?limit=200"}
+          respond:
+            status: 200
+            body:
+              offset: 0
+              limit: 200
+              count: 2
+              totalCount: 2
+              data:
+                - {type: IPV4, id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0009, name: Built in, action: ALLOW, enabled: true, index: 0, metadata: {origin: SYSTEM_DEFINED}}
+                - {type: IPV4, id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002, name: Block telnet, action: BLOCK, enabled: true, index: 1, metadata: {origin: USER_DEFINED}}
+        - expect: {method: GET, path: /proxy/network/integration/v1/sites/88f7af54-98f8-306a-a1c7-c9349722b1f6/acl-rules/5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002}
+          respond:
+            status: 200
+            body: {type: IPV4, id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002, name: Block telnet, action: BLOCK, enabled: true, index: 1, metadata: {origin: USER_DEFINED}, protocolFilter: [TCP], destinationFilter: {type: PORTS, portFilter: [23]}}
+      want:
+        discovered:
+          - id: 5f0e7a52-2a0b-4a3e-8f4e-2b1c7d9e0002
+            name: Block telnet
+            forProvider: {name: Block telnet, type: IPV4, action: BLOCK, enabled: true, protocol: TCP, source: {}, destination: {ports: [23]}}
