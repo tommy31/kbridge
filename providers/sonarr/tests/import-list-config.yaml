@@ -1,0 +1,100 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: import-list-config
+spec:
+  resource: sonarr/import-list-config
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create takes over the settings and applies the spec
+      operation: create
+      spec: {listSyncLevel: keepAndTag, listSyncTag: orphan}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/importlist}
+          respond: {status: 200, body: &current {id: 1, listSyncLevel: disabled, listSyncTag: 0}}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{id: 1, label: kids}, {id: 4, label: orphan}]}
+        - expect: {method: PUT, path: /api/v3/config/importlist/1, body: &applied {id: 1, listSyncLevel: keepAndTag, listSyncTag: 4}}
+          respond: {status: 202, body: {id: 1}}
+      want: {id: "1"}
+
+    - name: create names a label that no tag has
+      operation: create
+      spec: {listSyncLevel: keepAndTag, listSyncTag: missing}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/importlist}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {error: missing}
+
+    - name: read
+      operation: read
+      id: "1"
+      spec: {listSyncLevel: keepAndTag, listSyncTag: orphan}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/importlist/1}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        observed: {listSyncLevel: keepAndTag, listSyncTag: orphan}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "1"
+      spec: {listSyncLevel: keepAndTag, listSyncTag: orphan}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/importlist/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/config/importlist/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: PUT, path: /api/v3/config/importlist/1, body: *applied}
+          respond: {status: 202, body: {id: 1}}
+        - expect: {method: GET, path: /api/v3/config/importlist/1}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {changed: [listSyncLevel, listSyncTag]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: "1"
+      spec: {listSyncLevel: disabled}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/importlist/1}
+          respond: {status: 200, body: *current}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "1"
+      spec: {listSyncLevel: logOnly}
+      changed: [listSyncLevel]
+      calls:
+        - expect: {method: GET, path: /api/v3/config/importlist/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: PUT, path: /api/v3/config/importlist/1}
+          respond: {status: 400, body: [{propertyName: ListSyncTag, errorMessage: "Tag must be specified", severity: error}]}
+      want: {error: "ListSyncTag: Tag must be specified"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/config/importlist}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/importlist/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        discovered:
+          - id: "1"
+            name: import-list-config
+            forProvider: {listSyncLevel: disabled, listSyncTag: ""}

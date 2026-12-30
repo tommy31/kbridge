@@ -1,0 +1,127 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: media-management-config
+spec:
+  provider: sonarr
+  crd:
+    group: config.sonarr.kbridge.io
+    version: v1alpha1
+    kind: MediaManagementConfig
+    schema:
+      type: object
+      properties:
+        autoUnmonitorPreviouslyDownloadedEpisodes:
+          type: boolean
+        createEmptySeriesFolders:
+          type: boolean
+        fileDate:
+          type: string
+          enum: [none, localAirDate, utcAirDate]
+        episodeTitleRequired:
+          type: string
+          enum: [always, bulkSeasonReleases, never]
+        skipFreeSpaceCheckWhenGrabbing:
+          type: boolean
+        # Extensions separated by commas that an import refuses.
+        userRejectedExtensions:
+          type: string
+        seasonPackUpgrade:
+          type: string
+          enum: [all, threshold, any]
+        # Percentage of episodes that a season pack must improve, with seasonPackUpgrade threshold.
+        seasonPackUpgradeThreshold:
+          type: number
+          minimum: 0
+          maximum: 100
+        # Folder that takes the deleted files; empty deletes them for good.
+        recycleBin:
+          type: string
+        recycleBinCleanupDays:
+          type: integer
+          minimum: 0
+        downloadPropersAndRepacks:
+          type: string
+          enum: [preferAndUpgrade, doNotUpgrade, doNotPrefer]
+        deleteEmptyFolders:
+          type: boolean
+        rescanAfterRefresh:
+          type: string
+          enum: [always, afterManual, never]
+        setPermissionsLinux:
+          type: boolean
+        # Octal mode of the folders, such as 755.
+        chmodFolder:
+          type: string
+          pattern: '^[0-7]{3,4}$'
+        chownGroup:
+          type: string
+        skipFreeSpaceCheckWhenImporting:
+          type: boolean
+        # In megabytes.
+        minimumFreeSpaceWhenImporting:
+          type: integer
+          minimum: 100
+        copyUsingHardlinks:
+          type: boolean
+        useScriptImport:
+          type: boolean
+        scriptImportPath:
+          type: string
+        importExtraFiles:
+          type: boolean
+        # Extensions separated by commas, such as srt,nfo.
+        extraFileExtensions:
+          type: string
+        enableMediaInfo:
+          type: boolean
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/mediamanagement/{id}
+      # A text that the application leaves unset reads as an empty one.
+      observe: >-
+        steps.get.body.transformMapEntry(k, v,
+          k in ["autoUnmonitorPreviouslyDownloadedEpisodes", "createEmptySeriesFolders", "fileDate",
+            "episodeTitleRequired", "skipFreeSpaceCheckWhenGrabbing", "userRejectedExtensions",
+            "seasonPackUpgrade", "seasonPackUpgradeThreshold", "recycleBin", "recycleBinCleanupDays",
+            "downloadPropersAndRepacks", "deleteEmptyFolders", "rescanAfterRefresh", "setPermissionsLinux",
+            "chmodFolder", "chownGroup", "skipFreeSpaceCheckWhenImporting",
+            "minimumFreeSpaceWhenImporting", "copyUsingHardlinks", "useScriptImport", "scriptImportPath",
+            "importExtraFiles", "extraFileExtensions", "enableMediaInfo"]
+            ? {k: v == null ? dyn("") : v} : {})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /config/mediamanagement
+        # The API replaces every setting, so those that the spec does not hold are sent back.
+        - method: PUT
+          path: /config/mediamanagement/1
+          body: merge(steps.current.body, spec)
+      id: string(steps.current.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/mediamanagement/{id}
+        - method: PUT
+          path: /config/mediamanagement/{id}
+          body: merge(steps.current.body, spec)
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /config/mediamanagement/{id}
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /config/mediamanagement
+    items: '[{"configId": string(steps.list.body.id)}]'
+    id: spec.configId
+    forProvider: observed
+    name: '"media-management-config"'

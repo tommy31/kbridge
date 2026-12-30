@@ -1,0 +1,76 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: naming-config
+spec:
+  resource: sonarr/naming-config
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create takes over the settings and applies the spec
+      operation: create
+      spec: {"renameEpisodes": true, "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/naming}
+          respond: {status: 200, body: &current {"id": 1, "renameEpisodes": false, "replaceIllegalCharacters": true, "colonReplacementFormat": 4, "customColonReplacementFormat": "", "multiEpisodeStyle": 5, "standardEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "dailyEpisodeFormat": "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}", "animeEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "seriesFolderFormat": "{Series Title}", "seasonFolderFormat": "Season {season}", "specialsFolderFormat": "Specials"}}
+        - expect: {method: PUT, path: /api/v3/config/naming/1, body: {"id": 1, "renameEpisodes": true, "replaceIllegalCharacters": true, "colonReplacementFormat": 4, "customColonReplacementFormat": "", "multiEpisodeStyle": 5, "standardEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "dailyEpisodeFormat": "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}", "animeEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}", "specialsFolderFormat": "Specials"}}
+          respond: {status: 202, body: {id: 1}}
+      want: {id: "1"}
+
+    - name: read
+      operation: read
+      id: "1"
+      spec: {"renameEpisodes": true, "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/naming/1}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"renameEpisodes": false, "replaceIllegalCharacters": true, "colonReplacementFormat": 4, "customColonReplacementFormat": "", "multiEpisodeStyle": 5, "standardEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "dailyEpisodeFormat": "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}", "animeEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "seriesFolderFormat": "{Series Title}", "seasonFolderFormat": "Season {season}", "specialsFolderFormat": "Specials"}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "1"
+      spec: {"renameEpisodes": true, "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/naming/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/naming/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/naming/1, body: &applied {"id": 1, "renameEpisodes": true, "replaceIllegalCharacters": true, "colonReplacementFormat": 4, "customColonReplacementFormat": "", "multiEpisodeStyle": 5, "standardEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "dailyEpisodeFormat": "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}", "animeEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}", "specialsFolderFormat": "Specials"}}
+          respond: {status: 202, body: {id: 1}}
+        - expect: {method: GET, path: /api/v3/config/naming/1}
+          respond: {status: 200, body: {"id": 1, "renameEpisodes": true, "replaceIllegalCharacters": true, "colonReplacementFormat": 4, "customColonReplacementFormat": "", "multiEpisodeStyle": 5, "standardEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "dailyEpisodeFormat": "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}", "animeEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}", "specialsFolderFormat": "Specials"}}
+      want: {changed: ["renameEpisodes", "seriesFolderFormat"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: "1"
+      spec: {"renameEpisodes": true, "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/naming/1}
+          respond: {status: 200, body: *current}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "1"
+      spec: {"renameEpisodes": true, "seriesFolderFormat": "{Series TitleYear} [tvdbid-{TvdbId}]", "seasonFolderFormat": "Season {season}"}
+      changed: ["renameEpisodes", "seriesFolderFormat"]
+      calls:
+        - expect: {method: GET, path: /api/v3/config/naming/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/naming/1}
+          respond: {status: 400, body: [{propertyName: StandardEpisodeFormat, errorMessage: "Must contain season and episode numbers OR Original Title", severity: error}]}
+      want: {error: "StandardEpisodeFormat: Must contain season and episode numbers OR Original Title"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/config/naming}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/naming/1}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: "1"
+            name: naming-config
+            forProvider: {"renameEpisodes": false, "replaceIllegalCharacters": true, "colonReplacementFormat": 4, "customColonReplacementFormat": "", "multiEpisodeStyle": 5, "standardEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "dailyEpisodeFormat": "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}", "animeEpisodeFormat": "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}", "seriesFolderFormat": "{Series Title}", "seasonFolderFormat": "Season {season}", "specialsFolderFormat": "Specials"}

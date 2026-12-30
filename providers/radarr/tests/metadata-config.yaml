@@ -1,0 +1,76 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: metadata-config
+spec:
+  resource: radarr/metadata-config
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create takes over the settings and applies the spec
+      operation: create
+      spec: {"certificationCountry": "fr"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/metadata}
+          respond: {status: 200, body: &current {"id": 1, "certificationCountry": "us"}}
+        - expect: {method: PUT, path: /api/v3/config/metadata/1, body: {"id": 1, "certificationCountry": "fr"}}
+          respond: {status: 202, body: {id: 1}}
+      want: {id: "1"}
+
+    - name: read
+      operation: read
+      id: "1"
+      spec: {"certificationCountry": "fr"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/metadata/1}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"certificationCountry": "us"}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "1"
+      spec: {"certificationCountry": "fr"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/metadata/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/metadata/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/metadata/1, body: &applied {"id": 1, "certificationCountry": "fr"}}
+          respond: {status: 202, body: {id: 1}}
+        - expect: {method: GET, path: /api/v3/config/metadata/1}
+          respond: {status: 200, body: {"id": 1, "certificationCountry": "fr"}}
+      want: {changed: ["certificationCountry"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: "1"
+      spec: {"certificationCountry": "fr"}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/metadata/1}
+          respond: {status: 200, body: *current}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "1"
+      spec: {"certificationCountry": "fr"}
+      changed: ["certificationCountry"]
+      calls:
+        - expect: {method: GET, path: /api/v3/config/metadata/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/metadata/1}
+          respond: {status: 400, body: [{propertyName: CertificationCountry, errorMessage: "Invalid value", severity: error}]}
+      want: {error: "CertificationCountry: Invalid value"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/config/metadata}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/metadata/1}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: "1"
+            name: metadata-config
+            forProvider: {"certificationCountry": "us"}

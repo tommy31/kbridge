@@ -1,0 +1,79 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: host-config
+spec:
+  resource: sonarr/host-config
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create takes over the settings and applies the spec
+      operation: create
+      spec: {"instanceName": "Sonarr Home", "analyticsEnabled": false, "backupRetention": 28, "proxyEnabled": true, "proxyHostname": "proxy.example.internal", "proxyPasswordSecretRef": {"name": "proxy", "key": "password"}}
+      secrets: {proxyPasswordSecretRef: dummy-value}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/host}
+          respond: {status: 200, body: &current {"id": 1, "bindAddress": "*", "port": 8989, "urlBase": "", "enableSsl": false, "authenticationMethod": "forms", "authenticationRequired": "enabled", "username": "admin", "password": "********", "passwordConfirmation": "", "apiKey": "0123456789abcdef0123456789abcdef", "instanceName": "Sonarr", "applicationUrl": "", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": null, "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyPassword": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}}
+        - expect: {method: PUT, path: /api/v3/config/host/1, body: {"id": 1, "bindAddress": "*", "port": 8989, "urlBase": "", "enableSsl": false, "authenticationMethod": "forms", "authenticationRequired": "enabled", "username": "admin", "password": "********", "passwordConfirmation": "", "apiKey": "0123456789abcdef0123456789abcdef", "instanceName": "Sonarr Home", "applicationUrl": "", "analyticsEnabled": false, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": null, "branch": "main", "certificateValidation": "enabled", "proxyEnabled": true, "proxyType": "http", "proxyHostname": "proxy.example.internal", "proxyPort": 8080, "proxyUsername": "", "proxyPassword": "dummy-value", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}}
+          respond: {status: 202, body: {id: 1}}
+      want: {id: "1"}
+
+    - name: read
+      operation: read
+      id: "1"
+      spec: {"instanceName": "Sonarr Home", "analyticsEnabled": false, "backupRetention": 28, "proxyEnabled": true, "proxyHostname": "proxy.example.internal", "proxyPasswordSecretRef": {"name": "proxy", "key": "password"}}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"instanceName": "Sonarr", "applicationUrl": "", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": "", "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "1"
+      spec: {"instanceName": "Sonarr Home", "analyticsEnabled": false, "backupRetention": 28, "proxyEnabled": true, "proxyHostname": "proxy.example.internal", "proxyPasswordSecretRef": {"name": "proxy", "key": "password"}}
+      secrets: {proxyPasswordSecretRef: dummy-value}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/host/1, body: &applied {"id": 1, "bindAddress": "*", "port": 8989, "urlBase": "", "enableSsl": false, "authenticationMethod": "forms", "authenticationRequired": "enabled", "username": "admin", "password": "********", "passwordConfirmation": "", "apiKey": "0123456789abcdef0123456789abcdef", "instanceName": "Sonarr Home", "applicationUrl": "", "analyticsEnabled": false, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": null, "branch": "main", "certificateValidation": "enabled", "proxyEnabled": true, "proxyType": "http", "proxyHostname": "proxy.example.internal", "proxyPort": 8080, "proxyUsername": "", "proxyPassword": "dummy-value", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}}
+          respond: {status: 202, body: {id: 1}}
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: {"id": 1, "bindAddress": "*", "port": 8989, "urlBase": "", "enableSsl": false, "authenticationMethod": "forms", "authenticationRequired": "enabled", "username": "admin", "password": "********", "passwordConfirmation": "", "apiKey": "0123456789abcdef0123456789abcdef", "instanceName": "Sonarr Home", "applicationUrl": "", "analyticsEnabled": false, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": null, "branch": "main", "certificateValidation": "enabled", "proxyEnabled": true, "proxyType": "http", "proxyHostname": "proxy.example.internal", "proxyPort": 8080, "proxyUsername": "", "proxyPassword": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}}
+      want: {changed: ["analyticsEnabled", "instanceName", "proxyEnabled", "proxyHostname"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: "1"
+      spec: {"instanceName": "Sonarr Home", "analyticsEnabled": false, "backupRetention": 28, "proxyEnabled": true, "proxyHostname": "proxy.example.internal", "proxyPasswordSecretRef": {"name": "proxy", "key": "password"}}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: *current}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "1"
+      spec: {"instanceName": "Sonarr Home", "analyticsEnabled": false, "backupRetention": 28, "proxyEnabled": true, "proxyHostname": "proxy.example.internal", "proxyPasswordSecretRef": {"name": "proxy", "key": "password"}}
+      secrets: {proxyPasswordSecretRef: dummy-value}
+      changed: ["analyticsEnabled", "instanceName", "proxyEnabled", "proxyHostname"]
+      calls:
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/host/1}
+          respond: {status: 400, body: [{propertyName: InstanceName, errorMessage: "Must contain Sonarr", severity: error}]}
+      want: {error: "InstanceName: Must contain Sonarr"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/config/host}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: "1"
+            name: host-config
+            forProvider: {"instanceName": "Sonarr", "applicationUrl": "", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": "", "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}

@@ -1,0 +1,76 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: media-management-config
+spec:
+  resource: sonarr/media-management-config
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create takes over the settings and applies the spec
+      operation: create
+      spec: {"recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "importExtraFiles": true, "extraFileExtensions": "srt", "scriptImportPath": ""}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/mediamanagement}
+          respond: {status: 200, body: &current {"id": 1, "autoUnmonitorPreviouslyDownloadedEpisodes": false, "createEmptySeriesFolders": false, "fileDate": "none", "episodeTitleRequired": "always", "skipFreeSpaceCheckWhenGrabbing": false, "userRejectedExtensions": null, "seasonPackUpgrade": "all", "seasonPackUpgradeThreshold": 100, "recycleBin": "", "recycleBinCleanupDays": 7, "downloadPropersAndRepacks": "preferAndUpgrade", "deleteEmptyFolders": false, "rescanAfterRefresh": "always", "setPermissionsLinux": false, "chmodFolder": "755", "chownGroup": "", "skipFreeSpaceCheckWhenImporting": false, "minimumFreeSpaceWhenImporting": 100, "copyUsingHardlinks": true, "useScriptImport": false, "scriptImportPath": null, "importExtraFiles": false, "extraFileExtensions": "srt", "enableMediaInfo": true}}
+        - expect: {method: PUT, path: /api/v3/config/mediamanagement/1, body: {"id": 1, "autoUnmonitorPreviouslyDownloadedEpisodes": false, "createEmptySeriesFolders": false, "fileDate": "none", "episodeTitleRequired": "always", "skipFreeSpaceCheckWhenGrabbing": false, "userRejectedExtensions": null, "seasonPackUpgrade": "all", "seasonPackUpgradeThreshold": 100, "recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "downloadPropersAndRepacks": "preferAndUpgrade", "deleteEmptyFolders": false, "rescanAfterRefresh": "always", "setPermissionsLinux": false, "chmodFolder": "755", "chownGroup": "", "skipFreeSpaceCheckWhenImporting": false, "minimumFreeSpaceWhenImporting": 100, "copyUsingHardlinks": true, "useScriptImport": false, "scriptImportPath": "", "importExtraFiles": true, "extraFileExtensions": "srt", "enableMediaInfo": true}}
+          respond: {status: 202, body: {id: 1}}
+      want: {id: "1"}
+
+    - name: read
+      operation: read
+      id: "1"
+      spec: {"recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "importExtraFiles": true, "extraFileExtensions": "srt", "scriptImportPath": ""}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"autoUnmonitorPreviouslyDownloadedEpisodes": false, "createEmptySeriesFolders": false, "fileDate": "none", "episodeTitleRequired": "always", "skipFreeSpaceCheckWhenGrabbing": false, "userRejectedExtensions": "", "seasonPackUpgrade": "all", "seasonPackUpgradeThreshold": 100, "recycleBin": "", "recycleBinCleanupDays": 7, "downloadPropersAndRepacks": "preferAndUpgrade", "deleteEmptyFolders": false, "rescanAfterRefresh": "always", "setPermissionsLinux": false, "chmodFolder": "755", "chownGroup": "", "skipFreeSpaceCheckWhenImporting": false, "minimumFreeSpaceWhenImporting": 100, "copyUsingHardlinks": true, "useScriptImport": false, "scriptImportPath": "", "importExtraFiles": false, "extraFileExtensions": "srt", "enableMediaInfo": true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "1"
+      spec: {"recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "importExtraFiles": true, "extraFileExtensions": "srt", "scriptImportPath": ""}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/mediamanagement/1, body: &applied {"id": 1, "autoUnmonitorPreviouslyDownloadedEpisodes": false, "createEmptySeriesFolders": false, "fileDate": "none", "episodeTitleRequired": "always", "skipFreeSpaceCheckWhenGrabbing": false, "userRejectedExtensions": null, "seasonPackUpgrade": "all", "seasonPackUpgradeThreshold": 100, "recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "downloadPropersAndRepacks": "preferAndUpgrade", "deleteEmptyFolders": false, "rescanAfterRefresh": "always", "setPermissionsLinux": false, "chmodFolder": "755", "chownGroup": "", "skipFreeSpaceCheckWhenImporting": false, "minimumFreeSpaceWhenImporting": 100, "copyUsingHardlinks": true, "useScriptImport": false, "scriptImportPath": "", "importExtraFiles": true, "extraFileExtensions": "srt", "enableMediaInfo": true}}
+          respond: {status: 202, body: {id: 1}}
+        - expect: {method: GET, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 200, body: {"id": 1, "autoUnmonitorPreviouslyDownloadedEpisodes": false, "createEmptySeriesFolders": false, "fileDate": "none", "episodeTitleRequired": "always", "skipFreeSpaceCheckWhenGrabbing": false, "userRejectedExtensions": null, "seasonPackUpgrade": "all", "seasonPackUpgradeThreshold": 100, "recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "downloadPropersAndRepacks": "preferAndUpgrade", "deleteEmptyFolders": false, "rescanAfterRefresh": "always", "setPermissionsLinux": false, "chmodFolder": "755", "chownGroup": "", "skipFreeSpaceCheckWhenImporting": false, "minimumFreeSpaceWhenImporting": 100, "copyUsingHardlinks": true, "useScriptImport": false, "scriptImportPath": "", "importExtraFiles": true, "extraFileExtensions": "srt", "enableMediaInfo": true}}
+      want: {changed: ["importExtraFiles", "recycleBin", "recycleBinCleanupDays"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: "1"
+      spec: {"recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "importExtraFiles": true, "extraFileExtensions": "srt", "scriptImportPath": ""}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 200, body: *current}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "1"
+      spec: {"recycleBin": "/media/.recycle", "recycleBinCleanupDays": 14, "importExtraFiles": true, "extraFileExtensions": "srt", "scriptImportPath": ""}
+      changed: ["importExtraFiles", "recycleBin", "recycleBinCleanupDays"]
+      calls:
+        - expect: {method: GET, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 400, body: [{propertyName: RecycleBin, errorMessage: "Invalid Path: 'bin'", severity: error}]}
+      want: {error: "RecycleBin: Invalid Path: 'bin'"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/config/mediamanagement}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/mediamanagement/1}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: "1"
+            name: media-management-config
+            forProvider: {"autoUnmonitorPreviouslyDownloadedEpisodes": false, "createEmptySeriesFolders": false, "fileDate": "none", "episodeTitleRequired": "always", "skipFreeSpaceCheckWhenGrabbing": false, "userRejectedExtensions": "", "seasonPackUpgrade": "all", "seasonPackUpgradeThreshold": 100, "recycleBin": "", "recycleBinCleanupDays": 7, "downloadPropersAndRepacks": "preferAndUpgrade", "deleteEmptyFolders": false, "rescanAfterRefresh": "always", "setPermissionsLinux": false, "chmodFolder": "755", "chownGroup": "", "skipFreeSpaceCheckWhenImporting": false, "minimumFreeSpaceWhenImporting": 100, "copyUsingHardlinks": true, "useScriptImport": false, "scriptImportPath": "", "importExtraFiles": false, "extraFileExtensions": "srt", "enableMediaInfo": true}

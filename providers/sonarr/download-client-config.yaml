@@ -1,0 +1,67 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: download-client-config
+spec:
+  provider: sonarr
+  crd:
+    group: config.sonarr.kbridge.io
+    version: v1alpha1
+    kind: DownloadClientConfig
+    schema:
+      type: object
+      properties:
+        # Folder names separated by |, which an import skips.
+        downloadClientWorkingFolders:
+          type: string
+        enableCompletedDownloadHandling:
+          type: boolean
+        autoRedownloadFailed:
+          type: boolean
+        autoRedownloadFailedFromInteractiveSearch:
+          type: boolean
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/downloadclient/{id}
+      # A text that the application leaves unset reads as an empty one.
+      observe: >-
+        steps.get.body.transformMapEntry(k, v,
+          k in ["downloadClientWorkingFolders", "enableCompletedDownloadHandling", "autoRedownloadFailed",
+            "autoRedownloadFailedFromInteractiveSearch"]
+            ? {k: v == null ? dyn("") : v} : {})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /config/downloadclient
+        # The API replaces every setting, so those that the spec does not hold are sent back.
+        - method: PUT
+          path: /config/downloadclient/1
+          body: merge(steps.current.body, spec)
+      id: string(steps.current.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/downloadclient/{id}
+        - method: PUT
+          path: /config/downloadclient/{id}
+          body: merge(steps.current.body, spec)
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /config/downloadclient/{id}
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /config/downloadclient
+    items: '[{"configId": string(steps.list.body.id)}]'
+    id: spec.configId
+    forProvider: observed
+    name: '"download-client-config"'

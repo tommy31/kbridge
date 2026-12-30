@@ -1,0 +1,74 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: indexer-config
+spec:
+  provider: sonarr
+  crd:
+    group: config.sonarr.kbridge.io
+    version: v1alpha1
+    kind: IndexerConfig
+    schema:
+      type: object
+      properties:
+        # In minutes, for Usenet releases.
+        minimumAge:
+          type: integer
+          minimum: 0
+        # In days; 0 keeps no limit.
+        retention:
+          type: integer
+          minimum: 0
+        # In megabytes; 0 keeps no limit.
+        maximumSize:
+          type: integer
+          minimum: 0
+        # In minutes; 0 turns the automatic grab off.
+        rssSyncInterval:
+          type: integer
+          minimum: 0
+          maximum: 120
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/indexer/{id}
+      # A text that the application leaves unset reads as an empty one.
+      observe: >-
+        steps.get.body.transformMapEntry(k, v,
+          k in ["minimumAge", "retention", "maximumSize", "rssSyncInterval"]
+            ? {k: v == null ? dyn("") : v} : {})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /config/indexer
+        # The API replaces every setting, so those that the spec does not hold are sent back.
+        - method: PUT
+          path: /config/indexer/1
+          body: merge(steps.current.body, spec)
+      id: string(steps.current.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/indexer/{id}
+        - method: PUT
+          path: /config/indexer/{id}
+          body: merge(steps.current.body, spec)
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /config/indexer/{id}
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /config/indexer
+    items: '[{"configId": string(steps.list.body.id)}]'
+    id: spec.configId
+    forProvider: observed
+    name: '"indexer-config"'

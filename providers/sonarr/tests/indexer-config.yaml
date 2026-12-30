@@ -1,0 +1,76 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: indexer-config
+spec:
+  resource: sonarr/indexer-config
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create takes over the settings and applies the spec
+      operation: create
+      spec: {"retention": 3000, "rssSyncInterval": 30, "minimumAge": 0}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/indexer}
+          respond: {status: 200, body: &current {"id": 1, "minimumAge": 0, "retention": 0, "maximumSize": 0, "rssSyncInterval": 15}}
+        - expect: {method: PUT, path: /api/v3/config/indexer/1, body: {"id": 1, "minimumAge": 0, "retention": 3000, "maximumSize": 0, "rssSyncInterval": 30}}
+          respond: {status: 202, body: {id: 1}}
+      want: {id: "1"}
+
+    - name: read
+      operation: read
+      id: "1"
+      spec: {"retention": 3000, "rssSyncInterval": 30, "minimumAge": 0}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/indexer/1}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"minimumAge": 0, "retention": 0, "maximumSize": 0, "rssSyncInterval": 15}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "1"
+      spec: {"retention": 3000, "rssSyncInterval": 30, "minimumAge": 0}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/indexer/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/indexer/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/indexer/1, body: &applied {"id": 1, "minimumAge": 0, "retention": 3000, "maximumSize": 0, "rssSyncInterval": 30}}
+          respond: {status: 202, body: {id: 1}}
+        - expect: {method: GET, path: /api/v3/config/indexer/1}
+          respond: {status: 200, body: {"id": 1, "minimumAge": 0, "retention": 3000, "maximumSize": 0, "rssSyncInterval": 30}}
+      want: {changed: ["retention", "rssSyncInterval"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: "1"
+      spec: {"retention": 3000, "rssSyncInterval": 30, "minimumAge": 0}
+      calls:
+        - expect: {method: GET, path: /api/v3/config/indexer/1}
+          respond: {status: 200, body: *current}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "1"
+      spec: {"retention": 3000, "rssSyncInterval": 30, "minimumAge": 0}
+      changed: ["retention", "rssSyncInterval"]
+      calls:
+        - expect: {method: GET, path: /api/v3/config/indexer/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/indexer/1}
+          respond: {status: 400, body: [{propertyName: RssSyncInterval, errorMessage: "Must be between 10 and 120 or 0 to disable", severity: error}]}
+      want: {error: "RssSyncInterval: Must be between 10 and 120 or 0 to disable"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/config/indexer}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v3/config/indexer/1}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: "1"
+            name: indexer-config
+            forProvider: {"minimumAge": 0, "retention": 0, "maximumSize": 0, "rssSyncInterval": 15}

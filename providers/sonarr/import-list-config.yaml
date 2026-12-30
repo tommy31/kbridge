@@ -1,0 +1,88 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: import-list-config
+spec:
+  provider: sonarr
+  crd:
+    group: config.sonarr.kbridge.io
+    version: v1alpha1
+    kind: ImportListConfig
+    schema:
+      type: object
+      x-kubernetes-validations:
+        - rule: '!has(self.listSyncLevel) || self.listSyncLevel != "keepAndTag" || (has(self.listSyncTag) && self.listSyncTag != "")'
+          message: listSyncLevel keepAndTag needs listSyncTag
+      properties:
+        # What happens to a series that no list holds any more.
+        listSyncLevel:
+          type: string
+          enum: [disabled, logOnly, keepAndUnmonitor, keepAndTag]
+        # Label of the tag that keepAndTag puts on such a series; empty names none.
+        listSyncTag:
+          type: string
+          maxLength: 255
+          pattern: '^[a-z0-9-]*$'
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/importlist/{id}
+        - name: tags
+          method: GET
+          path: /tag
+      # A tag that the tag list does not name keeps its identifier, so that it still shows as drift.
+      observe: >-
+        {
+          "listSyncLevel": steps.get.body.listSyncLevel,
+          "listSyncTag": steps.get.body.listSyncTag == 0 ? "" : steps.tags.body.transformMapEntry(i, t, {t.id: t.label})
+            [?steps.get.body.listSyncTag].orValue(string(steps.get.body.listSyncTag))
+        }
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /config/importlist
+        - name: tags
+          method: GET
+          path: /tag
+        # The API replaces every setting, so those that the spec does not hold are sent back. An unknown label fails the lookup, which names it in the error.
+        - method: PUT
+          path: /config/importlist/1
+          body: >-
+            merge(steps.current.body, {
+              ?"listSyncLevel": spec.?listSyncLevel,
+              ?"listSyncTag": spec.?listSyncTag.optMap(l, l == "" ? 0 : steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l])
+            })
+      id: string(steps.current.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/importlist/{id}
+        - name: tags
+          method: GET
+          path: /tag
+        - method: PUT
+          path: /config/importlist/{id}
+          body: >-
+            merge(steps.current.body, {
+              ?"listSyncLevel": spec.?listSyncLevel,
+              ?"listSyncTag": spec.?listSyncTag.optMap(l, l == "" ? 0 : steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l])
+            })
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /config/importlist/{id}
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /config/importlist
+    items: '[{"configId": string(steps.list.body.id)}]'
+    id: spec.configId
+    forProvider: observed
+    name: '"import-list-config"'
