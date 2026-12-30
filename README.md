@@ -6,7 +6,7 @@ Documentation: [kbridge.no-sla.site](https://kbridge.no-sla.site).
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO and an empty disk: created, updated, reverted after a change in the web interface, and deleted. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete. The Home Assistant descriptors have listed and read the objects of a real instance, and the TrueNAS dataset descriptor has adopted datasets of a real system; their creates, updates and deletes passed scripted test cases only. The Sonarr and Radarr descriptors follow the API specification and the source code of both applications, and passed scripted test cases only: they have not run against a real instance yet.
+Status: early development
 
 ## How it works
 
