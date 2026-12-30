@@ -1,0 +1,98 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: tag
+spec:
+  resource: sonarr/tag
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: {label: anime}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag, headers: {X-Api-Key: test-token}}
+          respond: {status: 200, body: [{id: 1, label: kids}]}
+        - expect: {method: POST, path: /api/v3/tag, body: {label: anime}}
+          respond: {status: 201, body: {id: 2, label: anime}}
+      want: {id: "2"}
+
+    - name: create refuses a label that exists
+      operation: create
+      spec: {label: kids}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: [{id: 1, label: kids}]}
+      want: {error: a tag with this label already exists}
+
+    - name: read
+      operation: read
+      id: "2"
+      spec: {label: anime}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag/2}
+          respond: {status: 200, body: {id: 2, label: anime}}
+      want:
+        observed: {label: anime}
+
+    - name: read a missing tag
+      operation: read
+      id: "2"
+      spec: {label: anime}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag/2}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: sync renames the tag
+      operation: sync
+      id: "2"
+      spec: {label: animation}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag/2}
+          respond: {status: 200, body: {id: 2, label: anime}}
+        - expect: {method: PUT, path: /api/v3/tag/2, body: {id: 2, label: animation}}
+          respond: {status: 202, body: {id: 2, label: animation}}
+        - expect: {method: GET, path: /api/v3/tag/2}
+          respond: {status: 200, body: {id: 2, label: animation}}
+      want: {changed: [label]}
+
+    - name: delete
+      operation: delete
+      id: "2"
+      spec: {label: anime}
+      calls:
+        - expect: {method: DELETE, path: /api/v3/tag/2}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing tag
+      operation: delete
+      id: "2"
+      spec: {label: anime}
+      calls:
+        - expect: {method: DELETE, path: /api/v3/tag/2}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "2"
+      spec: {label: anime}
+      changed: [label]
+      calls:
+        - expect: {method: PUT, path: /api/v3/tag/2}
+          respond: {status: 400, body: [{propertyName: Label, errorMessage: "Allowed characters a-z, 0-9 and -", severity: error}]}
+      want: {error: "Label: Allowed characters a-z, 0-9 and -"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: [{id: 1, label: kids}]}
+        - expect: {method: GET, path: /api/v3/tag/1}
+          respond: {status: 200, body: {id: 1, label: kids}}
+      want:
+        discovered:
+          - id: "1"
+            name: kids
+            forProvider: {label: kids}

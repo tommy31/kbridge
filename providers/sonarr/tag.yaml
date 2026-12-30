@@ -1,0 +1,62 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: tag
+spec:
+  provider: sonarr
+  crd:
+    group: config.sonarr.kbridge.io
+    version: v1alpha1
+    kind: Tag
+    schema:
+      type: object
+      required: [label]
+      properties:
+        # The other kinds name a tag by this label.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^[a-z0-9-]+$'
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /tag/{id}
+          absentOn: [404]
+      observe: '{"label": steps.get.body.label}'
+    create:
+      steps:
+        - name: list
+          method: GET
+          path: /tag
+        # The API answers the creation of an existing label with that tag, which kbridge would then own. The lookup fails with its key as the error.
+        - name: create
+          method: POST
+          path: /tag
+          body: >-
+            steps.list.body.exists(t, t.label == spec.label)
+              ? {"": {"": ""}}["a tag with this label already exists: set the kbridge.io/adopt annotation to label to manage it"]
+              : {"label": spec.label}
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - method: PUT
+          path: /tag/{id}
+          body: '{"id": int(id), "label": spec.label}'
+    delete:
+      steps:
+        - method: DELETE
+          path: /tag/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /tag
+    items: 'steps.list.body.map(t, {"tagId": string(t.id)})'
+    id: spec.tagId
+    forProvider: '{"label": observed.label}'
+    name: observed.label
