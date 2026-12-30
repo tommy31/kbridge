@@ -80,11 +80,13 @@ func Write(w io.Writer, objs []runtime.Object) error {
 	return nil
 }
 
-// labels marks a generated object as part of kbridge.
-func labels(provider string) map[string]string {
+// labels marks a generated object as part of kbridge, and a CRD with the provider and the resource it serves,
+// which the chart selects the CRDs to install with.
+func labels(provider, resource string) map[string]string {
 	l := map[string]string{"app.kubernetes.io/part-of": "kbridge"}
 	if provider != "" {
 		l["kbridge.io/provider"] = provider
+		l["kbridge.io/resource"] = resource
 	}
 	return l
 }
@@ -106,7 +108,7 @@ func resourceCRD(r *descriptor.Resource) *apiextv1.CustomResourceDefinition {
 		scope:   apiextv1.NamespaceScoped,
 		schema:  managedSchema(forProvider),
 		columns: managedColumns,
-		labels:  labels(r.Spec.Provider),
+		labels:  labels(r.Spec.Provider, r.Metadata.Name),
 	})
 }
 
@@ -196,7 +198,7 @@ func providerConfigCRD() *apiextv1.CustomResourceDefinition {
 			{Name: "Discovered", Type: "string", JSONPath: `.status.conditions[?(@.type=="` + api.ConditionDiscovered + `")].status`},
 			ageColumn,
 		},
-		labels: labels(""),
+		labels: labels("", ""),
 	})
 }
 

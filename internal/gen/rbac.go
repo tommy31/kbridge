@@ -43,8 +43,8 @@ func roleRules(set *descriptor.Set) []rbacv1.PolicyRule {
 // rbac returns the cluster-wide and namespaced permissions of the controller and their bindings.
 func rbac(set *descriptor.Set, opts Options) []runtime.Object {
 	subjects := []rbacv1.Subject{{Kind: "ServiceAccount", Name: opts.ServiceAccount, Namespace: opts.Namespace}}
-	meta := metav1.ObjectMeta{Name: roleName, Labels: labels("")}
-	namespaced := metav1.ObjectMeta{Name: roleName, Namespace: opts.Namespace, Labels: labels("")}
+	meta := metav1.ObjectMeta{Name: roleName, Labels: labels("", "")}
+	namespaced := metav1.ObjectMeta{Name: roleName, Namespace: opts.Namespace, Labels: labels("", "")}
 	ref := func(kind string) rbacv1.RoleRef {
 		return rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: kind, Name: roleName}
 	}

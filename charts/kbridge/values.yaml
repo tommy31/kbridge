@@ -26,6 +26,11 @@ serviceAccount:
   name: kbridge
   annotations: {}
 
+# Providers and resources to install: their CRDs, their RBAC and their controllers.
+# An entry names a provider ("radarr") or one resource ("sonarr/quality-profile"),
+# as "kbridge validate" lists them. Empty installs every resource.
+providers: []
+
 crds:
   # When false, install the CRDs yourself before the controller, which checks them at startup.
   install: true

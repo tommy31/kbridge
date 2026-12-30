@@ -40,6 +40,7 @@ helm install kbridge charts/kbridge --namespace kbridge --create-namespace --set
 | `serviceAccount.create` | `true` | Create the service account. When `false`, the account named below must exist. |
 | `serviceAccount.name` | `kbridge` | Service account of the controller. The RBAC is bound to it. |
 | `serviceAccount.annotations` | `{}` | Annotations of the service account, such as an IAM role. |
+| `providers` | `[]` | Providers and resources to install. Empty installs every resource. |
 | `crds.install` | `true` | Install and upgrade the CRDs with the release. |
 | `crds.keep` | `true` | Keep the CRDs when the release is uninstalled. |
 | `serviceMonitor.enabled` | `false` | Create a `ServiceMonitor`. Needs the CRDs of the Prometheus operator. |
@@ -62,6 +63,24 @@ With `crds.keep=false`, uninstalling the release deletes the CRDs and their reso
 ```bash
 kbridge gen --descriptors providers | kubectl apply -f -
 ```
+
+## Choosing the providers
+
+By default the release installs the CRDs of every resource and runs every controller. `providers` narrows it. An entry names a provider, or one resource as `provider/resource`; `kbridge validate --descriptors providers` lists them.
+
+```yaml
+# values.yaml
+providers:
+  - radarr
+  - sonarr/quality-profile
+  - sonarr/custom-format
+```
+
+The release then installs the CRDs of these resources only, grants the controller rights on them only, and starts it with the matching `--resources`. The `ProviderConfig` CRD is always installed. An entry that matches nothing fails the render.
+
+Removing an entry on upgrade stops the controller of its resources. With `crds.keep=true` their CRDs and objects stay in the cluster, unmanaged; with `crds.keep=false` Helm deletes the CRDs and their objects, and the external objects are left as they are because no controller runs for them.
+
+With `crds.install=false`, pass the same selection to `kbridge gen --resources`, which takes `provider/resource` entries only.
 
 ## Examples
 

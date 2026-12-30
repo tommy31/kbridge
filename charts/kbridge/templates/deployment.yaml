@@ -48,6 +48,9 @@ spec:
             - --descriptors=/providers
             - --namespace=$(POD_NAMESPACE)
             - --log-level={{ .Values.logLevel }}
+            {{- with (include "kbridge.selection" . | fromJson).resources }}
+            - --resources={{ join "," . }}
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom:
