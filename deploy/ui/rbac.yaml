@@ -1,0 +1,109 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge-ui
+rules:
+- apiGroups:
+  - automation.homeassistant.kbridge.io
+  resources:
+  - automations
+  - scenes
+  - scripts
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - compute.proxmox.kbridge.io
+  resources:
+  - virtualmachines
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - dns.cloudflare.kbridge.io
+  resources:
+  - records
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - dns.unifi.kbridge.io
+  resources:
+  - records
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - firewall.unifi.kbridge.io
+  resources:
+  - policies
+  - trafficmatchinglists
+  - zones
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - network.unifi.kbridge.io
+  resources:
+  - networks
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - r2.cloudflare.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - s3.aws.kbridge.io
+  resources:
+  - buckets
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - secretsstore.cloudflare.kbridge.io
+  resources:
+  - storesecrets
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - storage.proxmox.kbridge.io
+  resources:
+  - storages
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - kbridge.io
+  resources:
+  - providerconfigs
+  verbs:
+  - list
+- apiGroups:
+  - apiextensions.k8s.io
+  resources:
+  - customresourcedefinitions
+  verbs:
+  - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+  name: kbridge-ui
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kbridge-ui
+subjects:
+- kind: ServiceAccount
+  name: kbridge-ui
+  namespace: kbridge

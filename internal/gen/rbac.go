@@ -62,19 +62,18 @@ func rbac(set *descriptor.Set, opts Options) []runtime.Object {
 // clusterRules limits the CRD read to exactly the ones the controller checks at startup.
 func clusterRules(set *descriptor.Set) []rbacv1.PolicyRule {
 	crdNames := []string{api.ProviderConfigCRD}
-	byGroup := map[string][]string{}
 	creatable := map[string][]string{}
 	for _, r := range set.Resources {
 		c := r.Spec.CRD
-		byGroup[c.Group] = append(byGroup[c.Group], api.Plural(c.Kind))
 		if discoverable(r) {
 			creatable[c.Group] = append(creatable[c.Group], api.Plural(c.Kind))
 		}
 		crdNames = append(crdNames, api.CRDName(c.Kind, c.Group))
 	}
 	var rules []rbacv1.PolicyRule
-	for _, group := range slices.Sorted(maps.Keys(byGroup)) {
-		plurals := slices.Sorted(slices.Values(byGroup[group]))
+	groups, byGroup := kindsByGroup(set)
+	for _, group := range groups {
+		plurals := byGroup[group]
 		rules = append(rules,
 			rbacv1.PolicyRule{APIGroups: []string{group}, Resources: plurals, Verbs: []string{"get", "list", "watch", "update", "patch"}},
 			rbacv1.PolicyRule{APIGroups: []string{group}, Resources: suffixed(plurals, "/status"), Verbs: []string{"get", "update", "patch"}},
@@ -98,6 +97,18 @@ func clusterRules(set *descriptor.Set) []rbacv1.PolicyRule {
 		rbacv1.PolicyRule{APIGroups: []string{"events.k8s.io"}, Resources: []string{"events"}, Verbs: []string{"create", "patch"}},
 		rbacv1.PolicyRule{APIGroups: []string{"apiextensions.k8s.io"}, Resources: []string{"customresourcedefinitions"}, Verbs: []string{"get"}, ResourceNames: crdNames},
 	)
+}
+
+// kindsByGroup returns the sorted API groups of the enabled resources, and the sorted plurals of each group.
+func kindsByGroup(set *descriptor.Set) ([]string, map[string][]string) {
+	plurals := map[string][]string{}
+	for _, r := range set.Resources {
+		plurals[r.Spec.CRD.Group] = append(plurals[r.Spec.CRD.Group], api.Plural(r.Spec.CRD.Kind))
+	}
+	for _, names := range plurals {
+		slices.Sort(names)
+	}
+	return slices.Sorted(maps.Keys(plurals)), plurals
 }
 
 // suffixed appends suffix to every name.

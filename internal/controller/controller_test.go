@@ -513,6 +513,56 @@ func TestS3DriftAlert(t *testing.T) {
 	deleteAndWait(t, obj)
 }
 
+func TestS3DriftFollow(t *testing.T) {
+	requireEnv(t)
+	seed := managedObject(s3GVK, "follow-seed", "aws", s3ForProvider("kb-follow", map[string]any{"versioning": "Enabled"}), map[string]any{"deletionPolicy": "Orphan"})
+	create(t, seed)
+	waitSynced(t, seed)
+	deleteAndWait(t, seed)
+
+	// Without an external name, the policy has nothing to follow, and creates nothing.
+	lost := managedObject(s3GVK, "follow-nothing", "aws", s3ForProvider("kb-follow-nothing", nil), map[string]any{"driftPolicy": "Follow"})
+	create(t, lost)
+	waitCondition(t, lost, "False", "NothingToFollow")
+	if _, ok := cloud.s3.bucket("kb-follow-nothing"); ok {
+		t.Fatal("the Follow policy created a bucket")
+	}
+	deleteAndWait(t, lost)
+
+	// A first sync that differs is not an intent either.
+	obj := managedObject(s3GVK, "follow", "aws", s3ForProvider("kb-follow", map[string]any{"versioning": "Suspended"}),
+		map[string]any{"driftPolicy": "Follow", "deletionPolicy": "Orphan"})
+	obj.SetAnnotations(map[string]string{api.AnnotationExternalName: "kb-follow"})
+	create(t, obj)
+	waitCondition(t, obj, "False", "Drifted")
+
+	setVersioning := func(v string) {
+		if err := edit(t, obj, func(o *unstructured.Unstructured) {
+			_ = unstructured.SetNestedField(o.Object, v, "spec", "forProvider", "versioning")
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setVersioning("Enabled")
+	waitSynced(t, obj)
+	setVersioning("Suspended")
+	waitCondition(t, obj, "False", "Drifted")
+	if b, _ := cloud.s3.bucket("kb-follow"); b.versioning != "Enabled" {
+		t.Fatal("the Follow policy sent a spec change")
+	}
+	if hasEvent(t, "follow", "Updated") || hasEvent(t, "follow", "DriftDetected") {
+		t.Fatal("the Follow policy reported an update or a drift")
+	}
+
+	cloud.s3.remove("kb-follow")
+	poke(t, obj)
+	waitCondition(t, obj, "False", "ExternallyDeleted")
+	if _, ok := cloud.s3.bucket("kb-follow"); ok {
+		t.Fatal("the Follow policy recreated the bucket")
+	}
+	deleteAndWait(t, obj)
+}
+
 func TestS3OrphanAndAdoption(t *testing.T) {
 	requireEnv(t)
 	orphan := managedObject(s3GVK, "orphan", "aws", s3ForProvider("kb-orphan", nil), map[string]any{"deletionPolicy": "Orphan"})

@@ -44,6 +44,7 @@ commands:
   run        run the controllers
   discover   create a managed resource for each external object of a ProviderConfig that has none
   list       list the managed resources of a cluster, or its ProviderConfigs with "list providers"
+  ui         serve a read-only web interface that shows the managed resources of a cluster
 `
 
 // credentialsTTL bounds how long resolved credentials are reused before the Secret is read again.
@@ -73,6 +74,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = discover(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
 	case "list":
 		err = list(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
+	case "ui":
+		err = serveUI(ctrl.SetupSignalHandler(), args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
@@ -178,6 +181,7 @@ func generate(args []string, stdout, stderr io.Writer) error {
 	fs, load := newFlagSet("gen", stderr)
 	namespace := fs.String("namespace", "kbridge", "namespace the controller runs in")
 	serviceAccount := fs.String("service-account", "kbridge", "service account the controller runs as")
+	forUI := fs.Bool("ui", false, "print the read-only RBAC of \"kbridge ui\" instead")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -185,7 +189,11 @@ func generate(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	objs, err := gen.Manifests(set, gen.Options{Namespace: *namespace, ServiceAccount: *serviceAccount})
+	manifests := gen.Manifests
+	if *forUI {
+		manifests = gen.UIManifests
+	}
+	objs, err := manifests(set, gen.Options{Namespace: *namespace, ServiceAccount: *serviceAccount})
 	if err != nil {
 		return err
 	}
@@ -470,7 +478,7 @@ func report(ctx context.Context, logger *slog.Logger, stdout io.Writer, o discov
 		}
 	}
 	logger.InfoContext(ctx, "discovery pass", "providerConfig", o.ProviderConfig, "applied", o.Apply,
-		"new", len(res.Objects), "alreadyManaged", res.Managed, "excluded", res.Excluded, "failed", len(res.Errors))
+		"new", len(res.Objects), "alreadyManaged", res.Managed, "followed", len(res.Followed), "excluded", res.Excluded, "failed", len(res.Errors))
 	if len(res.Errors) > 0 {
 		return errDiscoveryIncomplete
 	}

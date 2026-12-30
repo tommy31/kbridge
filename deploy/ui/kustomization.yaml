@@ -1,0 +1,12 @@
+# The web interface is optional: "kubectl apply -k deploy" does not install it. See docs/ui.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  # "make manifests" generates this file.
+  - rbac.yaml
+  - ui.yaml
+images:
+  # Use the image of the controller, as in deploy/kustomization.yaml.
+  - name: kbridge
+    newName: ghcr.io/tommy31/kbridge
+    newTag: 0.1.0

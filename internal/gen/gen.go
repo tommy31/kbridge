@@ -104,23 +104,27 @@ func resourceCRD(r *descriptor.Resource) *apiextv1.CustomResourceDefinition {
 	return crd(crdSpec{
 		group: c.Group, version: c.Version, kind: c.Kind, plural: plural,
 		scope:   apiextv1.NamespaceScoped,
-		schema:  managedSchema(forProvider),
+		schema:  managedSchema(forProvider, r.Spec.Discovery != nil),
 		columns: managedColumns,
 		labels:  labels(r.Spec.Provider),
 	})
 }
 
 // managedSchema wraps the descriptor schema with the fields kbridge adds to every managed resource.
-func managedSchema(forProvider apiextv1.JSONSchemaProps) apiextv1.JSONSchemaProps {
+// Only a kind that discovery can describe takes the Follow policy.
+func managedSchema(forProvider apiextv1.JSONSchemaProps, discoverable bool) apiextv1.JSONSchemaProps {
+	policies := []string{string(descriptor.DriftReapply), string(descriptor.DriftAlert), string(descriptor.DriftIgnore)}
+	if discoverable {
+		policies = append(policies, string(descriptor.DriftFollow))
+	}
 	deletion := enum("What happens to the external object when this resource is deleted.", api.DeletionDelete, api.DeletionOrphan)
 	deletion.Default = &apiextv1.JSON{Raw: []byte(strconv.Quote(api.DeletionDelete))}
 	return object([]string{"spec"}, map[string]apiextv1.JSONSchemaProps{
 		"spec": object([]string{"providerConfigRef", "forProvider"}, map[string]apiextv1.JSONSchemaProps{
 			"providerConfigRef": {Type: "string", MinLength: ptr[int64](1), Description: "Name of the ProviderConfig that holds the credentials."},
 			"forProvider":       forProvider,
-			"driftPolicy": enum("Overrides the drift policy of the descriptor.",
-				string(descriptor.DriftReapply), string(descriptor.DriftAlert), string(descriptor.DriftIgnore)),
-			"deletionPolicy": deletion,
+			"driftPolicy":       enum("Overrides the drift policy of the descriptor.", policies...),
+			"deletionPolicy":    deletion,
 		}),
 		"status": {Type: "object", XPreserveUnknownFields: ptr(true)},
 	})
@@ -212,7 +216,7 @@ func discoverySchema() apiextv1.JSONSchemaProps {
 		"interval": {Type: "string", MaxLength: ptr[int64](32), Pattern: `^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`,
 			Description: "Time between two passes in Continuous mode, such as 10m; at least 1m. Default 10m."},
 		"driftPolicy": enum("Drift policy of the managed resources that discovery creates. Default "+api.DefaultDiscoveryDrift+".",
-			string(descriptor.DriftReapply), string(descriptor.DriftAlert), string(descriptor.DriftIgnore)),
+			string(descriptor.DriftReapply), string(descriptor.DriftAlert), string(descriptor.DriftIgnore), string(descriptor.DriftFollow)),
 		"deletionPolicy": enum("Deletion policy of the managed resources that discovery creates. Default "+api.DeletionOrphan+", which never deletes a discovered object.",
 			api.DeletionDelete, api.DeletionOrphan),
 		"exclude": {Type: "array", MaxItems: ptr[int64](64), Description: "External objects that discovery leaves without a managed resource.",
@@ -222,7 +226,11 @@ func discoverySchema() apiextv1.JSONSchemaProps {
 					Items: &apiextv1.JSONSchemaPropsOrArray{Schema: &apiextv1.JSONSchemaProps{Type: "string", MinLength: ptr[int64](1)}}},
 			}))}},
 	})
-	s.XValidations = apiextv1.ValidationRules{{Rule: "!has(self.interval) || duration(self.interval) >= duration('1m')", Message: "interval must be at least 1m"}}
+	s.XValidations = apiextv1.ValidationRules{
+		{Rule: "!has(self.interval) || duration(self.interval) >= duration('1m')", Message: "interval must be at least 1m"},
+		{Rule: "!has(self.driftPolicy) || self.driftPolicy != '" + string(descriptor.DriftFollow) + "' || self.mode == '" + api.DiscoveryContinuous + "'",
+			Message: "driftPolicy " + string(descriptor.DriftFollow) + " needs mode " + api.DiscoveryContinuous},
+	}
 	s.Description = "Creates a managed resource for each external object that exists and has none yet."
 	return s
 }

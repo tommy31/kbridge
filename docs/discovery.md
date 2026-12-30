@@ -40,7 +40,7 @@ spec:
 | `namespace` | yes | | Namespace of the resources that discovery creates. It must exist, and be one of `allowedNamespaces`. |
 | `resources` | no | all | Resource names of the provider, such as `virtual-machine`. An unknown name stops the pass. |
 | `interval` | no | `10m` | Time between two passes in `Continuous` mode, at least `1m`. |
-| `driftPolicy` | no | `Alert` | Drift policy of the resources created: `Reapply`, `Alert` or `Ignore`. |
+| `driftPolicy` | no | `Alert` | Drift policy of the resources created: `Reapply`, `Alert`, `Ignore` or `Follow`. See [Follow external changes](#follow-external-changes). |
 | `deletionPolicy` | no | `Orphan` | Deletion policy of the resources created: `Orphan` or `Delete`. |
 | `exclude` | no | none | Objects that discovery leaves without a resource: a `resource` name and the `externalNames` of its objects. See [Leave an object out](#leave-an-object-out). |
 
@@ -88,7 +88,7 @@ kubectl get virtualmachines.compute.proxmox.kbridge.io -A -l kbridge.io/discover
 2. It skips an object whose identifier is the `kbridge.io/external-name` of a resource of the same `ProviderConfig`, in any namespace, and an object that `exclude` names.
 3. It reads each other object as the controller does, and creates its resource, with that annotation and the label `kbridge.io/discovered-by`. The controller then [adopts](operating.md#adoption) the object.
 
-Only the objects without a resource are read. Once every object has one, a pass costs the listing calls alone.
+Only the objects without a resource, and those whose resource has the `Follow` policy, are read. For the others, a pass costs the listing calls alone.
 
 Two cases need you:
 
@@ -126,6 +126,33 @@ An excluded object is neither read nor taken over. A resource that already manag
 An object deleted in the provider keeps its resource, which reports the drift.
 
 A pass that leaves an object out because of an error logs it, goes on with the others, and ends in failure. A `Job` then tries again, 3 times at most.
+
+## Follow external changes
+
+With `driftPolicy: Follow`, the resources mirror objects that people change elsewhere, such as in the web interface of the provider:
+
+```yaml
+  discovery:
+    mode: Continuous
+    namespace: infra
+    driftPolicy: Follow
+```
+
+At each pass, discovery replaces `spec.forProvider` with the values of the external object, fields added and removed included. Nothing goes the other way: kbridge never creates or updates the object, and the next pass overwrites an edit of `spec.forProvider`.
+
+- Only a `Continuous` discovery follows. It covers every resource of its `ProviderConfig` that has this policy, in any namespace, for the kinds that `resources` selects and the objects that `exclude` does not name.
+- Do not use it for a resource that comes from Git: the GitOps tool would restore the old values.
+- An immutable field keeps its value, and the resource reports `ImmutableDrift`.
+- An object deleted in the provider keeps its resource, with `Ready=False`.
+- `deletionPolicy` still applies: with `Delete`, deleting the resource deletes the object.
+
+To follow a resource that exists already, change its policy:
+
+```bash
+kubectl -n infra patch virtualmachines.compute.proxmox.kbridge.io web-100 --type merge -p '{"spec":{"driftPolicy":"Follow"}}'
+```
+
+Before you change it back to another policy, check that the resource has `Synced=True`. A change of the spec is intent, so kbridge would send the values that had not been followed yet.
 
 ## Preview
 

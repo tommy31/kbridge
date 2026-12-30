@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>kbridge</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="map.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <span class="brand"><img src="favicon.svg" alt="" width="28" height="28">kbridge</span>
+      <span class="tag">read-only</span>
+      <nav id="tabs" class="views" aria-label="Pages" hidden><a href="#resources">Resources</a><a href="#map">Map</a><a id="map-back" href="#map" hidden>← Back to map</a></nav>
+      <span id="updated" class="updated" role="status"></span>
+      <button id="refresh" class="primary" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <main id="page-resources">
+    <section class="hero" aria-labelledby="headline">
+      <div class="glow glow-a"></div>
+      <div class="glow glow-b"></div>
+      <div class="container hero-inner">
+        <h1 id="headline"><span id="headline-count">Reading the cluster…</span> <span id="headline-state" class="gradient-text"></span></h1>
+        <p id="scope" class="scope"></p>
+        <div id="problems" class="problems" role="alert" hidden></div>
+        <div id="counters" class="counters" role="group" aria-label="Filter by state"></div>
+      </div>
+    </section>
+
+    <section class="container" aria-labelledby="resources-title">
+      <div class="section-head">
+        <h2 id="resources-title">Resources <span id="shown" class="count"></span></h2>
+        <div id="views" class="views" role="group" aria-label="View">
+          <button type="button" data-view="drawers">Drawers</button>
+          <button type="button" data-view="list">List</button>
+        </div>
+      </div>
+      <div class="bar">
+        <input id="search" type="search" placeholder="Name, external name, policy, message" aria-label="Search resources">
+        <select id="category" aria-label="Category"></select>
+        <select id="provider" aria-label="Provider"></select>
+        <select id="namespace" aria-label="Namespace"></select>
+        <select id="kind" aria-label="Kind"></select>
+      </div>
+      <div id="resources"></div>
+      <p id="empty" class="empty">Reading the cluster…</p>
+    </section>
+
+    <section class="container" aria-labelledby="configs-title">
+      <div class="section-head"><h2 id="configs-title">ProviderConfigs</h2></div>
+      <div id="configs" class="categories"></div>
+    </section>
+  </main>
+
+  <main id="page-map" class="map-page" hidden>
+    <div class="map-head">
+      <div>
+        <h1 id="map-title">Infrastructure map</h1>
+      </div>
+      <p id="map-status" class="map-status" role="status">Loading…</p>
+      <select id="map-stack" aria-label="Stack"></select>
+      <div id="map-modes" class="views" role="group" aria-label="Scope">
+        <button type="button" data-mode="main">Exposed services</button>
+        <button type="button" data-mode="all">All workloads</button>
+      </div>
+      <div class="views map-flow"><button id="map-flow" type="button" aria-pressed="true" title="Animate the direction of the dependencies">Flow</button></div>
+    </div>
+    <dl id="map-facts" class="map-facts"></dl>
+    <div id="map-problems" class="problems" role="alert" hidden></div>
+    <div class="map-layout">
+      <div id="map-board" class="map-board">
+        <svg id="map-lines" class="map-lines" aria-hidden="true"></svg>
+        <canvas id="map-dots" class="map-dots" aria-hidden="true"></canvas>
+        <div id="map-columns" class="map-columns"></div>
+      </div>
+      <aside id="map-panel" class="map-panel" tabindex="-1" aria-label="Incidents and selected item"></aside>
+    </div>
+    <section id="map-dependencies" aria-labelledby="map-dependencies-title" hidden>
+      <div class="section-head"><h2 id="map-dependencies-title">Dependencies</h2></div>
+      <div id="map-relations"></div>
+    </section>
+  </main>
+
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="detail-head">
+      <div>
+        <h2 id="detail-title"></h2>
+        <p id="detail-sub" class="muted"></p>
+      </div>
+      <button id="close" type="button">Close</button>
+    </div>
+    <div id="detail-body"></div>
+  </dialog>
+</body>
+</html>

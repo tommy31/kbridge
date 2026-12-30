@@ -1,0 +1,42 @@
+# What the map reads besides the resources of kbridge. It never reads a Secret, but whoever lists the pods can read the
+# values written in their variables: the interface looks in them for the names of Services, and returns none.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kbridge-ui-map
+  labels:
+    app.kubernetes.io/part-of: kbridge
+rules:
+  - apiGroups: [""]
+    resources: [nodes, persistentvolumeclaims, persistentvolumes, pods, services]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [daemonsets, deployments, statefulsets]
+    verbs: [list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [list]
+  - apiGroups: [traefik.io]
+    resources: [middlewares]
+    verbs: [list]
+  - apiGroups: [longhorn.io]
+    resources: [replicas, volumes]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kbridge-ui-map
+  labels:
+    app.kubernetes.io/part-of: kbridge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kbridge-ui-map
+subjects:
+  - kind: ServiceAccount
+    name: kbridge-ui
+    namespace: kbridge

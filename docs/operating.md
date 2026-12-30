@@ -30,7 +30,7 @@ Secret keys by provider authentication type:
 
 `WebIdentity` uses the token that IRSA mounts (`AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE`). `PodIdentity` uses the EKS Pod Identity agent (`AWS_CONTAINER_CREDENTIALS_FULL_URI`, `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`). kbridge does not fall back to the default AWS credential chain.
 
-kbridge reads Secrets directly from the API server and reuses them for 5 minutes. A rotated Secret applies within 5 minutes, or at once when the `ProviderConfig` changes.
+kbridge reads Secrets directly from the API server and reuses them for 5 minutes. A rotated Secret applies within 5 minutes, or at once when the `ProviderConfig` changes. A newline at the end of a value is ignored, because a file often ends with one.
 
 Examples: [`providerconfig-aws.yaml`](examples/providerconfig-aws.yaml), [`providerconfig-aws-irsa.yaml`](examples/providerconfig-aws-irsa.yaml), [`providerconfig-cloudflare.yaml`](examples/providerconfig-cloudflare.yaml), [`providerconfig-proxmox.yaml`](examples/providerconfig-proxmox.yaml), [`providerconfig-unifi.yaml`](examples/providerconfig-unifi.yaml).
 
@@ -103,7 +103,7 @@ Every generated CRD has the same top-level shape. Only `forProvider` depends on 
 |---|---|---|---|
 | `spec.providerConfigRef` | yes | | Name of the `ProviderConfig`. |
 | `spec.forProvider` | yes | | Desired state of the external object, validated by the descriptor schema. Fields listed as immutable cannot change after creation; the API server rejects the update. |
-| `spec.driftPolicy` | no | descriptor's policy, `Reapply` for the shipped ones | `Reapply`, `Alert` or `Ignore`. See [Drift](#drift). |
+| `spec.driftPolicy` | no | descriptor's policy, `Reapply` for the shipped ones | `Reapply`, `Alert`, `Ignore` or `Follow`. See [Drift](#drift). |
 | `spec.deletionPolicy` | no | `Delete` | `Delete` removes the external object with the resource; `Orphan` keeps it. |
 
 Examples: [`s3-bucket.yaml`](examples/s3-bucket.yaml), [`r2-bucket.yaml`](examples/r2-bucket.yaml) and the other R2 examples of [Cloudflare R2 buckets](cloudflare-r2.md#examples), [`proxmox-storage.yaml`](examples/proxmox-storage.yaml), [`proxmox-vm.yaml`](examples/proxmox-vm.yaml).
@@ -131,12 +131,13 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 |---|---|---|
 | True | `Synced` | The external object matches the spec. |
 | True | `DriftIgnored` | Fields differ and the policy is `Ignore`. |
-| False | `Drifted` | Fields differ and the policy is `Alert`. Fix the external object, or switch to `Reapply`. |
+| False | `Drifted` | Fields differ and the policy is `Alert` or `Follow`. Under `Alert`, fix the external object, or switch to `Reapply`. Under `Follow`, the next discovery pass copies the external values. |
 | False | `ImmutableDrift` | An immutable field differs. kbridge never changes immutable fields: recreate the object, or align the spec through a new resource. |
 | True or False | `ExternallyDeleted` | The external object was deleted outside kbridge and the policy is `Ignore` (True) or `Alert` (False). Remove the `kbridge.io/external-name` annotation, or switch to `Reapply`, to create it again. |
 | False | `AlreadyExists` | An object matching the spec exists, but kbridge did not create it. See [Adoption](#adoption). |
 | False | `AdoptionError` | The `kbridge.io/adopt` annotation cannot be followed without a guess: it names no field or one the spec does not set, several objects match, or the object is already managed. See [Adopting by fields](#adopting-by-fields). |
 | False | `CreatePending` | A previous create may have succeeded, and the object cannot be found without its identifier. See [Interrupted creates](#interrupted-creates). |
+| False | `NothingToFollow` | The policy is `Follow` and the resource names no external object. Set the `kbridge.io/external-name` annotation. |
 | False | `CreateRejected` | The provider refused the create, so nothing was created. The message holds the status and the provider's error. kbridge creates the object again at the next sync. |
 | False | `ProviderConfigError` | The `ProviderConfig` is missing, belongs to another provider, or does not allow the namespace. |
 | False | `CredentialsError` | The Secret is missing or lacks a key, or the credential source does not fit the provider. |
@@ -182,6 +183,9 @@ kbridge compares only the top-level fields present both in `spec.forProvider` an
 | `Reapply` | Reported, then reverted. | Reported, then recreated. |
 | `Alert` | Reported. `Synced=False`, reason `Drifted`. | Reported. `Ready=False`, not recreated. |
 | `Ignore` | Not reported. `Synced=True`, reason `DriftIgnored`. | Not reported. `Ready=False`, not recreated. |
+| `Follow` | Copied into the spec by the next discovery pass. `Synced=False`, reason `Drifted`, until then. | Reported. `Ready=False`, not recreated. |
+
+`Follow` makes the external object the reference: kbridge never creates or updates it, and an edit of `spec.forProvider` is replaced instead of sent. See [Follow external changes](discovery.md#follow-external-changes).
 
 Immutable field drift is never reverted. It sets `Synced=False` with reason `ImmutableDrift` under every policy, and is reported unless the policy is `Ignore`.
 
