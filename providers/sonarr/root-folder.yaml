@@ -1,0 +1,52 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: root-folder
+spec:
+  provider: sonarr
+  crd:
+    group: config.sonarr.kbridge.io
+    version: v1alpha1
+    kind: RootFolder
+    # The API has no call that changes a root folder.
+    immutable: [path]
+    schema:
+      type: object
+      required: [path]
+      properties:
+        # A folder that exists and that the application can write to. The other kinds name a root folder by this path.
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /rootfolder/{id}
+          absentOn: [404]
+      observe: '{"path": steps.get.body.path}'
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /rootfolder
+          body: '{"path": spec.path}'
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    # Deleting a root folder removes it from the settings and leaves its files.
+    delete:
+      steps:
+        - method: DELETE
+          path: /rootfolder/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /rootfolder
+    items: 'steps.list.body.map(f, {"folderId": string(f.id)})'
+    id: spec.folderId
+    forProvider: '{"path": observed.path}'
+    name: '"root-" + id + "-" + observed.path.split("/").filter(p, p != "").join("-")'

@@ -1,0 +1,135 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: series
+spec:
+  resource: sonarr/series
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {"tvdbId": 81189, "rootFolder": "/data/tv", "qualityProfile": "HD-1080p", "tags": ["anime"], "addOptions": {"monitor": "future"}}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{"id": 1, "label": "kids"}, {"id": 2, "label": "anime"}]}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: &profiles [{"id": 1, "name": "HD-1080p"}, {"id": 2, "name": "Ultra-HD"}]}
+        - expect: {method: POST, path: /api/v3/series, body: {"tvdbId": 81189, "title": "tvdb-81189", "rootFolderPath": "/data/tv", "qualityProfileId": 1, "monitored": true, "seasonFolder": true, "seriesType": "standard", "monitorNewItems": "all", "tags": [2], "addOptions": {"monitor": "future", "searchForMissingEpisodes": false}}}
+          respond: {status: 201, body: &object {"id": 7, "title": "Breaking Bad", "titleSlug": "breaking-bad", "tvdbId": 81189, "path": "/data/tv/Breaking Bad", "rootFolderPath": "/data/tv/", "qualityProfileId": 1, "monitored": true, "seasonFolder": true, "seriesType": "standard", "monitorNewItems": "all", "tags": [2], "seasons": [{"seasonNumber": 1, "monitored": true}], "status": "ended"}}
+      want: {"id": "7"}
+
+    - name: create refuses a series that the library has
+      operation: create
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: POST, path: /api/v3/series}
+          respond: {status: 400, body: [{"propertyName": "TvdbId", "errorMessage": "This series has already been added", "severity": "error"}]}
+      want: {"error": "This series has already been added"}
+
+    - name: create names a quality profile that does not exist
+      operation: create
+      spec: {"tvdbId": 81189, "rootFolder": "/data/tv", "qualityProfile": "missing", "tags": ["anime"], "addOptions": {"monitor": "future"}}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want: {"error": "missing"}
+
+    - name: read
+      operation: read
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/series/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want:
+        observed: {"tvdbId": 81189, "rootFolder": "/data/tv", "qualityProfile": "HD-1080p", "monitored": true, "seasonFolder": true, "seriesType": "standard", "monitorNewItems": "all", "tags": ["anime"], "addOptions": {"monitor": "future"}, "title": "Breaking Bad", "path": "/data/tv/Breaking Bad"}
+
+    - name: read a missing object
+      operation: read
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/series/7}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {"absent": true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "7"
+      spec: {"tvdbId": 81189, "rootFolder": "/data/tv", "qualityProfile": "Ultra-HD", "tags": ["anime"], "addOptions": {"monitor": "future"}, "monitored": false, "seriesType": "anime"}
+      calls:
+        - expect: {method: GET, path: /api/v3/series/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/series/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/series/7, body: {"id": 7, "title": "Breaking Bad", "titleSlug": "breaking-bad", "tvdbId": 81189, "path": "/data/tv/Breaking Bad", "rootFolderPath": "/data/tv/", "qualityProfileId": 2, "monitored": false, "seasonFolder": true, "seriesType": "anime", "monitorNewItems": "all", "tags": [2], "seasons": [{"seasonNumber": 1, "monitored": true}], "status": "ended"}}
+          respond: {status: 202, body: &updated {"id": 7, "title": "Breaking Bad", "titleSlug": "breaking-bad", "tvdbId": 81189, "path": "/data/tv/Breaking Bad", "rootFolderPath": "/data/tv/", "qualityProfileId": 2, "monitored": false, "seasonFolder": true, "seriesType": "anime", "monitorNewItems": "all", "tags": [2], "seasons": [{"seasonNumber": 1, "monitored": true}], "status": "ended"}}
+        - expect: {method: GET, path: /api/v3/series/7}
+          respond: {status: 200, body: *updated}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want: {"changed": ["monitored", "qualityProfile", "seriesType"]}
+
+    - name: delete keeps the files
+      operation: delete
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/series/7}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete with allowDestroy deletes the files
+      operation: delete
+      id: "7"
+      spec: {"tvdbId": 81189, "rootFolder": "/data/tv", "qualityProfile": "HD-1080p", "tags": ["anime"], "addOptions": {"monitor": "future"}, "allowDestroy": true}
+      calls:
+        - expect: {method: DELETE, path: "/api/v3/series/7?deleteFiles=true"}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "7"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/series/7}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/series}
+          respond: {status: 200, body: [{"id": 7, "title": "Breaking Bad", "titleSlug": "breaking-bad", "tvdbId": 81189, "path": "/data/tv/Breaking Bad", "rootFolderPath": "/data/tv/", "qualityProfileId": 1, "monitored": true, "seasonFolder": true, "seriesType": "standard", "monitorNewItems": "all", "tags": [2], "seasons": [{"seasonNumber": 1, "monitored": true}], "status": "ended"}]}
+        - expect: {method: GET, path: /api/v3/series/7}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want:
+        discovered:
+          - id: "7"
+            name: breaking-bad
+            forProvider: {"tvdbId": 81189, "rootFolder": "/data/tv/", "qualityProfile": "HD-1080p", "monitored": true, "seasonFolder": true, "seriesType": "standard", "monitorNewItems": "all", "tags": ["anime"]}

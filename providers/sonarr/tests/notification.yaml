@@ -1,0 +1,127 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: notification
+spec:
+  resource: sonarr/notification
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {"name": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "onGrab": true, "onDownload": true, "settings": {"chatId": "-1001234567890"}, "botTokenSecretRef": {"name": "telegram", "key": "token"}}
+      secrets: {"botTokenSecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{"id": 1, "label": "kids"}, {"id": 2, "label": "anime"}]}
+        - expect: {method: POST, path: /api/v3/notification, body: {"name": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "onGrab": true, "onDownload": true, "tags": [], "fields": [{"name": "chatId", "value": "-1001234567890"}, {"name": "botToken", "value": "dummy-value"}]}}
+          respond: {status: 201, body: &object {"id": 5, "name": "Telegram", "fields": [{"name": "botToken", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "chatId", "value": "-1001234567890", "type": "textbox", "privacy": "normal"}, {"name": "topicId", "type": "textbox", "privacy": "normal"}, {"name": "sendSilently", "value": false, "type": "textbox", "privacy": "normal"}], "implementationName": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "tags": [], "onGrab": true, "onDownload": true, "onUpgrade": false, "onImportComplete": false, "onRename": false, "onSeriesAdd": false, "onSeriesDelete": false, "onEpisodeFileDelete": false, "onEpisodeFileDeleteForUpgrade": false, "onHealthIssue": false, "includeHealthWarnings": false, "onHealthRestored": false, "onApplicationUpdate": false, "onManualInteractionRequired": false, "supportsOnGrab": true, "supportsOnDownload": true, "supportsOnUpgrade": true, "supportsOnImportComplete": true, "supportsOnRename": true, "supportsOnSeriesAdd": true, "supportsOnSeriesDelete": true, "supportsOnEpisodeFileDelete": true, "supportsOnEpisodeFileDeleteForUpgrade": true, "supportsOnHealthIssue": true, "supportsOnHealthRestored": true, "supportsOnApplicationUpdate": true, "supportsOnManualInteractionRequired": true}}
+      want: {id: "5"}
+
+    - name: create refuses a name that exists
+      operation: create
+      spec: *spec
+      secrets: {"botTokenSecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: POST, path: /api/v3/notification}
+          respond: {status: 400, body: [{"propertyName": "Name", "errorMessage": "Should be unique", "severity": "error"}]}
+      want: {error: "Name: Should be unique"}
+
+    - name: create names a tag that does not exist
+      operation: create
+      spec: {"name": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "onGrab": true, "onDownload": true, "settings": {"chatId": "-1001234567890"}, "botTokenSecretRef": {"name": "telegram", "key": "token"}, "tags": ["missing"]}
+      secrets: {"botTokenSecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {error: missing}
+
+    - name: read
+      operation: read
+      id: "5"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/notification/5}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        observed: &observed {"name": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "onGrab": true, "onDownload": true, "onUpgrade": false, "onImportComplete": false, "onRename": false, "onSeriesAdd": false, "onSeriesDelete": false, "onEpisodeFileDelete": false, "onEpisodeFileDeleteForUpgrade": false, "onHealthIssue": false, "includeHealthWarnings": false, "onHealthRestored": false, "onApplicationUpdate": false, "onManualInteractionRequired": false, "settings": {"chatId": "-1001234567890"}, "tags": []}
+
+    - name: read a missing object
+      operation: read
+      id: "5"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/notification/5}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "5"
+      spec: &syncSpec {"name": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "onGrab": false, "onDownload": true, "settings": {"chatId": "-1001234567890", "sendSilently": true}, "botTokenSecretRef": {"name": "telegram", "key": "token"}, "onHealthIssue": true}
+      secrets: {"botTokenSecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/notification/5}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/notification/5}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/notification/5, body: {"id": 5, "name": "Telegram", "fields": [{"name": "botToken", "value": "dummy-value", "type": "textbox", "privacy": "apiKey"}, {"name": "chatId", "value": "-1001234567890", "type": "textbox", "privacy": "normal"}, {"name": "topicId", "type": "textbox", "privacy": "normal"}, {"name": "sendSilently", "value": true, "type": "textbox", "privacy": "normal"}], "implementationName": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "tags": [], "onGrab": false, "onDownload": true, "onUpgrade": false, "onImportComplete": false, "onRename": false, "onSeriesAdd": false, "onSeriesDelete": false, "onEpisodeFileDelete": false, "onEpisodeFileDeleteForUpgrade": false, "onHealthIssue": true, "includeHealthWarnings": false, "onHealthRestored": false, "onApplicationUpdate": false, "onManualInteractionRequired": false, "supportsOnGrab": true, "supportsOnDownload": true, "supportsOnUpgrade": true, "supportsOnImportComplete": true, "supportsOnRename": true, "supportsOnSeriesAdd": true, "supportsOnSeriesDelete": true, "supportsOnEpisodeFileDelete": true, "supportsOnEpisodeFileDeleteForUpgrade": true, "supportsOnHealthIssue": true, "supportsOnHealthRestored": true, "supportsOnApplicationUpdate": true, "supportsOnManualInteractionRequired": true}}
+          respond: {status: 202, body: &updated {"id": 5, "name": "Telegram", "fields": [{"name": "botToken", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "chatId", "value": "-1001234567890", "type": "textbox", "privacy": "normal"}, {"name": "topicId", "type": "textbox", "privacy": "normal"}, {"name": "sendSilently", "value": true, "type": "textbox", "privacy": "normal"}], "implementationName": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "tags": [], "onGrab": false, "onDownload": true, "onUpgrade": false, "onImportComplete": false, "onRename": false, "onSeriesAdd": false, "onSeriesDelete": false, "onEpisodeFileDelete": false, "onEpisodeFileDeleteForUpgrade": false, "onHealthIssue": true, "includeHealthWarnings": false, "onHealthRestored": false, "onApplicationUpdate": false, "onManualInteractionRequired": false, "supportsOnGrab": true, "supportsOnDownload": true, "supportsOnUpgrade": true, "supportsOnImportComplete": true, "supportsOnRename": true, "supportsOnSeriesAdd": true, "supportsOnSeriesDelete": true, "supportsOnEpisodeFileDelete": true, "supportsOnEpisodeFileDeleteForUpgrade": true, "supportsOnHealthIssue": true, "supportsOnHealthRestored": true, "supportsOnApplicationUpdate": true, "supportsOnManualInteractionRequired": true}}
+        - expect: {method: GET, path: /api/v3/notification/5}
+          respond: {status: 200, body: *updated}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {changed: ["onGrab", "onHealthIssue", "settings"]}
+
+    - name: update refuses a setting that the implementation does not have
+      operation: update
+      id: "5"
+      spec: {"name": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "onGrab": true, "onDownload": true, "settings": {"chatId": "-1001234567890", "nope": 1}, "botTokenSecretRef": {"name": "telegram", "key": "token"}}
+      secrets: {"botTokenSecretRef": "dummy-value"}
+      changed: [settings]
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/notification/5}
+          respond: {status: 200, body: *object}
+      want: {error: "unknown settings: nope"}
+
+    - name: delete
+      operation: delete
+      id: "5"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/notification/5}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "5"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/notification/5}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/notification}
+          respond: {status: 200, body: [{"id": 5, "name": "Telegram", "fields": [{"name": "botToken", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "chatId", "value": "-1001234567890", "type": "textbox", "privacy": "normal"}, {"name": "topicId", "type": "textbox", "privacy": "normal"}, {"name": "sendSilently", "value": false, "type": "textbox", "privacy": "normal"}], "implementationName": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "tags": [], "onGrab": true, "onDownload": true, "onUpgrade": false, "onImportComplete": false, "onRename": false, "onSeriesAdd": false, "onSeriesDelete": false, "onEpisodeFileDelete": false, "onEpisodeFileDeleteForUpgrade": false, "onHealthIssue": false, "includeHealthWarnings": false, "onHealthRestored": false, "onApplicationUpdate": false, "onManualInteractionRequired": false, "supportsOnGrab": true, "supportsOnDownload": true, "supportsOnUpgrade": true, "supportsOnImportComplete": true, "supportsOnRename": true, "supportsOnSeriesAdd": true, "supportsOnSeriesDelete": true, "supportsOnEpisodeFileDelete": true, "supportsOnEpisodeFileDeleteForUpgrade": true, "supportsOnHealthIssue": true, "supportsOnHealthRestored": true, "supportsOnApplicationUpdate": true, "supportsOnManualInteractionRequired": true}]}
+        - expect: {method: GET, path: /api/v3/notification/5}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        discovered:
+          - id: "5"
+            name: Telegram
+            forProvider: {"name": "Telegram", "implementation": "Telegram", "configContract": "TelegramSettings", "onGrab": true, "onDownload": true, "onUpgrade": false, "onImportComplete": false, "onRename": false, "onSeriesAdd": false, "onSeriesDelete": false, "onEpisodeFileDelete": false, "onEpisodeFileDeleteForUpgrade": false, "onHealthIssue": false, "includeHealthWarnings": false, "onHealthRestored": false, "onApplicationUpdate": false, "onManualInteractionRequired": false, "settings": {"chatId": "-1001234567890", "sendSilently": false}, "tags": []}

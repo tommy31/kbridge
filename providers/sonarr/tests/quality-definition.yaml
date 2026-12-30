@@ -1,0 +1,101 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: quality-definition
+spec:
+  resource: sonarr/quality-definition
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create takes over the quality and applies the spec
+      operation: create
+      spec: {quality: HDTV-1080p, minSize: 5, preferredSize: 30, maxSize: 0}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition}
+          respond:
+            status: 200
+            body: &list
+              - &sdtv {id: 2, quality: {id: 1, name: SDTV, source: television, resolution: 480}, title: SDTV, weight: 2, minSize: 2, maxSize: 100, preferredSize: 95}
+              - &hdtv {id: 9, quality: {id: 9, name: HDTV-1080p, source: television, resolution: 1080}, title: HDTV-1080p, weight: 9, minSize: 4, maxSize: 400, preferredSize: 95}
+        - expect:
+            method: PUT
+            path: /api/v3/qualitydefinition/update
+            body:
+              - &applied {id: 9, quality: {id: 9, name: HDTV-1080p, source: television, resolution: 1080}, title: HDTV-1080p, weight: 9, minSize: 5, maxSize: null, preferredSize: 30}
+          respond: {status: 202, body: *list}
+      want: {id: "9"}
+
+    - name: create names a quality that the application does not define
+      operation: create
+      spec: {quality: HDTV-8K}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition}
+          respond: {status: 200, body: *list}
+      want: {error: HDTV-8K}
+
+    - name: read
+      operation: read
+      id: "9"
+      spec: {quality: HDTV-1080p}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition/9}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {quality: HDTV-1080p, title: HDTV-1080p, minSize: 5, preferredSize: 30, maxSize: 0}
+
+    - name: read a missing quality
+      operation: read
+      id: "99"
+      spec: {quality: HDTV-1080p}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition/99}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "9"
+      spec: {quality: HDTV-1080p, minSize: 5, preferredSize: 30, maxSize: 0}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition/9}
+          respond: {status: 200, body: *hdtv}
+        - expect: {method: GET, path: /api/v3/qualitydefinition/9}
+          respond: {status: 200, body: *hdtv}
+        - expect: {method: PUT, path: /api/v3/qualitydefinition/9, body: *applied}
+          respond: {status: 202, body: *applied}
+        - expect: {method: GET, path: /api/v3/qualitydefinition/9}
+          respond: {status: 200, body: *applied}
+      want: {changed: [maxSize, minSize, preferredSize]}
+
+    - name: delete leaves the quality as it is
+      operation: delete
+      id: "9"
+      spec: {quality: HDTV-1080p}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition/9}
+          respond: {status: 200, body: *hdtv}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: update
+      id: "9"
+      spec: {quality: HDTV-1080p, minSize: 500, preferredSize: 30}
+      changed: [minSize]
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition/9}
+          respond: {status: 200, body: *hdtv}
+        - expect: {method: PUT, path: /api/v3/qualitydefinition/9}
+          respond: {status: 400, body: [{propertyName: MinSize, errorMessage: "'Min Size' must be less than or equal to '30'.", severity: error}]}
+      want: {error: "MinSize: 'Min Size' must be less than or equal to '30'."}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition}
+          respond: {status: 200, body: [*sdtv]}
+        - expect: {method: GET, path: /api/v3/qualitydefinition/2}
+          respond: {status: 200, body: *sdtv}
+      want:
+        discovered:
+          - id: "2"
+            name: SDTV
+            forProvider: {quality: SDTV, title: SDTV, minSize: 2, preferredSize: 95, maxSize: 100}

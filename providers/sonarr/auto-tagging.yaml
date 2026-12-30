@@ -1,0 +1,145 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: auto-tagging
+spec:
+  provider: sonarr
+  crd:
+    group: integration.sonarr.kbridge.io
+    version: v1alpha1
+    kind: AutoTagging
+    schema:
+      type: object
+      required: [name, tags, specifications]
+      properties:
+        # Unique among the rules.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # Also removes the tags when the conditions no longer hold.
+        removeTagsAutomatically:
+          type: boolean
+        # Labels of the tags that the rule sets.
+        tags:
+          type: array
+          minItems: 1
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+        # Conditions, in the order of the application.
+        specifications:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            required: [name, implementation, settings]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 255
+              # Name of the condition type, such as GenreSpecification, as /autotagging/schema lists them.
+              implementation:
+                type: string
+                minLength: 1
+                maxLength: 64
+              # Both are off when left out, and kbridge then does not compare them.
+              negate:
+                type: boolean
+              required:
+                type: boolean
+              # Settings of the condition type, under the names that /autotagging/schema lists. Most types have one, named value.
+              settings:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /autotagging/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+      # Each condition is read in the shape that the spec gives it, or in full for a discovery.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "removeTagsAutomatically": steps.get.body.removeTagsAutomatically,
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct(),
+          "specifications": steps.get.body.specifications.transformList(i, s, {
+            "name": s.name,
+            "implementation": s.implementation,
+            ?"negate": i >= size(spec.?specifications.orValue([])) || has(spec.specifications[i].negate) ? optional.of(s.negate) : optional.none(),
+            ?"required": i >= size(spec.?specifications.orValue([])) || has(spec.specifications[i].required) ? optional.of(s.required) : optional.none(),
+            "settings": s.fields
+              .filter(f, i < size(spec.?specifications.orValue([])) ? f.name in spec.specifications[i].settings : f.?value.orValue(null) != null)
+              .transformMapEntry(j, f, {f.name: f.?value.orValue(null)})
+          })
+        }
+    create:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        # An unknown tag fails its lookup, which names it in the error.
+        - name: create
+          method: POST
+          path: /autotagging
+          body: >-
+            {
+              "name": spec.name,
+              "removeTagsAutomatically": spec.?removeTagsAutomatically.orValue(false),
+              "tags": spec.tags.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]),
+              "specifications": spec.specifications.map(s, {
+                "name": s.name,
+                "implementation": s.implementation,
+                "negate": s.?negate.orValue(false),
+                "required": s.?required.orValue(false),
+                "fields": s.settings.map(k, k).sort().map(k, {"name": k, "value": s.settings[k]})
+              })
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: current
+          method: GET
+          path: /autotagging/{id}
+        # The API replaces the whole rule, so what the spec does not hold is sent back.
+        - method: PUT
+          path: /autotagging/{id}
+          body: >-
+            merge(steps.current.body, {
+              "name": spec.name,
+              ?"removeTagsAutomatically": spec.?removeTagsAutomatically,
+              "tags": spec.tags.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]),
+              "specifications": spec.specifications.map(s, {
+                "name": s.name,
+                "implementation": s.implementation,
+                "negate": s.?negate.orValue(false),
+                "required": s.?required.orValue(false),
+                "fields": s.settings.map(k, k).sort().map(k, {"name": k, "value": s.settings[k]})
+              })
+            })
+    delete:
+      steps:
+        - method: DELETE
+          path: /autotagging/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /autotagging
+    items: 'steps.list.body.map(a, {"autoTaggingId": string(a.id)})'
+    id: spec.autoTaggingId
+    forProvider: observed
+    name: observed.name

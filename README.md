@@ -6,7 +6,7 @@ Documentation: [kbridge.no-sla.site](https://kbridge.no-sla.site).
 
 kbridge detects drift: on every sync it compares the external object with the spec, then reapplies the spec, raises an alert, or ignores the difference, as the resource's drift policy says.
 
-Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO and an empty disk: created, updated, reverted after a change in the web interface, and deleted. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete. The Home Assistant descriptors have listed and read the objects of a real instance, and the TrueNAS dataset descriptor has adopted datasets of a real system; their creates, updates and deletes passed scripted test cases only.
+Status: early development. The Cloudflare R2 bucket, DNS record and Secrets Store secret descriptors have run against the real Cloudflare API. The AWS S3 bucket and Proxmox VE storage descriptors pass the integration tests against API fakes, and have not run against the real APIs yet. The Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO and an empty disk: created, updated, reverted after a change in the web interface, and deleted. The UniFi DNS record descriptor has run against a real UDM Pro for A records; the UniFi network, zone, policy and list descriptors have run against a real UDM Pro for create, update, drift and delete. The Home Assistant descriptors have listed and read the objects of a real instance, and the TrueNAS dataset descriptor has adopted datasets of a real system; their creates, updates and deletes passed scripted test cases only. The Sonarr and Radarr descriptors follow the API specification and the source code of both applications, and passed scripted test cases only: they have not run against a real instance yet.
 
 ## How it works
 
@@ -36,6 +36,54 @@ home-assistant/scene             Scene.automation.homeassistant.kbridge.io/v1alp
 home-assistant/script            Script.automation.homeassistant.kbridge.io/v1alpha1
 proxmox/storage                  Storage.storage.proxmox.kbridge.io/v1alpha1
 proxmox/virtual-machine          VirtualMachine.compute.proxmox.kbridge.io/v1alpha1
+radarr/auto-tagging              AutoTagging.integration.radarr.kbridge.io/v1alpha1
+radarr/collection                Collection.library.radarr.kbridge.io/v1alpha1
+radarr/custom-format             CustomFormat.profile.radarr.kbridge.io/v1alpha1
+radarr/delay-profile             DelayProfile.profile.radarr.kbridge.io/v1alpha1
+radarr/download-client           DownloadClient.integration.radarr.kbridge.io/v1alpha1
+radarr/download-client-config    DownloadClientConfig.config.radarr.kbridge.io/v1alpha1
+radarr/host-config               HostConfig.config.radarr.kbridge.io/v1alpha1
+radarr/import-list               ImportList.integration.radarr.kbridge.io/v1alpha1
+radarr/import-list-config        ImportListConfig.config.radarr.kbridge.io/v1alpha1
+radarr/import-list-exclusion     ImportListExclusion.integration.radarr.kbridge.io/v1alpha1
+radarr/indexer                   Indexer.integration.radarr.kbridge.io/v1alpha1
+radarr/indexer-config            IndexerConfig.config.radarr.kbridge.io/v1alpha1
+radarr/media-management-config   MediaManagementConfig.config.radarr.kbridge.io/v1alpha1
+radarr/metadata                  Metadata.integration.radarr.kbridge.io/v1alpha1
+radarr/metadata-config           MetadataConfig.config.radarr.kbridge.io/v1alpha1
+radarr/movie                     Movie.library.radarr.kbridge.io/v1alpha1
+radarr/naming-config             NamingConfig.config.radarr.kbridge.io/v1alpha1
+radarr/notification              Notification.integration.radarr.kbridge.io/v1alpha1
+radarr/quality-definition        QualityDefinition.profile.radarr.kbridge.io/v1alpha1
+radarr/quality-profile           QualityProfile.profile.radarr.kbridge.io/v1alpha1
+radarr/release-profile           ReleaseProfile.profile.radarr.kbridge.io/v1alpha1
+radarr/remote-path-mapping       RemotePathMapping.integration.radarr.kbridge.io/v1alpha1
+radarr/root-folder               RootFolder.config.radarr.kbridge.io/v1alpha1
+radarr/tag                       Tag.config.radarr.kbridge.io/v1alpha1
+radarr/ui-config                 UIConfig.config.radarr.kbridge.io/v1alpha1
+sonarr/auto-tagging              AutoTagging.integration.sonarr.kbridge.io/v1alpha1
+sonarr/custom-format             CustomFormat.profile.sonarr.kbridge.io/v1alpha1
+sonarr/delay-profile             DelayProfile.profile.sonarr.kbridge.io/v1alpha1
+sonarr/download-client           DownloadClient.integration.sonarr.kbridge.io/v1alpha1
+sonarr/download-client-config    DownloadClientConfig.config.sonarr.kbridge.io/v1alpha1
+sonarr/host-config               HostConfig.config.sonarr.kbridge.io/v1alpha1
+sonarr/import-list               ImportList.integration.sonarr.kbridge.io/v1alpha1
+sonarr/import-list-config        ImportListConfig.config.sonarr.kbridge.io/v1alpha1
+sonarr/import-list-exclusion     ImportListExclusion.integration.sonarr.kbridge.io/v1alpha1
+sonarr/indexer                   Indexer.integration.sonarr.kbridge.io/v1alpha1
+sonarr/indexer-config            IndexerConfig.config.sonarr.kbridge.io/v1alpha1
+sonarr/media-management-config   MediaManagementConfig.config.sonarr.kbridge.io/v1alpha1
+sonarr/metadata                  Metadata.integration.sonarr.kbridge.io/v1alpha1
+sonarr/naming-config             NamingConfig.config.sonarr.kbridge.io/v1alpha1
+sonarr/notification              Notification.integration.sonarr.kbridge.io/v1alpha1
+sonarr/quality-definition        QualityDefinition.profile.sonarr.kbridge.io/v1alpha1
+sonarr/quality-profile           QualityProfile.profile.sonarr.kbridge.io/v1alpha1
+sonarr/release-profile           ReleaseProfile.profile.sonarr.kbridge.io/v1alpha1
+sonarr/remote-path-mapping       RemotePathMapping.integration.sonarr.kbridge.io/v1alpha1
+sonarr/root-folder               RootFolder.config.sonarr.kbridge.io/v1alpha1
+sonarr/series                    Series.library.sonarr.kbridge.io/v1alpha1
+sonarr/tag                       Tag.config.sonarr.kbridge.io/v1alpha1
+sonarr/ui-config                 UIConfig.config.sonarr.kbridge.io/v1alpha1
 truenas/dataset                  Dataset.storage.truenas.kbridge.io/v1alpha1
 truenas/nfs-share                NFSShare.sharing.truenas.kbridge.io/v1alpha1
 truenas/smb-share                SMBShare.sharing.truenas.kbridge.io/v1alpha1
@@ -45,7 +93,7 @@ unifi/firewall-policy            Policy.firewall.unifi.kbridge.io/v1alpha1
 unifi/firewall-zone              Zone.firewall.unifi.kbridge.io/v1alpha1
 unifi/network                    Network.network.unifi.kbridge.io/v1alpha1
 unifi/traffic-matching-list      TrafficMatchingList.firewall.unifi.kbridge.io/v1alpha1
-18 resource(s) valid
+66 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file:
@@ -83,7 +131,7 @@ kubectl apply -f docs/examples/s3-bucket.yaml
 kubectl -n web get buckets.s3.aws.kbridge.io
 ```
 
-`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2, Proxmox VE, UniFi, Home Assistant and TrueNAS equivalents. The last four are self-hosted: see [Self-hosted APIs](docs/operating.md#self-hosted-apis) first. The test suite validates every example against the generated CRDs.
+`docs/examples/` also holds an IRSA `ProviderConfig` and the Cloudflare R2, Proxmox VE, UniFi, Home Assistant, TrueNAS, Sonarr and Radarr equivalents. The last six are self-hosted: see [Self-hosted APIs](docs/operating.md#self-hosted-apis) first. The test suite validates every example against the generated CRDs.
 
 ## Commands
 
@@ -216,6 +264,8 @@ unifi-home   unifi      https://192.0.2.1/api   web,arr      Continuous   True  
 - [UniFi networks and firewall](docs/unifi-network.md): VLANs, zones, policies and lists of a UniFi gateway, named instead of identified, and the choice of a drift policy.
 - [Home Assistant](docs/home-assistant.md): automations, scripts and scenes, with the token, the fields and the limits of the editor API.
 - [TrueNAS](docs/truenas.md): datasets, NFS and SMB shares and snapshot tasks, and what deleting a dataset does.
+- [Sonarr](docs/sonarr.md): settings, indexers, download clients, profiles, custom formats and series, named instead of identified.
+- [Radarr](docs/radarr.md): the same kinds for movies and their collections.
 - [Composing with kro](docs/composing-with-kro.md): group kbridge resources into one API, pass outputs between them and order their creation.
 
 ## Development

@@ -1,0 +1,45 @@
+# This MovieRequest API adds a movie to Radarr under a tag of its own, which it creates first.
+# Deleting an instance removes the movie from Radarr, keeps its files, and deletes the tag.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: movie-request
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: MovieRequest
+    spec:
+      tmdbId: integer | required=true minimum=1 description="TMDB identifier of the movie"
+      tag: string | required=true pattern="^[a-z0-9-]+$" description="Label of the tag that marks the request"
+    status:
+      title: ${movie.status.atProvider.title}
+      path: ${movie.status.atProvider.path}
+  resources:
+    - id: tag
+      readyWhen:
+        - ${tag.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: config.radarr.kbridge.io/v1alpha1
+        kind: Tag
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: radarr
+          forProvider:
+            label: ${schema.spec.tag}
+    - id: movie
+      template:
+        apiVersion: library.radarr.kbridge.io/v1alpha1
+        kind: Movie
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: radarr
+          forProvider:
+            tmdbId: ${schema.spec.tmdbId}
+            rootFolder: /data/movies
+            qualityProfile: HD-1080p
+            tags:
+              - ${tag.status.atProvider.label}

@@ -18,6 +18,8 @@ var setupPages = map[string][]string{
 	"proxmox-vm.md":               {"secret-proxmox.sh", "providerconfig-proxmox.yaml"},
 	"home-assistant.md":           {"secret-home-assistant.sh", "providerconfig-home-assistant.yaml"},
 	"truenas.md":                  {"secret-truenas.sh", "providerconfig-truenas.yaml"},
+	"sonarr.md":                   {"secret-sonarr.sh", "providerconfig-sonarr.yaml"},
+	"radarr.md":                   {"secret-radarr.sh", "providerconfig-radarr.yaml"},
 	"operating.md":                {"secret-aws.sh", "providerconfig-aws.yaml", "secret-proxmox.sh"},
 }
 

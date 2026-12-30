@@ -1,0 +1,127 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: download-client
+spec:
+  resource: sonarr/download-client
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {"name": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "enabled": true, "settings": {"host": "sabnzbd.example.internal", "port": 8080}, "apiKeySecretRef": {"name": "sabnzbd", "key": "apiKey"}}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{"id": 1, "label": "kids"}, {"id": 2, "label": "anime"}]}
+        - expect: {method: POST, path: /api/v3/downloadclient, body: {"name": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "enable": true, "priority": 1, "removeCompletedDownloads": true, "removeFailedDownloads": true, "tags": [], "fields": [{"name": "host", "value": "sabnzbd.example.internal"}, {"name": "port", "value": 8080}, {"name": "apiKey", "value": "dummy-value"}]}}
+          respond: {status: 201, body: &object {"id": 4, "name": "SABnzbd", "fields": [{"name": "host", "value": "sabnzbd.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "port", "value": 8080, "type": "textbox", "privacy": "normal"}, {"name": "useSsl", "value": false, "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "username", "type": "textbox", "privacy": "userName"}, {"name": "password", "type": "password", "privacy": "password"}, {"name": "tvCategory", "value": "media", "type": "textbox", "privacy": "normal"}], "implementationName": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "tags": [], "enable": true, "protocol": "usenet", "priority": 1, "removeCompletedDownloads": true, "removeFailedDownloads": true}}
+      want: {id: "4"}
+
+    - name: create refuses a name that exists
+      operation: create
+      spec: *spec
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: POST, path: /api/v3/downloadclient}
+          respond: {status: 400, body: [{"propertyName": "Name", "errorMessage": "Should be unique", "severity": "error"}]}
+      want: {error: "Name: Should be unique"}
+
+    - name: create names a tag that does not exist
+      operation: create
+      spec: {"name": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "enabled": true, "settings": {"host": "sabnzbd.example.internal", "port": 8080}, "apiKeySecretRef": {"name": "sabnzbd", "key": "apiKey"}, "tags": ["missing"]}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {error: missing}
+
+    - name: read
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/downloadclient/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        observed: &observed {"name": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "enabled": true, "priority": 1, "removeCompletedDownloads": true, "removeFailedDownloads": true, "settings": {"host": "sabnzbd.example.internal", "port": 8080}, "tags": []}
+
+    - name: read a missing object
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/downloadclient/4}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "4"
+      spec: &syncSpec {"name": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "enabled": true, "settings": {"host": "sabnzbd.example.internal", "port": 8443, "useSsl": true}, "apiKeySecretRef": {"name": "sabnzbd", "key": "apiKey"}, "removeFailedDownloads": false, "tags": ["kids"]}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/downloadclient/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/downloadclient/4, body: {"id": 4, "name": "SABnzbd", "fields": [{"name": "host", "value": "sabnzbd.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "port", "value": 8443, "type": "textbox", "privacy": "normal"}, {"name": "useSsl", "value": true, "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "dummy-value", "type": "textbox", "privacy": "apiKey"}, {"name": "username", "type": "textbox", "privacy": "userName"}, {"name": "password", "type": "password", "privacy": "password"}, {"name": "tvCategory", "value": "media", "type": "textbox", "privacy": "normal"}], "implementationName": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "tags": [1], "enable": true, "protocol": "usenet", "priority": 1, "removeCompletedDownloads": true, "removeFailedDownloads": false}}
+          respond: {status: 202, body: &updated {"id": 4, "name": "SABnzbd", "fields": [{"name": "host", "value": "sabnzbd.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "port", "value": 8443, "type": "textbox", "privacy": "normal"}, {"name": "useSsl", "value": true, "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "username", "type": "textbox", "privacy": "userName"}, {"name": "password", "type": "password", "privacy": "password"}, {"name": "tvCategory", "value": "media", "type": "textbox", "privacy": "normal"}], "implementationName": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "tags": [1], "enable": true, "protocol": "usenet", "priority": 1, "removeCompletedDownloads": true, "removeFailedDownloads": false}}
+        - expect: {method: GET, path: /api/v3/downloadclient/4}
+          respond: {status: 200, body: *updated}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {changed: ["removeFailedDownloads", "settings", "tags"]}
+
+    - name: update refuses a setting that the implementation does not have
+      operation: update
+      id: "4"
+      spec: {"name": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "enabled": true, "settings": {"host": "sabnzbd.example.internal", "port": 8080, "nope": 1}, "apiKeySecretRef": {"name": "sabnzbd", "key": "apiKey"}}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      changed: [settings]
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient/4}
+          respond: {status: 200, body: *object}
+      want: {error: "unknown settings: nope"}
+
+    - name: delete
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/downloadclient/4}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/downloadclient/4}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: [{"id": 4, "name": "SABnzbd", "fields": [{"name": "host", "value": "sabnzbd.example.internal", "type": "textbox", "privacy": "normal"}, {"name": "port", "value": 8080, "type": "textbox", "privacy": "normal"}, {"name": "useSsl", "value": false, "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "username", "type": "textbox", "privacy": "userName"}, {"name": "password", "type": "password", "privacy": "password"}, {"name": "tvCategory", "value": "media", "type": "textbox", "privacy": "normal"}], "implementationName": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "tags": [], "enable": true, "protocol": "usenet", "priority": 1, "removeCompletedDownloads": true, "removeFailedDownloads": true}]}
+        - expect: {method: GET, path: /api/v3/downloadclient/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        discovered:
+          - id: "4"
+            name: SABnzbd
+            forProvider: {"name": "SABnzbd", "implementation": "Sabnzbd", "configContract": "SabnzbdSettings", "enabled": true, "priority": 1, "removeCompletedDownloads": true, "removeFailedDownloads": true, "settings": {"host": "sabnzbd.example.internal", "port": 8080, "useSsl": false, "tvCategory": "media"}, "tags": []}

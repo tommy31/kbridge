@@ -1,0 +1,125 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: delay-profile
+spec:
+  provider: sonarr
+  crd:
+    group: profile.sonarr.kbridge.io
+    version: v1alpha1
+    kind: DelayProfile
+    schema:
+      type: object
+      properties:
+        # Both protocols are on unless the spec turns one off at creation. One of them stays on.
+        enableUsenet:
+          type: boolean
+        enableTorrent:
+          type: boolean
+        # Default at creation: usenet.
+        preferredProtocol:
+          type: string
+          enum: [usenet, torrent]
+        # In minutes.
+        usenetDelay:
+          type: integer
+          minimum: 0
+        torrentDelay:
+          type: integer
+          minimum: 0
+        bypassIfHighestQuality:
+          type: boolean
+        bypassIfAboveCustomFormatScore:
+          type: boolean
+        minimumCustomFormatScore:
+          type: integer
+        # Labels of the tags that select the profile. Only the default profile, which the application creates and which kbridge can adopt, has none.
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /delayprofile/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+      observe: >-
+        {
+          "enableUsenet": steps.get.body.enableUsenet,
+          "enableTorrent": steps.get.body.enableTorrent,
+          "preferredProtocol": steps.get.body.preferredProtocol,
+          "usenetDelay": steps.get.body.usenetDelay,
+          "torrentDelay": steps.get.body.torrentDelay,
+          "bypassIfHighestQuality": steps.get.body.bypassIfHighestQuality,
+          "bypassIfAboveCustomFormatScore": steps.get.body.bypassIfAboveCustomFormatScore,
+          "minimumCustomFormatScore": steps.get.body.minimumCustomFormatScore,
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct()
+        }
+    create:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        # An unknown tag fails its lookup, which names it in the error.
+        - name: create
+          method: POST
+          path: /delayprofile
+          body: >-
+            {
+              "enableUsenet": spec.?enableUsenet.orValue(true),
+              "enableTorrent": spec.?enableTorrent.orValue(true),
+              "preferredProtocol": spec.?preferredProtocol.orValue("usenet"),
+              "usenetDelay": spec.?usenetDelay.orValue(0),
+              "torrentDelay": spec.?torrentDelay.orValue(0),
+              "bypassIfHighestQuality": spec.?bypassIfHighestQuality.orValue(false),
+              "bypassIfAboveCustomFormatScore": spec.?bypassIfAboveCustomFormatScore.orValue(false),
+              "minimumCustomFormatScore": spec.?minimumCustomFormatScore.orValue(0),
+              "tags": spec.?tags.orValue([]).map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l])
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: current
+          method: GET
+          path: /delayprofile/{id}
+        # The API replaces the whole profile, so what the spec does not hold, its rank included, is sent back.
+        - method: PUT
+          path: /delayprofile/{id}
+          body: >-
+            merge(steps.current.body, {
+              ?"enableUsenet": spec.?enableUsenet,
+              ?"enableTorrent": spec.?enableTorrent,
+              ?"preferredProtocol": spec.?preferredProtocol,
+              ?"usenetDelay": spec.?usenetDelay,
+              ?"torrentDelay": spec.?torrentDelay,
+              ?"bypassIfHighestQuality": spec.?bypassIfHighestQuality,
+              ?"bypassIfAboveCustomFormatScore": spec.?bypassIfAboveCustomFormatScore,
+              ?"minimumCustomFormatScore": spec.?minimumCustomFormatScore,
+              ?"tags": spec.?tags.optMap(ls, ls.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]))
+            })
+    delete:
+      steps:
+        # The application refuses to delete its default profile, which stays as it is.
+        - method: DELETE
+          path: /delayprofile/{id}
+          accept: [404, 405]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /delayprofile
+    items: 'steps.list.body.map(p, {"profileId": string(p.id)})'
+    id: spec.profileId
+    forProvider: observed
+    name: '"delay-" + id'

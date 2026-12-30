@@ -1,0 +1,118 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: delay-profile
+spec:
+  resource: sonarr/delay-profile
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {preferredProtocol: torrent, usenetDelay: 60, tags: [anime]}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{id: 1, label: kids}, {id: 2, label: anime}]}
+        - expect:
+            method: POST
+            path: /api/v3/delayprofile
+            body: {enableUsenet: true, enableTorrent: true, preferredProtocol: torrent, usenetDelay: 60, torrentDelay: 0, bypassIfHighestQuality: false, bypassIfAboveCustomFormatScore: false, minimumCustomFormatScore: 0, tags: [2]}
+          respond:
+            status: 201
+            body: &object {id: 2, enableUsenet: true, enableTorrent: true, preferredProtocol: torrent, usenetDelay: 60, torrentDelay: 0, bypassIfHighestQuality: false, bypassIfAboveCustomFormatScore: false, minimumCustomFormatScore: 0, order: 1, tags: [2]}
+      want: {id: "2"}
+
+    - name: create names a tag that does not exist
+      operation: create
+      spec: {tags: [missing]}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {error: missing}
+
+    - name: read
+      operation: read
+      id: "2"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/delayprofile/2}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        observed: {enableUsenet: true, enableTorrent: true, preferredProtocol: torrent, usenetDelay: 60, torrentDelay: 0, bypassIfHighestQuality: false, bypassIfAboveCustomFormatScore: false, minimumCustomFormatScore: 0, tags: [anime]}
+
+    - name: read a missing object
+      operation: read
+      id: "2"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/delayprofile/2}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ and keeps the rank
+      operation: sync
+      id: "2"
+      spec: {preferredProtocol: torrent, usenetDelay: 120, tags: [kids, anime]}
+      calls:
+        - expect: {method: GET, path: /api/v3/delayprofile/2}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/delayprofile/2}
+          respond: {status: 200, body: *object}
+        - expect:
+            method: PUT
+            path: /api/v3/delayprofile/2
+            body: {id: 2, enableUsenet: true, enableTorrent: true, preferredProtocol: torrent, usenetDelay: 120, torrentDelay: 0, bypassIfHighestQuality: false, bypassIfAboveCustomFormatScore: false, minimumCustomFormatScore: 0, order: 1, tags: [1, 2]}
+          respond: {status: 202, body: {id: 2}}
+        - expect: {method: GET, path: /api/v3/delayprofile/2}
+          respond: {status: 200, body: {id: 2, enableUsenet: true, enableTorrent: true, preferredProtocol: torrent, usenetDelay: 120, torrentDelay: 0, bypassIfHighestQuality: false, bypassIfAboveCustomFormatScore: false, minimumCustomFormatScore: 0, order: 1, tags: [2, 1]}}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {changed: [tags, usenetDelay]}
+
+    - name: delete
+      operation: delete
+      id: "2"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/delayprofile/2}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete leaves the default profile as it is
+      operation: delete
+      id: "1"
+      spec: {usenetDelay: 30}
+      calls:
+        - expect: {method: DELETE, path: /api/v3/delayprofile/1}
+          respond: {status: 405, body: {message: Cannot delete global delay profile}}
+      want: {}
+
+    - name: a refused value reports its error
+      operation: create
+      spec: {enableUsenet: false, enableTorrent: false, tags: [anime]}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: POST, path: /api/v3/delayprofile}
+          respond: {status: 400, body: [{propertyName: "", errorMessage: Either Usenet or Torrent should be enabled, severity: error}]}
+      want: {error: Either Usenet or Torrent should be enabled}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/delayprofile}
+          respond: {status: 200, body: [*object]}
+        - expect: {method: GET, path: /api/v3/delayprofile/2}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        discovered:
+          - id: "2"
+            name: delay-2
+            forProvider: {enableUsenet: true, enableTorrent: true, preferredProtocol: torrent, usenetDelay: 60, torrentDelay: 0, bypassIfHighestQuality: false, bypassIfAboveCustomFormatScore: false, minimumCustomFormatScore: 0, tags: [anime]}

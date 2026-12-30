@@ -1,0 +1,117 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: collection
+spec:
+  provider: radarr
+  crd:
+    group: library.radarr.kbridge.io
+    version: v1alpha1
+    kind: Collection
+    immutable: [tmdbId]
+    schema:
+      type: object
+      required: [tmdbId]
+      properties:
+        # TMDB identifier of a collection that the application knows: it adds a collection with the first of its movies.
+        tmdbId:
+          type: integer
+          minimum: 1
+        # A monitored collection adds its missing movies to the library, with the settings below.
+        monitored:
+          type: boolean
+        # Path of a root folder.
+        rootFolder:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        # Name of a quality profile.
+        qualityProfile:
+          type: string
+          minLength: 1
+          maxLength: 255
+        searchOnAdd:
+          type: boolean
+        minimumAvailability:
+          type: string
+          enum: [announced, inCinemas, released]
+        # Labels of tags.
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /collection/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+      # The title is there for the status.
+      observe: >-
+        {
+          "tmdbId": steps.get.body.tmdbId,
+          "monitored": steps.get.body.monitored,
+          "rootFolder": has(spec.rootFolder) && (spec.rootFolder.endsWith("/") ? spec.rootFolder : spec.rootFolder + "/")
+              == (steps.get.body.rootFolderPath.endsWith("/") ? steps.get.body.rootFolderPath : steps.get.body.rootFolderPath + "/")
+            ? spec.rootFolder : steps.get.body.rootFolderPath,
+          "qualityProfile": steps.profiles.body.transformMapEntry(i, x, {x.id: x.name})[steps.get.body.qualityProfileId],
+          "searchOnAdd": steps.get.body.searchOnAdd,
+          "minimumAvailability": steps.get.body.minimumAvailability,
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct(),
+          "title": steps.get.body.title
+        }
+    # The application creates the collections itself: the first sync takes the named one over, and the next one applies the spec.
+    create:
+      steps:
+        # An unknown collection fails the lookup, which names it in the error.
+        - name: list
+          method: GET
+          path: /collection
+      id: 'string(steps.list.body.transformMapEntry(i, c, {c.tmdbId: c.id})[spec.tmdbId])'
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: profiles
+          method: GET
+          path: /qualityprofile
+        - name: current
+          method: GET
+          path: /collection/{id}
+        # The API replaces the whole collection, so what the spec does not hold is sent back.
+        - method: PUT
+          path: /collection/{id}
+          body: >-
+            merge(steps.current.body, {
+              ?"monitored": spec.?monitored,
+              ?"rootFolderPath": spec.?rootFolder,
+              ?"qualityProfileId": spec.?qualityProfile.optMap(n, steps.profiles.body.transformMapEntry(i, x, {x.name: x.id})[n]),
+              ?"searchOnAdd": spec.?searchOnAdd,
+              ?"minimumAvailability": spec.?minimumAvailability,
+              ?"tags": spec.?tags.optMap(ls, ls.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]))
+            })
+    delete:
+      steps:
+        # The API has no call that deletes a collection, which goes with the last of its movies: it stays as it is.
+        - method: GET
+          path: /collection/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /collection
+    items: 'steps.list.body.map(c, {"collectionId": string(c.id)})'
+    id: spec.collectionId
+    forProvider: 'observed.transformMapEntry(k, v, k == "title" ? {} : {k: v})'
+    name: '"tmdb-" + string(observed.tmdbId)'

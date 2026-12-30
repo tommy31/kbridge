@@ -1,0 +1,94 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: metadata
+spec:
+  provider: radarr
+  crd:
+    group: integration.radarr.kbridge.io
+    version: v1alpha1
+    kind: Metadata
+    immutable: [implementation]
+    schema:
+      type: object
+      required: [implementation]
+      properties:
+        # Name of a metadata consumer that the application defines, such as XbmcMetadata, as /metadata lists them.
+        implementation:
+          type: string
+          minLength: 1
+          maxLength: 64
+        enabled:
+          type: boolean
+        # Settings of the consumer, under the names that /metadata lists. Those left out keep their value.
+        settings:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /metadata/{id}
+          absentOn: [404]
+      # The settings read are those of the spec, or all of them for a discovery.
+      observe: >-
+        {
+          "implementation": steps.get.body.implementation,
+          "enabled": steps.get.body.enable,
+          "settings": steps.get.body.fields
+            .filter(f, has(spec.settings) ? f.name in spec.settings : f.?value.orValue(null) != null)
+            .transformMapEntry(i, f, {f.name: f.?value.orValue(null)})
+        }
+    # The application defines every consumer: the first sync takes the named one over and applies the spec.
+    create:
+      steps:
+        - name: list
+          method: GET
+          path: /metadata
+        # An unknown consumer fails its lookup, and so does a setting that the consumer does not have: the error names it.
+        # Without an identifier in its path, the call takes the one of the body.
+        - method: PUT
+          path: /metadata
+          body: >-
+            merge(steps.list.body.transformMapEntry(i, m, {m.implementation: m})[spec.implementation], {
+              ?"enable": spec.?enabled,
+              "fields": spec.?settings.orValue({}).exists(n,
+                  !steps.list.body.transformMapEntry(i, m, {m.implementation: m})[spec.implementation].fields.exists(f, f.name == n))
+                ? {"": [dyn({})]}["unknown settings: " + spec.settings.map(k, k).sort().filter(n,
+                    !steps.list.body.transformMapEntry(i, m, {m.implementation: m})[spec.implementation].fields.exists(f, f.name == n)).join(", ")]
+                : steps.list.body.transformMapEntry(i, m, {m.implementation: m})[spec.implementation].fields.map(f,
+                    f.name in spec.?settings.orValue({}) ? merge(f, {"value": spec.settings[f.name]}) : f)
+            })
+      id: 'string(steps.list.body.transformMapEntry(i, m, {m.implementation: m})[spec.implementation].id)'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /metadata/{id}
+        - method: PUT
+          path: /metadata/{id}
+          body: >-
+            merge(steps.current.body, {
+              ?"enable": spec.?enabled,
+              "fields": spec.?settings.orValue({}).exists(n, !steps.current.body.fields.exists(f, f.name == n))
+                ? {"": [dyn({})]}["unknown settings: " + spec.settings.map(k, k).sort().filter(n,
+                    !steps.current.body.fields.exists(f, f.name == n)).join(", ")]
+                : steps.current.body.fields.map(f,
+                    f.name in spec.?settings.orValue({}) ? merge(f, {"value": spec.settings[f.name]}) : f)
+            })
+    delete:
+      steps:
+        # The API has no call that resets a consumer, so it stays as it is.
+        - method: GET
+          path: /metadata/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /metadata
+    items: 'steps.list.body.map(m, {"metadataId": string(m.id)})'
+    id: spec.metadataId
+    forProvider: observed
+    name: observed.implementation

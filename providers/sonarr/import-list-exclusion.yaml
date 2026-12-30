@@ -1,0 +1,60 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: import-list-exclusion
+spec:
+  provider: sonarr
+  crd:
+    group: integration.sonarr.kbridge.io
+    version: v1alpha1
+    kind: ImportListExclusion
+    # The identifier names the excluded series: another one is another exclusion.
+    immutable: [tvdbId]
+    schema:
+      type: object
+      required: [tvdbId, title]
+      properties:
+        # TheTVDB identifier of the series that no import list may add. One exclusion for each.
+        tvdbId:
+          type: integer
+          minimum: 1
+        # Shown in the interface only.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /importlistexclusion/{id}
+          absentOn: [404]
+      observe: '{"tvdbId": steps.get.body.tvdbId, "title": steps.get.body.title}'
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /importlistexclusion
+          body: '{"tvdbId": spec.tvdbId, "title": spec.title}'
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - method: PUT
+          path: /importlistexclusion/{id}
+          body: '{"id": int(id), "tvdbId": spec.tvdbId, "title": spec.title}'
+    delete:
+      steps:
+        - method: DELETE
+          path: /importlistexclusion/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /importlistexclusion
+    items: 'steps.list.body.map(e, {"exclusionId": string(e.id)})'
+    id: spec.exclusionId
+    forProvider: observed
+    name: '"tvdb-" + string(observed.tvdbId)'

@@ -1,0 +1,23 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: radarr
+spec:
+  # Each instance has its own address, which the ProviderConfig gives.
+  selfHosted: true
+  encoding: json
+  # The Secret value is the API key that Settings > General shows.
+  auth:
+    type: header
+    header: X-Api-Key
+  rateLimit:
+    rps: 5
+    burst: 10
+  timeout: 30s
+  retryable: [429, 502, 503, 504]
+  # A refused value gives a list of fields with their errors; the other failures carry one message.
+  errorMessage: >-
+    type(response.body) == list
+      ? response.body.map(e, type(e) != map ? string(e)
+          : string(e.?propertyName.orValue("")) + ": " + string(e.?errorMessage.orValue(""))).join("; ")
+      : type(response.body) == map && type(response.body.?message.orValue(null)) == string ? response.body.message : ""

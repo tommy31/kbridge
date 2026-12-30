@@ -1,0 +1,99 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: collection
+spec:
+  resource: radarr/collection
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create takes over the collection
+      operation: create
+      spec: &spec {"tmdbId": 2344, "monitored": true, "qualityProfile": "Ultra-HD", "tags": ["kids"]}
+      calls:
+        - expect: {method: GET, path: /api/v3/collection}
+          respond: {status: 200, body: [{"id": 3, "title": "The Matrix Collection", "tmdbId": 2344, "monitored": false, "rootFolderPath": "/data/movies", "qualityProfileId": 1, "searchOnAdd": true, "minimumAvailability": "released", "tags": [], "movies": [{"tmdbId": 603, "title": "The Matrix"}], "missingMovies": 3}]}
+      want: {"id": "3"}
+
+    - name: create names a collection that the application does not know
+      operation: create
+      spec: {"tmdbId": 10}
+      calls:
+        - expect: {method: GET, path: /api/v3/collection}
+          respond: {status: 200, body: [{"id": 3, "title": "The Matrix Collection", "tmdbId": 2344, "monitored": false, "rootFolderPath": "/data/movies", "qualityProfileId": 1, "searchOnAdd": true, "minimumAvailability": "released", "tags": [], "movies": [{"tmdbId": 603, "title": "The Matrix"}], "missingMovies": 3}]}
+      want: {"error": "10"}
+
+    - name: read
+      operation: read
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/collection/3}
+          respond: {status: 200, body: &object {"id": 3, "title": "The Matrix Collection", "tmdbId": 2344, "monitored": false, "rootFolderPath": "/data/movies", "qualityProfileId": 1, "searchOnAdd": true, "minimumAvailability": "released", "tags": [], "movies": [{"tmdbId": 603, "title": "The Matrix"}], "missingMovies": 3}}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{"id": 1, "label": "kids"}, {"id": 2, "label": "anime"}]}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: &profiles [{"id": 1, "name": "HD-1080p"}, {"id": 2, "name": "Ultra-HD"}]}
+      want:
+        observed: {"tmdbId": 2344, "monitored": false, "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "searchOnAdd": true, "minimumAvailability": "released", "tags": [], "title": "The Matrix Collection"}
+
+    - name: read a missing object
+      operation: read
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/collection/3}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {"absent": true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/collection/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+        - expect: {method: GET, path: /api/v3/collection/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/collection/3, body: {"id": 3, "title": "The Matrix Collection", "tmdbId": 2344, "monitored": true, "rootFolderPath": "/data/movies", "qualityProfileId": 2, "searchOnAdd": true, "minimumAvailability": "released", "tags": [1], "movies": [{"tmdbId": 603, "title": "The Matrix"}], "missingMovies": 3}}
+          respond: {status: 202, body: &updated {"id": 3, "title": "The Matrix Collection", "tmdbId": 2344, "monitored": true, "rootFolderPath": "/data/movies", "qualityProfileId": 2, "searchOnAdd": true, "minimumAvailability": "released", "tags": [1], "movies": [{"tmdbId": 603, "title": "The Matrix"}], "missingMovies": 3}}
+        - expect: {method: GET, path: /api/v3/collection/3}
+          respond: {status: 200, body: *updated}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want: {"changed": ["monitored", "qualityProfile", "tags"]}
+
+    - name: delete leaves the collection as it is
+      operation: delete
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/collection/3}
+          respond: {status: 200, body: *object}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/collection}
+          respond: {status: 200, body: [{"id": 3, "title": "The Matrix Collection", "tmdbId": 2344, "monitored": false, "rootFolderPath": "/data/movies", "qualityProfileId": 1, "searchOnAdd": true, "minimumAvailability": "released", "tags": [], "movies": [{"tmdbId": 603, "title": "The Matrix"}], "missingMovies": 3}]}
+        - expect: {method: GET, path: /api/v3/collection/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: *profiles}
+      want:
+        discovered:
+          - id: "3"
+            name: tmdb-2344
+            forProvider: {"tmdbId": 2344, "monitored": false, "rootFolder": "/data/movies", "qualityProfile": "HD-1080p", "searchOnAdd": true, "minimumAvailability": "released", "tags": []}

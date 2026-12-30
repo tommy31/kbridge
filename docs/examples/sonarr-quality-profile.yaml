@@ -1,0 +1,20 @@
+# The qualities go from the preferred one down, and every quality left out is refused.
+# The two web sources form a group, at which upgrades stop.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: QualityProfile
+metadata:
+  name: hd-1080p
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: HD-1080p
+    upgradeAllowed: true
+    cutoff: WEB 1080p
+    qualities:
+      - name: Bluray-1080p
+      - name: WEB 1080p
+        qualities: [WEBDL-1080p, WEBRip-1080p]
+      - name: HDTV-1080p
+    formatScores:
+      x265: -100

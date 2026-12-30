@@ -1,0 +1,63 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: import-list-exclusion
+spec:
+  provider: radarr
+  crd:
+    group: integration.radarr.kbridge.io
+    version: v1alpha1
+    kind: ImportListExclusion
+    # The identifier names the excluded movie: another one is another exclusion.
+    immutable: [tmdbId]
+    schema:
+      type: object
+      required: [tmdbId, movieTitle, movieYear]
+      properties:
+        # TMDB identifier of the movie that no import list may add. One exclusion for each.
+        tmdbId:
+          type: integer
+          minimum: 1
+        # Shown in the interface only.
+        movieTitle:
+          type: string
+          minLength: 1
+          maxLength: 255
+        movieYear:
+          type: integer
+          minimum: 0
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /exclusions/{id}
+          absentOn: [404]
+      observe: '{"tmdbId": steps.get.body.tmdbId, "movieTitle": steps.get.body.movieTitle, "movieYear": steps.get.body.movieYear}'
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /exclusions
+          body: '{"tmdbId": spec.tmdbId, "movieTitle": spec.movieTitle, "movieYear": spec.movieYear}'
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - method: PUT
+          path: /exclusions/{id}
+          body: '{"id": int(id), "tmdbId": spec.tmdbId, "movieTitle": spec.movieTitle, "movieYear": spec.movieYear}'
+    delete:
+      steps:
+        - method: DELETE
+          path: /exclusions/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /exclusions
+    items: 'steps.list.body.map(e, {"exclusionId": string(e.id)})'
+    id: spec.exclusionId
+    forProvider: observed
+    name: '"tmdb-" + string(observed.tmdbId)'

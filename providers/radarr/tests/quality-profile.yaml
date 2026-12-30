@@ -1,0 +1,125 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: quality-profile
+spec:
+  resource: radarr/quality-profile
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {"name": "HD-1080p", "upgradeAllowed": true, "cutoff": "WEB 1080p", "qualities": [{"name": "Bluray-1080p"}, {"name": "WEB 1080p", "qualities": ["WEBDL-1080p", "WEBRip-1080p"]}, {"name": "HDTV-1080p"}], "formatScores": {"x265": -100}}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile/schema}
+          respond: {status: 200, body: &schema {"name": "", "upgradeAllowed": false, "cutoff": 0, "items": [{"quality": {"id": 0, "name": "Unknown", "source": "unknown", "resolution": 0, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 1, "name": "SDTV", "source": "tv", "resolution": 480, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 9, "name": "HDTV-1080p", "source": "tv", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}, {"name": "WEB 1080p", "items": [{"quality": {"id": 15, "name": "WEBRip-1080p", "source": "webrip", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 3, "name": "WEBDL-1080p", "source": "webdl", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}], "allowed": false, "id": 1000}, {"quality": {"id": 7, "name": "Bluray-1080p", "source": "bluray", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}], "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "formatItems": [{"format": 1, "name": "x265", "score": 0}, {"format": 2, "name": "Repack", "score": 0}], "language": {"id": 1, "name": "English"}}}
+        - expect: {method: GET, path: /api/v3/language}
+          respond: {status: 200, body: &languages [{"id": 1, "name": "English", "nameLower": "english"}, {"id": 2, "name": "French", "nameLower": "french"}]}
+        - expect: {method: POST, path: /api/v3/qualityprofile, body: {"name": "HD-1080p", "upgradeAllowed": true, "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "language": {"id": 1, "name": "English"}, "cutoff": 1002, "items": [{"quality": {"id": 0, "name": "Unknown", "source": "unknown", "resolution": 0, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 1, "name": "SDTV", "source": "tv", "resolution": 480, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 9, "name": "HDTV-1080p", "source": "tv", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"id": 1002, "name": "WEB 1080p", "allowed": true, "items": [{"quality": {"id": 15, "name": "WEBRip-1080p", "source": "webrip", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"quality": {"id": 3, "name": "WEBDL-1080p", "source": "webdl", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}]}, {"quality": {"id": 7, "name": "Bluray-1080p", "source": "bluray", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}], "formatItems": [{"format": 1, "name": "x265", "score": -100}, {"format": 2, "name": "Repack", "score": 0}]}}
+          respond: {status: 201, body: &object {"name": "HD-1080p", "upgradeAllowed": true, "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "language": {"id": 1, "name": "English"}, "cutoff": 1002, "items": [{"quality": {"id": 0, "name": "Unknown", "source": "unknown", "resolution": 0, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 1, "name": "SDTV", "source": "tv", "resolution": 480, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 9, "name": "HDTV-1080p", "source": "tv", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"id": 1002, "name": "WEB 1080p", "allowed": true, "items": [{"quality": {"id": 15, "name": "WEBRip-1080p", "source": "webrip", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"quality": {"id": 3, "name": "WEBDL-1080p", "source": "webdl", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}]}, {"quality": {"id": 7, "name": "Bluray-1080p", "source": "bluray", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}], "formatItems": [{"format": 1, "name": "x265", "score": -100}, {"format": 2, "name": "Repack", "score": 0}], "id": 4}}
+      want: {"id": "4"}
+
+    - name: create names a quality that does not exist
+      operation: create
+      spec: {"name": "HD-1080p", "upgradeAllowed": true, "cutoff": "WEB 1080p", "qualities": [{"name": "WEB 1080p"}], "formatScores": {"x265": -100}}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile/schema}
+          respond: {status: 200, body: *schema}
+        - expect: {method: GET, path: /api/v3/language}
+          respond: {status: 200, body: *languages}
+      want: {"error": "WEB 1080p"}
+
+    - name: create names a cutoff that is not an allowed quality
+      operation: create
+      spec: {"name": "HD-1080p", "upgradeAllowed": true, "cutoff": "SDTV", "qualities": [{"name": "Bluray-1080p"}, {"name": "WEB 1080p", "qualities": ["WEBDL-1080p", "WEBRip-1080p"]}, {"name": "HDTV-1080p"}], "formatScores": {"x265": -100}}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile/schema}
+          respond: {status: 200, body: *schema}
+        - expect: {method: GET, path: /api/v3/language}
+          respond: {status: 200, body: *languages}
+      want: {"error": "SDTV"}
+
+    - name: create names a custom format that does not exist
+      operation: create
+      spec: {"name": "HD-1080p", "upgradeAllowed": true, "cutoff": "WEB 1080p", "qualities": [{"name": "Bluray-1080p"}, {"name": "WEB 1080p", "qualities": ["WEBDL-1080p", "WEBRip-1080p"]}, {"name": "HDTV-1080p"}], "formatScores": {"x264": 1}}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile/schema}
+          respond: {status: 200, body: *schema}
+        - expect: {method: GET, path: /api/v3/language}
+          respond: {status: 200, body: *languages}
+      want: {"error": "unknown custom formats: x264"}
+
+    - name: read
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile/4}
+          respond: {status: 200, body: *object}
+      want:
+        observed: {"name": "HD-1080p", "upgradeAllowed": true, "cutoff": "WEB 1080p", "qualities": [{"name": "Bluray-1080p"}, {"name": "WEB 1080p", "qualities": ["WEBDL-1080p", "WEBRip-1080p"]}, {"name": "HDTV-1080p"}], "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "formatScores": {"x265": -100}, "language": "English"}
+
+    - name: read a missing object
+      operation: read
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile/4}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {"absent": true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "4"
+      spec: {"name": "HD-1080p", "upgradeAllowed": true, "cutoff": "Bluray-1080p", "qualities": [{"name": "Bluray-1080p"}, {"name": "WEBDL-1080p"}], "formatScores": {"x265": -100, "Repack": 5}, "language": "French"}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/qualityprofile/4}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/language}
+          respond: {status: 200, body: *languages}
+        - expect: {method: PUT, path: /api/v3/qualityprofile/4, body: {"name": "HD-1080p", "upgradeAllowed": true, "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "language": {"id": 2, "name": "French"}, "cutoff": 7, "items": [{"quality": {"id": 0, "name": "Unknown", "source": "unknown", "resolution": 0, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 1, "name": "SDTV", "source": "tv", "resolution": 480, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 9, "name": "HDTV-1080p", "source": "tv", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 15, "name": "WEBRip-1080p", "source": "webrip", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 3, "name": "WEBDL-1080p", "source": "webdl", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"quality": {"id": 7, "name": "Bluray-1080p", "source": "bluray", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}], "formatItems": [{"format": 1, "name": "x265", "score": -100}, {"format": 2, "name": "Repack", "score": 5}], "id": 4}}
+          respond: {status: 202, body: &updated {"name": "HD-1080p", "upgradeAllowed": true, "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "language": {"id": 2, "name": "French"}, "cutoff": 7, "items": [{"quality": {"id": 0, "name": "Unknown", "source": "unknown", "resolution": 0, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 1, "name": "SDTV", "source": "tv", "resolution": 480, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 9, "name": "HDTV-1080p", "source": "tv", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 15, "name": "WEBRip-1080p", "source": "webrip", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 3, "name": "WEBDL-1080p", "source": "webdl", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"quality": {"id": 7, "name": "Bluray-1080p", "source": "bluray", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}], "formatItems": [{"format": 1, "name": "x265", "score": -100}, {"format": 2, "name": "Repack", "score": 5}], "id": 4}}
+        - expect: {method: GET, path: /api/v3/qualityprofile/4}
+          respond: {status: 200, body: *updated}
+      want: {"changed": ["cutoff", "formatScores", "language", "qualities"]}
+
+    - name: delete
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/qualityprofile/4}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/qualityprofile/4}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {}
+
+    - name: delete reports a profile in use
+      operation: delete
+      id: "4"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/qualityprofile/4}
+          respond: {status: 500, body: {"message": "QualityProfile [HD-1080p] is in use."}}
+      want: {"error": "is in use"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/qualityprofile}
+          respond: {status: 200, body: [{"name": "HD-1080p", "upgradeAllowed": true, "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "language": {"id": 1, "name": "English"}, "cutoff": 1002, "items": [{"quality": {"id": 0, "name": "Unknown", "source": "unknown", "resolution": 0, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 1, "name": "SDTV", "source": "tv", "resolution": 480, "modifier": "none"}, "items": [], "allowed": false}, {"quality": {"id": 9, "name": "HDTV-1080p", "source": "tv", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"id": 1002, "name": "WEB 1080p", "allowed": true, "items": [{"quality": {"id": 15, "name": "WEBRip-1080p", "source": "webrip", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}, {"quality": {"id": 3, "name": "WEBDL-1080p", "source": "webdl", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}]}, {"quality": {"id": 7, "name": "Bluray-1080p", "source": "bluray", "resolution": 1080, "modifier": "none"}, "items": [], "allowed": true}], "formatItems": [{"format": 1, "name": "x265", "score": -100}, {"format": 2, "name": "Repack", "score": 0}], "id": 4}]}
+        - expect: {method: GET, path: /api/v3/qualityprofile/4}
+          respond: {status: 200, body: *object}
+      want:
+        discovered:
+          - id: "4"
+            name: HD-1080p
+            forProvider: {"name": "HD-1080p", "upgradeAllowed": true, "cutoff": "WEB 1080p", "qualities": [{"name": "Bluray-1080p"}, {"name": "WEB 1080p", "qualities": ["WEBDL-1080p", "WEBRip-1080p"]}, {"name": "HDTV-1080p"}], "minFormatScore": 0, "cutoffFormatScore": 0, "minUpgradeFormatScore": 1, "formatScores": {"x265": -100}, "language": "English"}

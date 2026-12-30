@@ -1,0 +1,124 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: host-config
+spec:
+  provider: radarr
+  crd:
+    group: config.radarr.kbridge.io
+    version: v1alpha1
+    kind: HostConfig
+    schema:
+      type: object
+      properties:
+        # Must hold the word Radarr.
+        instanceName:
+          type: string
+        applicationUrl:
+          type: string
+        analyticsEnabled:
+          type: boolean
+        logLevel:
+          type: string
+          enum: [info, debug, trace]
+        # In megabytes.
+        logSizeLimit:
+          type: integer
+          minimum: 1
+          maximum: 10
+        backupFolder:
+          type: string
+        # In days.
+        backupInterval:
+          type: integer
+          minimum: 1
+          maximum: 7
+        # In days.
+        backupRetention:
+          type: integer
+          minimum: 1
+          maximum: 90
+        updateAutomatically:
+          type: boolean
+        updateMechanism:
+          type: string
+          enum: [builtIn, script, external, apt, docker]
+        updateScriptPath:
+          type: string
+        branch:
+          type: string
+          minLength: 1
+        certificateValidation:
+          type: string
+          enum: [enabled, disabledForLocalAddresses, disabled]
+        proxyEnabled:
+          type: boolean
+        proxyType:
+          type: string
+          enum: [http, socks4, socks5]
+        proxyHostname:
+          type: string
+        proxyPort:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        proxyUsername:
+          type: string
+        proxyBypassFilter:
+          type: string
+        proxyBypassLocalAddresses:
+          type: boolean
+  # The API never returns this value: kbridge sends it again when the referenced Secret changes.
+  secretRefs: [proxyPasswordSecretRef]
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/host/{id}
+      # A text that the application leaves unset reads as an empty one.
+      observe: >-
+        steps.get.body.transformMapEntry(k, v,
+          k in ["instanceName", "applicationUrl", "analyticsEnabled", "logLevel", "logSizeLimit",
+            "backupFolder", "backupInterval", "backupRetention", "updateAutomatically", "updateMechanism",
+            "updateScriptPath", "branch", "certificateValidation", "proxyEnabled", "proxyType",
+            "proxyHostname", "proxyPort", "proxyUsername", "proxyBypassFilter",
+            "proxyBypassLocalAddresses"]
+            ? {k: v == null ? dyn("") : v} : {})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /config/host
+        # The API replaces every setting, so those that the spec does not hold are sent back.
+        - method: PUT
+          path: /config/host/1
+          body: >-
+            merge(merge(steps.current.body, spec.transformMapEntry(k, v, k == "proxyPasswordSecretRef" ? {} : {k: v})),
+              {?"proxyPassword": secrets.?proxyPasswordSecretRef})
+      id: string(steps.current.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/host/{id}
+        - method: PUT
+          path: /config/host/{id}
+          body: >-
+            merge(merge(steps.current.body, spec.transformMapEntry(k, v, k == "proxyPasswordSecretRef" ? {} : {k: v})),
+              {?"proxyPassword": secrets.?proxyPasswordSecretRef})
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /config/host/{id}
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /config/host
+    items: '[{"configId": string(steps.list.body.id)}]'
+    id: spec.configId
+    forProvider: observed
+    name: '"host-config"'

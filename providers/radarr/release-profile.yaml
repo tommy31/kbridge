@@ -1,0 +1,122 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: release-profile
+spec:
+  provider: radarr
+  crd:
+    group: profile.radarr.kbridge.io
+    version: v1alpha1
+    kind: ReleaseProfile
+    schema:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        # On unless the spec turns it off at creation.
+        enabled:
+          type: boolean
+        # Terms or regular expressions: a release must hold one of the required ones and none of the ignored ones. One of the two lists has an entry.
+        required:
+          type: array
+          maxItems: 256
+          items: {type: string, minLength: 1, maxLength: 1024}
+        ignored:
+          type: array
+          maxItems: 256
+          items: {type: string, minLength: 1, maxLength: 1024}
+        # Name of the only indexer that the profile applies to. Empty for all of them.
+        indexer:
+          type: string
+          maxLength: 255
+        # Labels of the tags that select the movies of the profile. Without any, it applies to all of them.
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 255}
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /releaseprofile/{id}
+          absentOn: [404]
+        - name: tags
+          method: GET
+          path: /tag
+        - name: indexers
+          method: GET
+          path: /indexer
+      # A profile without a name reads as one with an empty name.
+      observe: >-
+        {
+          "name": steps.get.body.?name.orValue(null) == null ? dyn("") : steps.get.body.name,
+          "enabled": steps.get.body.enabled,
+          "required": steps.get.body.required,
+          "ignored": steps.get.body.ignored,
+          "indexer": steps.get.body.indexerId == 0 ? "" : steps.indexers.body.transformMapEntry(i, x, {x.id: x.name})[steps.get.body.indexerId],
+          "tags": (spec.?tags.orValue([]).filter(l, l in steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label))
+            + steps.tags.body.filter(t, t.id in steps.get.body.tags).map(t, t.label)).distinct()
+        }
+    create:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: indexers
+          method: GET
+          path: /indexer
+        # An unknown name fails its lookup, which names it in the error.
+        - name: create
+          method: POST
+          path: /releaseprofile
+          body: >-
+            {
+              ?"name": spec.?name,
+              "enabled": spec.?enabled.orValue(true),
+              "required": spec.?required.orValue([]),
+              "ignored": spec.?ignored.orValue([]),
+              "indexerId": spec.?indexer.orValue("") == "" ? 0 : steps.indexers.body.transformMapEntry(i, x, {x.name: x.id})[spec.indexer],
+              "tags": spec.?tags.orValue([]).map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l])
+            }
+      # The API assigns the identifier: an interrupted create stops with CreatePending.
+      id: string(steps.create.body.id)
+    update:
+      steps:
+        - name: tags
+          method: GET
+          path: /tag
+        - name: indexers
+          method: GET
+          path: /indexer
+        - name: current
+          method: GET
+          path: /releaseprofile/{id}
+        # The API replaces the whole profile, so what the spec does not hold is sent back.
+        - method: PUT
+          path: /releaseprofile/{id}
+          body: >-
+            merge(steps.current.body, {
+              ?"name": spec.?name,
+              ?"enabled": spec.?enabled,
+              ?"required": spec.?required,
+              ?"ignored": spec.?ignored,
+              ?"indexerId": spec.?indexer.optMap(n, n == "" ? 0 : steps.indexers.body.transformMapEntry(i, x, {x.name: x.id})[n]),
+              ?"tags": spec.?tags.optMap(ls, ls.map(l, steps.tags.body.transformMapEntry(i, t, {t.label: t.id})[l]))
+            })
+    delete:
+      steps:
+        - method: DELETE
+          path: /releaseprofile/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /releaseprofile
+    items: 'steps.list.body.map(p, {"profileId": string(p.id)})'
+    id: spec.profileId
+    forProvider: 'observed.transformMapEntry(k, v, k in ["name", "indexer"] && v == "" ? {} : {k: v})'
+    name: 'observed.name != "" ? observed.name : "release-" + id'

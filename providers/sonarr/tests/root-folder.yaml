@@ -1,0 +1,73 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: root-folder
+spec:
+  resource: sonarr/root-folder
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: {path: /media/library}
+      calls:
+        - expect: {method: POST, path: /api/v3/rootfolder, body: {path: /media/library}}
+          respond: {status: 201, body: &folder {id: 3, path: /media/library, accessible: true, freeSpace: 1099511627776, unmappedFolders: []}}
+      want: {id: "3"}
+
+    - name: create reports a path that is already a root folder
+      operation: create
+      spec: {path: /media/library}
+      calls:
+        - expect: {method: POST, path: /api/v3/rootfolder}
+          respond: {status: 400, body: [{propertyName: Path, errorMessage: Path is already configured as a root folder, severity: error}]}
+      want: {error: "Path: Path is already configured as a root folder"}
+
+    - name: read
+      operation: read
+      id: "3"
+      spec: {path: /media/library}
+      calls:
+        - expect: {method: GET, path: /api/v3/rootfolder/3}
+          respond: {status: 200, body: *folder}
+      want:
+        observed: {path: /media/library}
+
+    - name: read a missing root folder
+      operation: read
+      id: "3"
+      spec: {path: /media/library}
+      calls:
+        - expect: {method: GET, path: /api/v3/rootfolder/3}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: delete
+      operation: delete
+      id: "3"
+      spec: {path: /media/library}
+      calls:
+        - expect: {method: DELETE, path: /api/v3/rootfolder/3}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing root folder
+      operation: delete
+      id: "3"
+      spec: {path: /media/library}
+      calls:
+        - expect: {method: DELETE, path: /api/v3/rootfolder/3}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/rootfolder}
+          respond: {status: 200, body: [*folder]}
+        - expect: {method: GET, path: /api/v3/rootfolder/3}
+          respond: {status: 200, body: *folder}
+      want:
+        discovered:
+          - id: "3"
+            name: root-3-media-library
+            forProvider: {path: /media/library}

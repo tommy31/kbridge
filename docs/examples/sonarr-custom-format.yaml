@@ -1,0 +1,15 @@
+# A release matches when its title holds the expression. The quality profiles give the format a score by its name.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: CustomFormat
+metadata:
+  name: x265
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: x265
+    specifications:
+      - name: x265
+        implementation: ReleaseTitleSpecification
+        settings:
+          value: '[xh][ ._-]?265|\bHEVC\b'

@@ -1,0 +1,19 @@
+# The identifier comes from TheTVDB, and Sonarr reads the title and the episodes from there.
+# Deleting the resource removes the series from Sonarr and keeps its files.
+apiVersion: library.sonarr.kbridge.io/v1alpha1
+kind: Series
+metadata:
+  name: breaking-bad
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    tvdbId: 81189
+    rootFolder: /data/tv
+    qualityProfile: HD-1080p
+    monitored: true
+    seasonFolder: true
+    tags: [kids]
+    addOptions:
+      monitor: all
+      searchForMissingEpisodes: true

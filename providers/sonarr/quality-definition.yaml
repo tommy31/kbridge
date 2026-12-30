@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: quality-definition
+spec:
+  provider: sonarr
+  crd:
+    group: profile.sonarr.kbridge.io
+    version: v1alpha1
+    kind: QualityDefinition
+    immutable: [quality]
+    schema:
+      type: object
+      required: [quality]
+      properties:
+        # Name of a quality that the application defines, such as HDTV-1080p.
+        quality:
+          type: string
+          minLength: 1
+          maxLength: 64
+        # Name shown in the interface and available in the file names.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        # Sizes in megabytes for each minute of runtime. 0 sets no limit.
+        minSize:
+          type: number
+          minimum: 0
+        preferredSize:
+          type: number
+          minimum: 0
+        maxSize:
+          type: number
+          minimum: 0
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /qualitydefinition/{id}
+          absentOn: [404]
+      observe: >-
+        {
+          "quality": steps.get.body.quality.name,
+          "title": steps.get.body.title,
+          "minSize": steps.get.body.minSize == null ? dyn(0) : steps.get.body.minSize,
+          "preferredSize": steps.get.body.preferredSize == null ? dyn(0) : steps.get.body.preferredSize,
+          "maxSize": steps.get.body.maxSize == null ? dyn(0) : steps.get.body.maxSize
+        }
+    # The application defines every quality: the first sync takes the named one over and applies the spec.
+    create:
+      steps:
+        - name: list
+          method: GET
+          path: /qualitydefinition
+        # An unknown quality fails the lookup, which names it in the error.
+        - method: PUT
+          path: /qualitydefinition/update
+          body: >-
+            [merge(steps.list.body.transformMapEntry(i, d, {d.quality.name: d})[spec.quality], {
+              ?"title": spec.?title,
+              ?"minSize": spec.?minSize.optMap(s, s == 0 ? dyn(null) : dyn(s)),
+              ?"preferredSize": spec.?preferredSize.optMap(s, s == 0 ? dyn(null) : dyn(s)),
+              ?"maxSize": spec.?maxSize.optMap(s, s == 0 ? dyn(null) : dyn(s))
+            })]
+      id: 'string(steps.list.body.transformMapEntry(i, d, {d.quality.name: d})[spec.quality].id)'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /qualitydefinition/{id}
+        - method: PUT
+          path: /qualitydefinition/{id}
+          body: >-
+            merge(steps.current.body, {
+              ?"title": spec.?title,
+              ?"minSize": spec.?minSize.optMap(s, s == 0 ? dyn(null) : dyn(s)),
+              ?"preferredSize": spec.?preferredSize.optMap(s, s == 0 ? dyn(null) : dyn(s)),
+              ?"maxSize": spec.?maxSize.optMap(s, s == 0 ? dyn(null) : dyn(s))
+            })
+    delete:
+      steps:
+        # The API has no call that deletes or resets a quality, so it stays as it is.
+        - method: GET
+          path: /qualitydefinition/{id}
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /qualitydefinition
+    items: 'steps.list.body.map(d, {"definitionId": string(d.id)})'
+    id: spec.definitionId
+    forProvider: observed
+    name: observed.quality

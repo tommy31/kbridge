@@ -1,0 +1,22 @@
+# Radarr tests an enabled indexer before it saves it, so the indexer must answer.
+# The API key comes from the key "apiKey" of the Secret nzbgeek, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: Indexer
+metadata:
+  name: nzbgeek
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    name: NZBgeek
+    implementation: Newznab
+    configContract: NewznabSettings
+    priority: 25
+    downloadClient: SABnzbd
+    settings:
+      baseUrl: https://api.nzbgeek.info
+      apiPath: /api
+      categories: [2040, 2045]
+    apiKeySecretRef:
+      name: nzbgeek
+      key: apiKey

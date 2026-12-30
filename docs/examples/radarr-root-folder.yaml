@@ -1,0 +1,10 @@
+# The folder exists already, and Radarr can write to it. Deleting the resource leaves the files.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: library
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    path: /data/movies

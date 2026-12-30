@@ -1,0 +1,145 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: indexer
+spec:
+  resource: sonarr/indexer
+  endpoint: https://sonarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {"name": "NZBgeek", "implementation": "Newznab", "configContract": "NewznabSettings", "priority": 25, "settings": {"baseUrl": "https://api.nzbgeek.info", "categories": [5030, 5040]}, "tags": ["anime"], "apiKeySecretRef": {"name": "nzbgeek", "key": "apiKey"}}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{"id": 1, "label": "kids"}, {"id": 2, "label": "anime"}]}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: &clients [{"id": 4, "name": "SABnzbd"}]}
+        - expect: {method: POST, path: /api/v3/indexer, body: {"name": "NZBgeek", "implementation": "Newznab", "configContract": "NewznabSettings", "enableRss": true, "enableAutomaticSearch": true, "enableInteractiveSearch": true, "priority": 25, "seasonSearchMaximumSingleEpisodeAge": 0, "downloadClientId": 0, "tags": [2], "fields": [{"name": "baseUrl", "value": "https://api.nzbgeek.info"}, {"name": "categories", "value": [5030, 5040]}, {"name": "apiKey", "value": "dummy-value"}]}}
+          respond: {status: 201, body: &object {"id": 3, "name": "NZBgeek", "fields": [{"name": "baseUrl", "value": "https://api.nzbgeek.info", "type": "textbox", "privacy": "normal"}, {"name": "apiPath", "value": "/api", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "categories", "value": [5030, 5040], "type": "textbox", "privacy": "normal"}, {"name": "additionalParameters", "type": "textbox", "privacy": "normal"}], "implementationName": "Newznab", "implementation": "Newznab", "configContract": "NewznabSettings", "tags": [2], "enableRss": true, "enableAutomaticSearch": true, "enableInteractiveSearch": true, "supportsRss": true, "supportsSearch": true, "protocol": "usenet", "priority": 25, "seasonSearchMaximumSingleEpisodeAge": 0, "downloadClientId": 0}}
+      want: {id: "3"}
+
+    - name: create refuses a name that exists
+      operation: create
+      spec: *spec
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+        - expect: {method: POST, path: /api/v3/indexer}
+          respond: {status: 400, body: [{"propertyName": "Name", "errorMessage": "Should be unique", "severity": "error"}]}
+      want: {error: "Name: Should be unique"}
+
+    - name: create names a tag that does not exist
+      operation: create
+      spec: {"name": "NZBgeek", "implementation": "Newznab", "configContract": "NewznabSettings", "priority": 25, "settings": {"baseUrl": "https://api.nzbgeek.info", "categories": [5030, 5040]}, "tags": ["missing"], "apiKeySecretRef": {"name": "nzbgeek", "key": "apiKey"}}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+      want: {error: missing}
+
+    - name: read
+      operation: read
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/indexer/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+      want:
+        observed: &observed {"name": "NZBgeek", "implementation": "Newznab", "configContract": "NewznabSettings", "enableRss": true, "enableAutomaticSearch": true, "enableInteractiveSearch": true, "priority": 25, "seasonSearchMaximumSingleEpisodeAge": 0, "downloadClient": "", "settings": {"baseUrl": "https://api.nzbgeek.info", "categories": [5030, 5040]}, "tags": ["anime"]}
+
+    - name: read a missing object
+      operation: read
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/indexer/3}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "3"
+      spec: &syncSpec {"name": "NZBgeek", "implementation": "Newznab", "configContract": "NewznabSettings", "priority": 10, "settings": {"baseUrl": "https://api.nzbgeek.info", "categories": [5030]}, "tags": ["anime", "kids"], "apiKeySecretRef": {"name": "nzbgeek", "key": "apiKey"}, "downloadClient": "SABnzbd"}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      calls:
+        - expect: {method: GET, path: /api/v3/indexer/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+        - expect: {method: GET, path: /api/v3/indexer/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: PUT, path: /api/v3/indexer/3, body: {"id": 3, "name": "NZBgeek", "fields": [{"name": "baseUrl", "value": "https://api.nzbgeek.info", "type": "textbox", "privacy": "normal"}, {"name": "apiPath", "value": "/api", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "dummy-value", "type": "textbox", "privacy": "apiKey"}, {"name": "categories", "value": [5030], "type": "textbox", "privacy": "normal"}, {"name": "additionalParameters", "type": "textbox", "privacy": "normal"}], "implementationName": "Newznab", "implementation": "Newznab", "configContract": "NewznabSettings", "tags": [2, 1], "enableRss": true, "enableAutomaticSearch": true, "enableInteractiveSearch": true, "supportsRss": true, "supportsSearch": true, "protocol": "usenet", "priority": 10, "seasonSearchMaximumSingleEpisodeAge": 0, "downloadClientId": 4}}
+          respond: {status: 202, body: &updated {"id": 3, "name": "NZBgeek", "fields": [{"name": "baseUrl", "value": "https://api.nzbgeek.info", "type": "textbox", "privacy": "normal"}, {"name": "apiPath", "value": "/api", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "categories", "value": [5030], "type": "textbox", "privacy": "normal"}, {"name": "additionalParameters", "type": "textbox", "privacy": "normal"}], "implementationName": "Newznab", "implementation": "Newznab", "configContract": "NewznabSettings", "tags": [1, 2], "enableRss": true, "enableAutomaticSearch": true, "enableInteractiveSearch": true, "supportsRss": true, "supportsSearch": true, "protocol": "usenet", "priority": 10, "seasonSearchMaximumSingleEpisodeAge": 0, "downloadClientId": 4}}
+        - expect: {method: GET, path: /api/v3/indexer/3}
+          respond: {status: 200, body: *updated}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+      want: {changed: ["downloadClient", "priority", "settings", "tags"]}
+
+    - name: update refuses a setting that the implementation does not have
+      operation: update
+      id: "3"
+      spec: {"name": "NZBgeek", "implementation": "Newznab", "configContract": "NewznabSettings", "priority": 25, "settings": {"baseUrl": "https://api.nzbgeek.info", "categories": [5030, 5040], "nope": 1}, "tags": ["anime"], "apiKeySecretRef": {"name": "nzbgeek", "key": "apiKey"}}
+      secrets: {"apiKeySecretRef": "dummy-value"}
+      changed: [settings]
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+        - expect: {method: GET, path: /api/v3/indexer/3}
+          respond: {status: 200, body: *object}
+      want: {error: "unknown settings: nope"}
+
+    - name: delete
+      operation: delete
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/indexer/3}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/indexer/3}
+          respond: {status: 404, body: {"message": "NotFound"}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/indexer}
+          respond: {status: 200, body: [{"id": 3, "name": "NZBgeek", "fields": [{"name": "baseUrl", "value": "https://api.nzbgeek.info", "type": "textbox", "privacy": "normal"}, {"name": "apiPath", "value": "/api", "type": "textbox", "privacy": "normal"}, {"name": "apiKey", "value": "********", "type": "textbox", "privacy": "apiKey"}, {"name": "categories", "value": [5030, 5040], "type": "textbox", "privacy": "normal"}, {"name": "additionalParameters", "type": "textbox", "privacy": "normal"}], "implementationName": "Newznab", "implementation": "Newznab", "configContract": "NewznabSettings", "tags": [2], "enableRss": true, "enableAutomaticSearch": true, "enableInteractiveSearch": true, "supportsRss": true, "supportsSearch": true, "protocol": "usenet", "priority": 25, "seasonSearchMaximumSingleEpisodeAge": 0, "downloadClientId": 0}]}
+        - expect: {method: GET, path: /api/v3/indexer/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/downloadclient}
+          respond: {status: 200, body: *clients}
+      want:
+        discovered:
+          - id: "3"
+            name: NZBgeek
+            forProvider: {"name": "NZBgeek", "implementation": "Newznab", "configContract": "NewznabSettings", "enableRss": true, "enableAutomaticSearch": true, "enableInteractiveSearch": true, "priority": 25, "seasonSearchMaximumSingleEpisodeAge": 0, "settings": {"baseUrl": "https://api.nzbgeek.info", "apiPath": "/api", "categories": [5030, 5040]}, "tags": ["anime"]}

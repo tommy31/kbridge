@@ -158,6 +158,8 @@ The credentials need the right to list the objects, in addition to what the reso
 | `truenas/dataset` | Pools, volumes and the datasets of the TrueNAS apps. Only the properties that the dataset sets itself are taken over. | None. |
 | `truenas/smb-share` | The share of the user homes. | None. |
 | `truenas/nfs-share`, `truenas/snapshot-task` | Nothing. | None. |
+| Every `sonarr` and `radarr` resource | The settings that the API never returns, such as the API key of an indexer: reference a Secret before the first change. | None. |
+| `sonarr/series`, `radarr/movie` | The options of the creation, and the monitoring of each season. | None. |
 | Every `unifi` resource | Objects that UniFi defines itself; objects after the first 200. | None. |
 
 `cloudflare/secrets-store-secret` has no discovery: the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.

@@ -1,0 +1,89 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: ui-config
+spec:
+  provider: radarr
+  crd:
+    group: config.radarr.kbridge.io
+    version: v1alpha1
+    kind: UIConfig
+    schema:
+      type: object
+      properties:
+        # 0 is Sunday, 1 Monday.
+        firstDayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 6
+        calendarWeekColumnHeader:
+          type: string
+        shortDateFormat:
+          type: string
+        longDateFormat:
+          type: string
+        timeFormat:
+          type: string
+        showRelativeDates:
+          type: boolean
+        enableColorImpairedMode:
+          type: boolean
+        theme:
+          type: string
+        # Identifier of a language, as GET /language lists them; 1 is English.
+        uiLanguage:
+          type: integer
+          minimum: 1
+        movieRuntimeFormat:
+          type: string
+          enum: [hoursMinutes, minutes]
+        # Identifier of the language of the movie details.
+        movieInfoLanguage:
+          type: integer
+          minimum: 1
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/ui/{id}
+      # A text that the application leaves unset reads as an empty one.
+      observe: >-
+        steps.get.body.transformMapEntry(k, v,
+          k in ["firstDayOfWeek", "calendarWeekColumnHeader", "shortDateFormat", "longDateFormat",
+            "timeFormat", "showRelativeDates", "enableColorImpairedMode", "theme", "uiLanguage",
+            "movieRuntimeFormat", "movieInfoLanguage"]
+            ? {k: v == null ? dyn("") : v} : {})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /config/ui
+        # The API replaces every setting, so those that the spec does not hold are sent back.
+        - method: PUT
+          path: /config/ui/1
+          body: merge(steps.current.body, spec)
+      id: string(steps.current.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/ui/{id}
+        - method: PUT
+          path: /config/ui/{id}
+          body: merge(steps.current.body, spec)
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /config/ui/{id}
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /config/ui
+    items: '[{"configId": string(steps.list.body.id)}]'
+    id: spec.configId
+    forProvider: observed
+    name: '"ui-config"'

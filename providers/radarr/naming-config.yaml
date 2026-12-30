@@ -1,0 +1,69 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: naming-config
+spec:
+  provider: radarr
+  crd:
+    group: config.radarr.kbridge.io
+    version: v1alpha1
+    kind: NamingConfig
+    schema:
+      type: object
+      properties:
+        renameMovies:
+          type: boolean
+        replaceIllegalCharacters:
+          type: boolean
+        colonReplacementFormat:
+          type: string
+          enum: [delete, dash, spaceDash, spaceDashSpace, smart]
+        standardMovieFormat:
+          type: string
+        movieFolderFormat:
+          type: string
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /config/naming/{id}
+      # A text that the application leaves unset reads as an empty one.
+      observe: >-
+        steps.get.body.transformMapEntry(k, v,
+          k in ["renameMovies", "replaceIllegalCharacters", "colonReplacementFormat", "standardMovieFormat",
+            "movieFolderFormat"]
+            ? {k: v == null ? dyn("") : v} : {})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /config/naming
+        # The API replaces every setting, so those that the spec does not hold are sent back.
+        - method: PUT
+          path: /config/naming/1
+          body: merge(steps.current.body, spec)
+      id: string(steps.current.body.id)
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /config/naming/{id}
+        - method: PUT
+          path: /config/naming/{id}
+          body: merge(steps.current.body, spec)
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /config/naming/{id}
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /config/naming
+    items: '[{"configId": string(steps.list.body.id)}]'
+    id: spec.configId
+    forProvider: observed
+    name: '"naming-config"'

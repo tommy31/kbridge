@@ -1,0 +1,118 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: auto-tagging
+spec:
+  resource: radarr/auto-tagging
+  endpoint: https://radarr.example.internal/api/v3
+  cases:
+    - name: create
+      operation: create
+      spec: &spec {name: Animation, tags: [anime], specifications: [{name: Genre, implementation: GenreSpecification, settings: {value: [Animation, Anime]}}]}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: &tags [{id: 1, label: kids}, {id: 2, label: anime}]}
+        - expect:
+            method: POST
+            path: /api/v3/autotagging
+            body: {name: Animation, removeTagsAutomatically: false, tags: [2], specifications: [{name: Genre, implementation: GenreSpecification, negate: false, required: false, fields: [{name: value, value: [Animation, Anime]}]}]}
+          respond:
+            status: 201
+            body: &object {id: 3, name: Animation, removeTagsAutomatically: false, tags: [2], specifications: [{id: 0, name: Genre, implementation: GenreSpecification, implementationName: Genre, negate: false, required: false, fields: [{order: 0, name: value, label: Genre(s), value: [Animation, Anime], type: tag}]}]}
+      want: {id: "3"}
+
+    - name: create names a tag that does not exist
+      operation: create
+      spec: {name: Animation, tags: [missing], specifications: [{name: Genre, implementation: GenreSpecification, settings: {value: [Animation]}}]}
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {error: missing}
+
+    - name: read
+      operation: read
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/autotagging/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        observed: {name: Animation, removeTagsAutomatically: false, tags: [anime], specifications: [{name: Genre, implementation: GenreSpecification, settings: {value: [Animation, Anime]}}]}
+
+    - name: read a missing object
+      operation: read
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/autotagging/3}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {absent: true}
+
+    - name: sync applies the fields that differ
+      operation: sync
+      id: "3"
+      spec: {name: Animation, removeTagsAutomatically: true, tags: [anime], specifications: [{name: Genre, implementation: GenreSpecification, required: true, settings: {value: [Animation]}}]}
+      calls:
+        - expect: {method: GET, path: /api/v3/autotagging/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: GET, path: /api/v3/autotagging/3}
+          respond: {status: 200, body: *object}
+        - expect:
+            method: PUT
+            path: /api/v3/autotagging/3
+            body: {id: 3, name: Animation, removeTagsAutomatically: true, tags: [2], specifications: [{name: Genre, implementation: GenreSpecification, negate: false, required: true, fields: [{name: value, value: [Animation]}]}]}
+          respond: {status: 202, body: {id: 3}}
+        - expect: {method: GET, path: /api/v3/autotagging/3}
+          respond: {status: 200, body: {id: 3, name: Animation, removeTagsAutomatically: true, tags: [2], specifications: [{id: 0, name: Genre, implementation: GenreSpecification, implementationName: Genre, negate: false, required: true, fields: [{order: 0, name: value, label: Genre(s), value: [Animation], type: tag}]}]}}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want: {changed: [removeTagsAutomatically, specifications]}
+
+    - name: delete
+      operation: delete
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/autotagging/3}
+          respond: {status: 200, body: {}}
+      want: {}
+
+    - name: delete a missing object
+      operation: delete
+      id: "3"
+      spec: *spec
+      calls:
+        - expect: {method: DELETE, path: /api/v3/autotagging/3}
+          respond: {status: 404, body: {message: NotFound}}
+      want: {}
+
+    - name: a refused value reports the field and its error
+      operation: create
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+        - expect: {method: POST, path: /api/v3/autotagging}
+          respond: {status: 400, body: [{propertyName: Name, errorMessage: Must be unique., severity: error}]}
+      want: {error: "Name: Must be unique."}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v3/autotagging}
+          respond: {status: 200, body: [*object]}
+        - expect: {method: GET, path: /api/v3/autotagging/3}
+          respond: {status: 200, body: *object}
+        - expect: {method: GET, path: /api/v3/tag}
+          respond: {status: 200, body: *tags}
+      want:
+        discovered:
+          - id: "3"
+            name: Animation
+            forProvider: {name: Animation, removeTagsAutomatically: false, tags: [anime], specifications: [{name: Genre, implementation: GenreSpecification, negate: false, required: false, settings: {value: [Animation, Anime]}}]}
