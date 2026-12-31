@@ -167,14 +167,17 @@ func (e *Engine) Delete(ctx context.Context, c Call) error {
 // run executes steps in order and returns the results of the named ones.
 func (e *Engine) run(ctx context.Context, c Call, op string, steps []descriptor.Step) (map[string]any, error) {
 	results := map[string]any{}
+	wrote := false
 	for i := range steps {
 		s := &steps[i]
 		vars := c.Vars
 		vars.Steps = results
 		res, err := e.step(ctx, c, s, vars)
 		if err != nil {
-			return nil, &stepError{op: op, label: label(i, s), index: i, err: err}
+			return nil, &stepError{op: op, label: label(i, s), wrote: wrote, err: err}
 		}
+		// A step that its condition skipped returns nothing and sent nothing.
+		wrote = wrote || (res != nil && s.Method != http.MethodGet)
 		if res != nil && s.Name != "" {
 			results[s.Name] = res
 		}
@@ -182,13 +185,25 @@ func (e *Engine) run(ctx context.Context, c Call, op string, steps []descriptor.
 	return results, nil
 }
 
-// stepError locates the step that failed, so that a caller can tell a refused first request from a later failure.
+// stepError locates the step that failed, so that a caller can tell a request refused before any change from a
+// later failure.
 type stepError struct {
 	op    string
 	label string
-	index int
+	// wrote reports that an earlier step of the operation sent a request that the provider accepted and that was
+	// not a read.
+	wrote bool
 	err   error
 }
+
+// unsentError marks a step that failed before its request left, so that it changed nothing.
+type unsentError struct{ err error }
+
+// Error returns the cause as it is.
+func (e *unsentError) Error() string { return e.err.Error() }
+
+// Unwrap lets errors.As reach the cause.
+func (e *unsentError) Unwrap() error { return e.err }
 
 // Error names the operation and the step before the cause.
 func (e *stepError) Error() string { return fmt.Sprintf("%s step %s: %v", e.op, e.label, e.err) }
@@ -196,13 +211,17 @@ func (e *stepError) Error() string { return fmt.Sprintf("%s step %s: %v", e.op, 
 // Unwrap lets errors.As reach the cause.
 func (e *stepError) Unwrap() error { return e.err }
 
-// Refused reports an operation that changed nothing: the provider answered its first request with a client error
-// that it does not ask to retry. A failure of a later step, or of the wait of the first one, comes after a request
-// the provider accepted, and a server error does not tell what it did.
+// Refused reports an operation that changed nothing: before any step wrote, the provider answered a request with
+// a client error that it does not ask to retry, or a request could not be built. Reads that came first, such as
+// the lookup of an identifier by its name, change nothing. A failure after a write, or of the wait of a step, comes
+// after a request the provider accepted, and a server error does not tell what it did.
 func Refused(err error) bool {
 	var step *stepError
-	if !errors.As(err, &step) || step.index != 0 {
+	if !errors.As(err, &step) || step.wrote {
 		return false
+	}
+	if _, unsent := step.err.(*unsentError); unsent { //nolint:errorlint // only the failure of the step itself counts.
+		return true
 	}
 	// The response of the step itself, not one that its wait polled afterwards.
 	refusal, direct := step.err.(*APIError) //nolint:errorlint // a wrapped APIError comes from the wait, after the request was accepted.
@@ -246,7 +265,7 @@ func (e *Engine) send(ctx context.Context, c Call, s *descriptor.Step, vars desc
 	defer cancel()
 	req, err := build(ctx, c, s, vars)
 	if err != nil {
-		return nil, err
+		return nil, &unsentError{err: err}
 	}
 	client := e.client
 	if c.InsecureTLS {
