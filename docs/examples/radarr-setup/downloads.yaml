@@ -1,0 +1,43 @@
+# How Radarr finds and fetches a release: one download client and one indexer.
+# Each secret comes from a Secret of this namespace, which secrets.sh creates.
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: DownloadClient
+metadata:
+  name: qbittorrent
+  namespace: media
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    name: qBittorrent
+    implementation: QBittorrent
+    configContract: QBittorrentSettings
+    settings:
+      host: qbittorrent.example.internal
+      port: 8080
+      username: radarr
+      movieCategory: movies
+    passwordSecretRef:
+      name: qbittorrent
+      key: password
+---
+# Radarr tests an enabled indexer before it saves it: the indexer must answer when this resource is applied.
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: Indexer
+metadata:
+  name: prowlarr
+  namespace: media
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    name: Prowlarr
+    implementation: Torznab
+    configContract: TorznabSettings
+    priority: 25
+    downloadClient: qBittorrent
+    settings:
+      baseUrl: https://prowlarr.example.internal/1/
+      apiPath: /api
+      categories: [2000, 2040, 2045]
+    apiKeySecretRef:
+      name: indexer
+      key: apiKey

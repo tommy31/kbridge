@@ -93,20 +93,32 @@ examples:
       - label: Library folders
         path: examples/holyarrs-setup/library-folders.yaml
         lang: yaml
-  - id: radarr-copy
+  - id: radarr-setup
     tags: [Radarr]
-    title: The configuration of a Radarr, copied to another
+    title: A Radarr driven by kbridge resources, from scratch
     doc: radarr
-    text: Discovery reads every object of a Radarr and writes one resource for each. A short rewrite points them to a second instance, which receives the same root folders, naming, quality definitions, profiles, custom formats and import lists. The first instance is only read.
+    text: A new Radarr gets its settings, a root folder, a download client, an indexer, a quality profile and a first movie from resources, one manifest for each part. The secrets stay in Kubernetes Secrets.
     files:
-      - label: Commands
-        path: examples/radarr-copy/copy.sh
+      - label: Secrets
+        path: examples/radarr-setup/secrets.sh
         lang: bash
-      - label: Rewrite
-        path: examples/radarr-copy/copy.yq
+      - label: ProviderConfig
+        path: examples/radarr-setup/providerconfig.yaml
         lang: yaml
-      - label: ProviderConfigs
-        path: examples/radarr-copy/providerconfigs.yaml
+      - label: Settings
+        path: examples/radarr-setup/settings.yaml
+        lang: yaml
+      - label: Library
+        path: examples/radarr-setup/library.yaml
+        lang: yaml
+      - label: Downloads
+        path: examples/radarr-setup/downloads.yaml
+        lang: yaml
+      - label: Profiles
+        path: examples/radarr-setup/profiles.yaml
+        lang: yaml
+      - label: Movie
+        path: examples/radarr-setup/movies.yaml
         lang: yaml
   - id: radarr-trash
     tags: [Radarr, GitHub, kro]

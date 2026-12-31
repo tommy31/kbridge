@@ -1,0 +1,17 @@
+# One movie, by its TMDB identifier. Radarr fills the rest and searches for it.
+apiVersion: library.radarr.kbridge.io/v1alpha1
+kind: Movie
+metadata:
+  name: heat
+  namespace: media
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    tmdbId: 949
+    rootFolder: /data/movies
+    qualityProfile: HD-1080p
+    monitored: true
+    minimumAvailability: released
+    tags: [kids]
+    addOptions:
+      searchForMovie: true

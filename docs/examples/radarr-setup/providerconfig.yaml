@@ -1,0 +1,14 @@
+# The instance to manage. The endpoint is the HTTPS address of Radarr followed by /api/v3,
+# and the API key comes from the Secret kbridge/radarr-api-key (key value).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: radarr
+spec:
+  provider: radarr
+  allowedNamespaces: [media]
+  endpoint: https://radarr.example.internal/api/v3
+  credentials:
+    source: Secret
+    secretRef:
+      name: radarr-api-key
