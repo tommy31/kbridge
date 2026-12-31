@@ -337,8 +337,7 @@ h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: -0.01em; }
 /* Provider selector */
 
 /* The providers page is a reference to read at length: it takes the width of the documentation and the height of the window. */
-.providers-page { max-width: 1480px; }
-.providers-page .section-head h1 { margin: 0 0 16px; font-size: clamp(30px, 4vw, 46px); line-height: 1.1; letter-spacing: -0.03em; font-weight: 800; }
+.providers-page { max-width: 1480px; padding-top: 32px; }
 .providers-page .pane-code.tall { max-height: calc(100vh - 250px); }
 .provider-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 860px; margin: 0 auto 28px; }
 .provider-links a { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--text); font-size: 15px; font-weight: 600; }
