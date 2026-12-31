@@ -109,22 +109,28 @@ examples:
         path: examples/radarr-copy/providerconfigs.yaml
         lang: yaml
   - id: sonarr-setup
-    tags: [Sonarr]
+    tags: [Sonarr, GitHub, kro]
     title: An empty Sonarr set up from Git, without its web interface
     doc: sonarr
-    text: An empty Sonarr gets its root folders, six custom formats of the TRaSH Guides, a quality profile that scores them, qBittorrent, an indexer through Prowlarr and its settings from plain resources. They are applied together, in any order. Sonarr refuses the profile while a format is missing, and kbridge sends it again at its next pass.
+    text: An empty Sonarr gets its root folders, a quality profile of the TRaSH Guides, qBittorrent, an indexer through Prowlarr and its settings from resources. One `SonarrTrashProfiles` names the profile, kbridge reads the guides from GitHub and kro creates the custom formats, then the profile that scores them.
     files:
+      - label: TRaSH profiles
+        path: examples/sonarr-setup/trash-profiles.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/sonarr-trash-profiles-rgd.yaml
+        lang: yaml
       - label: ProviderConfig
         path: examples/sonarr-setup/providerconfig.yaml
         lang: yaml
-      - label: Custom formats
-        path: examples/sonarr-setup/custom-formats.yaml
-        lang: yaml
-      - label: Quality profile
-        path: examples/sonarr-setup/quality-profile.yaml
+      - label: GitHub
+        path: examples/sonarr-setup/github.yaml
         lang: yaml
       - label: Library
         path: examples/sonarr-setup/library.yaml
+        lang: yaml
+      - label: Delay profile
+        path: examples/sonarr-setup/delay-profile.yaml
         lang: yaml
       - label: Integrations
         path: examples/sonarr-setup/integrations.yaml

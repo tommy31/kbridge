@@ -1,5 +1,5 @@
 #!/bin/sh
-# Creates the two Secrets of the example. Each value is typed without echo and reaches kubectl on its standard
+# Creates the three Secrets of the example. Each value is typed without echo and reaches kubectl on its standard
 # input, never on a command line or in a file.
 set -eu
 
@@ -18,6 +18,9 @@ ask() {
 # The API key of Sonarr, in the namespace of the controller. It is the value of SONARR__AUTH__APIKEY, the
 # environment variable that gives an empty Sonarr a key known before its first start.
 ask "Sonarr API key" | kubectl -n kbridge create secret generic sonarr-api-key --from-file=value=/dev/stdin
+
+# The token that reads the TRaSH Guides on GitHub, in the namespace of the controller. It needs no permission.
+ask "GitHub token" | kubectl -n kbridge create secret generic github-token --from-file=token=/dev/stdin
 
 # The key that the indexer sends to Prowlarr, in the namespace of the resources.
 ask "Prowlarr API key" | kubectl -n media create secret generic media-keys --from-file=prowlarr-api-key=/dev/stdin
