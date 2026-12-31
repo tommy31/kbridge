@@ -3,8 +3,10 @@ title: Examples
 layout: examples
 headline: Whole platforms from one resource.
 # Each example shows its files in tabs; doc is the name of its page in docs/, and path is relative to docs/.
+# tags name what the example uses; a tag that is also a provider of the Providers page links the two pages.
 examples:
   - id: talos-cluster
+    tags: [UniFi, Proxmox VE, kro]
     title: Full Kubernetes cluster with UniFi network & Talos
     doc: talos-cluster
     text: One `TalosCluster` makes a UniFi zone and VLAN, its firewall policies, Proxmox VE guests cloned from a Talos template, and a Job that bootstraps the cluster.
@@ -25,6 +27,7 @@ examples:
         path: examples/talos-cluster/bootstrap/Dockerfile
         lang: docker
   - id: home-network
+    tags: [UniFi, kro]
     title: A whole UniFi network, with firewall rules between VLANs
     doc: unifi-network
     text: One `HomeNetwork` lists the VLANs of a site and the traffic allowed between them. Each VLAN gets its own zone, so UniFi keeps them closed to each other, and each rule becomes a firewall policy from one zone to the ports of another. Internet access is one flag per VLAN.
@@ -39,6 +42,7 @@ examples:
         path: examples/kro/rbac.yaml
         lang: yaml
   - id: ingress-dns
+    tags: [Cloudflare, kro]
     title: DNS records that follow an Ingress, in place of external-dns
     doc: cloudflare-dns
     text: One `IngressDNS` publishes the host of an Ingress in Cloudflare. kro reads the Ingress without changing it, and kbridge creates the record, follows a new host or load balancer, and deletes the record with the instance. For the Ingresses you choose, it does what external-dns does for a whole cluster, with a record you can read with `kubectl`.
@@ -53,6 +57,7 @@ examples:
         path: examples/kro/rbac.yaml
         lang: yaml
   - id: radarr-copy
+    tags: [Radarr]
     title: The configuration of a Radarr, copied to another
     doc: radarr
     text: Discovery reads every object of a Radarr and writes one resource for each. A short rewrite points them to a second instance, which receives the same root folders, naming, quality definitions, profiles, custom formats and import lists. The first instance is only read.
@@ -67,6 +72,7 @@ examples:
         path: examples/radarr-copy/providerconfigs.yaml
         lang: yaml
   - id: radarr-trash
+    tags: [Radarr, GitHub, kro]
     title: TRaSH Guides profiles in Radarr, in place of Configarr
     doc: trash-guides
     text: One `RadarrTrashProfiles` names the profiles of the TRaSH Guides to install. kbridge reads the guides from GitHub, kro turns them into custom formats and quality profiles with their scores, and kbridge creates them in Radarr and reverts a change made by hand. A change in the guides reaches Radarr without a new manifest.

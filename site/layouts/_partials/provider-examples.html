@@ -1,0 +1,4 @@
+{{- /* A link to the examples that carry the provider as a tag, when there is one. */ -}}
+{{- $count := 0 }}
+{{- range .examples }}{{ if in .tags $.category }}{{ $count = add $count 1 }}{{ end }}{{ end }}
+{{- if $count }}<a class="panel-doc" href="{{ printf "/examples/?tag=%s" (urlize .category) | relURL }}">{{ $count }} {{ if eq $count 1 }}example{{ else }}examples{{ end }} →</a>{{ end }}

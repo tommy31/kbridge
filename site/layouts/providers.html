@@ -1,65 +1,107 @@
 {{ define "main" }}
 <section class="section container providers-page">
   <h1 class="sr-only">{{ .Title }}</h1>
-  <div class="selector" data-tabs>
-    {{- $categories := slice }}
-    {{- range site.Params.providers }}{{ $categories = $categories | append .category }}{{ end }}
-    {{- $firstCategory := index $categories 0 }}
-    <div class="selector-list" role="tablist">
-      <label class="sr-only" for="provider-search">Search the resources</label>
-      <input class="selector-search" id="provider-search" type="search" placeholder="Search: aws, bucket, json…" autocomplete="off" data-filter="providers">
-      {{ range $categories | uniq }}
-      {{ $category := . }}
-      <div class="selector-group" data-filter-group>
-        <p class="selector-group-title">{{ $category }}</p>
-        <button type="button" role="tab" class="selector-setup" data-tab="setup-{{ urlize $category }}" aria-selected="{{ if eq $category $firstCategory }}true{{ else }}false{{ end }}"
-          data-filter-text="{{ lower (delimit (slice $category "setup" "secret" "providerconfig") " ") }}">
-          <strong>Setup</strong>
-          <span>Secret and ProviderConfig, once</span>
-        </button>
-        {{ range where site.Params.providers "category" $category }}
-        <button type="button" role="tab" data-tab="{{ .id }}" aria-selected="false"
-          data-filter-text="{{ lower (delimit (slice .category .name .auth .encoding) " ") }}">
-          <strong>{{ .name }}</strong>
-          <span>{{ .auth }} · {{ .encoding }}</span>
-        </button>
+  {{- $categories := slice }}
+  {{- range site.Params.providers }}{{ $categories = $categories | append .category }}{{ end }}
+  {{- $categories = $categories | uniq }}
+  {{- $firstCategory := index $categories 0 }}
+  {{- $examples := (site.GetPage "/examples").Params.examples }}
+  <div class="selector" data-tabs data-filter-scope="provider">
+    <div class="selector-side">
+      <div class="chips" role="group" aria-label="Filter by provider">
+        <button type="button" class="chip" data-chip="" aria-pressed="true">All <span>{{ len site.Params.providers }}</span></button>
+        {{ range $categories }}
+        <button type="button" class="chip" data-chip="{{ urlize . }}" aria-pressed="false">{{ . }} <span>{{ len (where site.Params.providers "category" .) }}</span></button>
         {{ end }}
       </div>
-      {{ end }}
-      <p class="selector-empty" data-filter-empty hidden>No resource matches. Any API can be described: see below.</p>
-      <div class="selector-group">
-        <p class="selector-group-title">Custom provider</p>
+      <label class="sr-only" for="provider-search">Search the resources</label>
+      <input class="selector-search" id="provider-search" type="search" placeholder="Search: bucket, dns, json…" autocomplete="off" data-filter>
+      <label class="sr-only" for="provider-jump">Resource</label>
+      <select class="selector-jump" id="provider-jump" data-jump>
+        {{ range $categories }}
+        {{ $category := . }}
+        <optgroup label="{{ $category }}" data-tags="{{ urlize $category }}">
+          <option value="setup-{{ urlize $category }}">Setup</option>
+          {{ range where site.Params.providers "category" $category }}
+          <option value="{{ .id }}">{{ .name }}</option>
+          {{ end }}
+        </optgroup>
+        {{ end }}
+      </select>
+      <div class="selector-list" role="tablist">
+        {{ range $categories }}
+        {{ $category := . }}
+        <div class="selector-group" data-filter-group>
+          <p class="selector-group-title">{{ $category }} <span>{{ len (where site.Params.providers "category" $category) }}</span></p>
+          <button type="button" role="tab" class="selector-setup" data-tab="setup-{{ urlize $category }}" aria-selected="{{ if eq $category $firstCategory }}true{{ else }}false{{ end }}" data-tags="{{ urlize $category }}"
+            data-filter-text="{{ lower (delimit (slice $category "setup" "secret" "providerconfig") " ") }}">
+            <strong>Setup</strong>
+            <span>Secret and ProviderConfig</span>
+          </button>
+          {{ range where site.Params.providers "category" $category }}
+          <button type="button" role="tab" data-tab="{{ .id }}" aria-selected="false" data-tags="{{ urlize $category }}"
+            data-filter-text="{{ lower (delimit (slice .category .name .auth .encoding) " ") }}">
+            <strong>{{ .name }}</strong>
+          </button>
+          {{ end }}
+        </div>
+        {{ end }}
+        <p class="selector-empty" data-filter-empty hidden>No resource matches. Any API can be described: see below.</p>
         <a class="selector-more" href="{{ "/docs/writing-a-provider/" | relURL }}">
           <strong>Your API</strong>
           <span>Write a descriptor →</span>
         </a>
       </div>
     </div>
-    {{ range $categories | uniq }}
+    {{ range $categories }}
     {{- $category := . }}
     {{- $setup := index (where site.Params.setups "category" $category) 0 }}
     <div class="selector-panel" role="tabpanel" data-panel="setup-{{ urlize $category }}"{{ if ne $category $firstCategory }} hidden{{ end }}>
-      <p class="panel-lead">Create these once. Every {{ $category }} resource in this list uses the same Secret and ProviderConfig.</p>
+      <header class="panel-head">
+        <div>
+          <p class="panel-eyebrow">{{ $category }}</p>
+          <h2>Setup</h2>
+        </div>
+        <p class="panel-links">
+          {{ partial "provider-examples.html" (dict "examples" $examples "category" $category) }}
+          {{ with $setup.doc }}<a class="panel-doc" href="{{ printf "/docs/%s/" . | relURL }}">Read the docs →</a>{{ end }}
+        </p>
+      </header>
+      <p class="panel-lead">Create these once. Every {{ $category }} resource uses the same Secret and ProviderConfig.</p>
       <div class="pane-code tall">
-        <p class="pane-step">1. Create the Secret</p>
+        <p class="pane-step"><span>1. Create the Secret</span><button class="copy" type="button" data-copy-next>Copy</button></p>
         {{ transform.Highlight (resources.Get $setup.secret).Content "bash" }}
-        <p class="pane-step">2. Create the ProviderConfig</p>
+        <p class="pane-step"><span>2. Create the ProviderConfig</span><button class="copy" type="button" data-copy-next>Copy</button></p>
         {{ transform.Highlight (resources.Get $setup.config).Content "yaml" }}
       </div>
     </div>
     {{ end }}
     {{ range $p := site.Params.providers }}
+    {{- $setup := index (where site.Params.setups "category" $p.category) 0 }}
+    {{- $crd := (transform.Unmarshal (resources.Get $p.descriptor)).spec.crd }}
     <div class="selector-panel" role="tabpanel" data-panel="{{ $p.id }}" hidden>
-      <dl class="facts">
-        <div><dt>Authentication</dt><dd>{{ $p.auth }}</dd></div>
-        <div><dt>Encoding</dt><dd>{{ $p.encoding }}</dd></div>
-        <div><dt>Calls</dt><dd>{{ $p.calls }}</dd></div>
-      </dl>
+      <header class="panel-head">
+        <div>
+          <p class="panel-eyebrow">{{ $p.category }}</p>
+          <h2>{{ $p.name }}</h2>
+          <p class="panel-kind"><code>{{ $crd.kind }}</code> in <code>{{ $crd.group }}</code></p>
+        </div>
+        <p class="panel-links">
+          {{ partial "provider-examples.html" (dict "examples" $examples "category" $p.category) }}
+          {{ with ($p.doc | default $setup.doc) }}<a class="panel-doc" href="{{ printf "/docs/%s/" . | relURL }}">Read the docs →</a>{{ end }}
+        </p>
+      </header>
+      <ul class="badges">
+        <li><span>Authentication</span>{{ $p.auth }}</li>
+        <li><span>Encoding</span>{{ $p.encoding }}</li>
+      </ul>
+      {{ with $p.calls }}<p class="panel-lead">{{ . }}</p>{{ end }}
       <div class="subtabs" data-tabs>
         <div class="subtabs-bar" role="tablist">
           <button type="button" role="tab" data-tab="{{ $p.id }}-descriptor" aria-selected="true">Descriptor</button>
           <button type="button" role="tab" data-tab="{{ $p.id }}-resource" aria-selected="false">Custom resource</button>
-          <button type="button" role="tab" data-tab="{{ $p.id }}-kro" aria-selected="false">With kro</button>
+          {{ if $p.kro }}<button type="button" role="tab" data-tab="{{ $p.id }}-kro" aria-selected="false">With kro</button>{{ end }}
+          <button class="copy subtabs-copy" type="button" data-copy-visible>Copy</button>
         </div>
         <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-descriptor">
           {{ transform.Highlight (resources.Get $p.descriptor).Content "yaml" }}
@@ -67,9 +109,11 @@
         <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-resource" hidden>
           {{ transform.Highlight (resources.Get $p.example).Content "yaml" }}
         </div>
+        {{ with $p.kro }}
         <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-kro" hidden>
-          {{ transform.Highlight (resources.Get $p.kro).Content "yaml" }}
+          {{ transform.Highlight (resources.Get .).Content "yaml" }}
         </div>
+        {{ end }}
       </div>
     </div>
     {{ end }}
