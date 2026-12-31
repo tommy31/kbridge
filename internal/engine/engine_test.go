@@ -359,6 +359,8 @@ func TestTransportFailures(t *testing.T) {
 			case <-r.Context().Done():
 			case <-time.After(2 * time.Second):
 			}
+			// Returning would answer 200, which the client can still read while it closes the connection.
+			panic(http.ErrAbortHandler)
 		}, "50ms", "deadline exceeded"},
 	}
 	for _, tt := range tests {
