@@ -140,7 +140,9 @@ Create the named object first. kbridge does not order the resources : a resource
 
 `HostConfig`, `UIConfig`, `NamingConfig`, `MediaManagementConfig`, `IndexerConfig`, `DownloadClientConfig`, `ImportListConfig`, `MetadataConfig` and `QualityDefinition` describe settings that Radarr always has. The first sync takes them over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are : the API has no call that resets them.
 
-Keep one resource of each kind for each `ProviderConfig` : two would overwrite each other. `HostConfig` leaves out the address, the port, the authentication and the API key of the instance, which a mistake would lock kbridge out of.
+Keep one resource of each kind for each `ProviderConfig` : two would overwrite each other. `HostConfig` leaves out the address, the port and the API key of the instance, which a mistake would lock kbridge out of, and the user name and password of the web interface.
+
+`authenticationMethod`, `authenticationRequired`, `allowedHosts` and `trustedNetworks` change who must sign in to the web interface. kbridge signs in with the API key, so a mistake there does not lock it out : correct the resource. The application refuses `forms` until a user exists, and `basic`, which it no longer supports. It also requires `allowedHosts` when `authenticationRequired` is not `enabled`. `allowedHosts` must hold the host name of the `ProviderConfig` endpoint, or kbridge loses access too.
 
 `Metadata` follows the same rule for each consumer, and the default `DelayProfile` can be adopted with its identifier, `1`, but never deleted.
 
@@ -256,7 +258,7 @@ For quality profiles and custom formats that follow the TRaSH Guides, leave them
 
 ## Not managed
 
-Commands such as a search or a backup, the queue, the history, the blocklist, and the authentication settings of the application.
+Commands such as a search or a backup, the queue, the history, the blocklist, and the user name and password of the web interface.
 
 ## Identifiers
 
@@ -581,6 +583,9 @@ spec:
   providerConfigRef: radarr
   forProvider:
     instanceName: Radarr Home
+    authenticationRequired: disabledForLocalAddresses
+    allowedHosts: radarr.example.internal
+    trustedNetworks: 10.42.0.0/16
     analyticsEnabled: false
     backupRetention: 28
     proxyEnabled: true

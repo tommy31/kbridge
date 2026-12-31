@@ -1,0 +1,45 @@
+# This instance uses the HomeNetwork API defined in home-network-rgd.yaml.
+# Three VLANs, each in its own zone. Guests only reach the internet; the rules open what crosses two VLANs.
+apiVersion: kro.run/v1alpha1
+kind: HomeNetwork
+metadata:
+  name: home
+  namespace: web
+spec:
+  networks:
+    - name: Servers
+      vlanId: 10
+      gateway: 10.10.0.1
+      dhcpStart: 10.10.0.100
+      dhcpStop: 10.10.0.254
+    - name: IoT
+      vlanId: 20
+      gateway: 10.20.0.1
+      dhcpStart: 10.20.0.100
+      dhcpStop: 10.20.0.254
+      # The devices talk to the servers of the house, not to the internet.
+      internet: false
+    - name: Guests
+      vlanId: 30
+      gateway: 10.30.0.1
+      dhcpStart: 10.30.0.100
+      dhcpStop: 10.30.0.254
+  rules:
+    # Internal is the zone of the default network, which this graph does not manage.
+    - name: Allow Internal to the Servers web and SSH
+      from: Internal
+      to: Servers
+      ports: ["22", "443"]
+    - name: Allow IoT to the MQTT broker
+      from: IoT
+      to: Servers
+      ports: ["1883", "8883"]
+    - name: Allow Servers to the IoT devices
+      from: Servers
+      to: IoT
+      ports: ["80", "443"]
+    - name: Allow Guests to the DNS of the Servers
+      from: Guests
+      to: Servers
+      protocol: TCP_UDP
+      ports: ["53"]
