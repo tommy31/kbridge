@@ -90,3 +90,11 @@ if (toggle) {
     document.body.classList.toggle('nav-open', open);
   });
 }
+
+// The switch of the header marks the site being read; any other address, such as a local build, counts as next.
+const channel = document.querySelector('[data-channel]');
+if (channel) {
+  const links = [...channel.querySelectorAll('a')];
+  const current = links.find((a) => a.dataset.host === location.hostname) || links[links.length - 1];
+  current.setAttribute('aria-current', 'true');
+}

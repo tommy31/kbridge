@@ -8,6 +8,9 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
   # Links to source files and "Edit this page" point to this repository.
   repo = "https://github.com/tommy31/kbridge"
   branch = "main"
+  # The switch of the header links the released site and the one built from main.
+  live = "https://kbridge.no-sla.site"
+  next = "https://main.kbridge.no-sla.site"
 
   # The sidebar lists these pages in order after the overview (README.md), under the title of their group; file is the name of the page in docs/, without .md.
   [[params.docs]]

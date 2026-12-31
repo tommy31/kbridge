@@ -94,6 +94,10 @@ code, pre { font-family: var(--mono); }
 
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--violet); font-weight: 800; font-size: 20px; letter-spacing: -0.03em; }
 
+.channel { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-2); font: 600 12px var(--sans); }
+.channel a { padding: 3px 10px; border-radius: 999px; color: var(--faint); }
+.channel a:hover { color: var(--text); }
+.channel a[aria-current="true"] { background: var(--violet); color: #fff; }
 .nav-links { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .nav-links > a { padding: 8px 12px; border-radius: 8px; color: var(--muted); font-size: 15px; transition: color .15s, background .15s; }
 .nav-links > a:hover { color: var(--text); background: rgba(var(--ink), 0.04); }
