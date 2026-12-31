@@ -16,9 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus/testutil"
-
 	"kbridge/internal/descriptor"
+	"kbridge/internal/outbound"
 )
 
 const testProvider = `apiVersion: kbridge.io/v1alpha1
@@ -178,7 +177,7 @@ func startWidgets(t *testing.T) (*widgetAPI, *Engine, *descriptor.Resource) {
 	srv := httptest.NewTLSServer(api)
 	t.Cleanup(srv.Close)
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", srv.URL, 1), testResource)
-	return api, New(srv.Client().Transport, srv.Client().Transport), r
+	return api, New(outbound.New(srv.Client().Transport, srv.Client().Transport)), r
 }
 
 func TestLifecycle(t *testing.T) {
@@ -216,9 +215,6 @@ func TestLifecycle(t *testing.T) {
 	}
 	if obs, err := e.Read(ctx, newCall(r, spec, id)); err != nil || obs.Exists {
 		t.Fatalf("Read() after delete = %+v, %v", obs, err)
-	}
-	if got := testutil.ToFloat64(e.metrics.requests.WithLabelValues("acme", "POST", "201")); got != 1 {
-		t.Fatalf("POST 201 counter = %v", got)
 	}
 }
 
@@ -270,7 +266,7 @@ func TestUpdateWithoutOperation(t *testing.T) {
 	update := "    update:\n      steps:\n        - method: PATCH\n          path: /widgets/{id}\n          when: '\"size\" in changed'\n          body: '{\"size\": spec.size}'\n"
 	resource := replaceOnce(t, replaceOnce(t, testResource, update, ""), "immutable: [name]", "immutable: [name, size]")
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), resource)
-	if err := New(http.DefaultTransport, http.DefaultTransport).Update(context.Background(), newCall(r, nil, "1")); err == nil {
+	if err := New(outbound.New(http.DefaultTransport, http.DefaultTransport)).Update(context.Background(), newCall(r, nil, "1")); err == nil {
 		t.Fatal("Update() without an update operation succeeded")
 	}
 }
@@ -302,7 +298,7 @@ func TestAPIErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, tt.handler), 1), testResource)
-			_, err := New(insecureTransport(), insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
+			_, err := New(outbound.New(insecureTransport(), insecureTransport())).Read(context.Background(), newCall(r, nil, "1"))
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) {
 				t.Fatalf("error = %v, want *APIError", err)
@@ -336,66 +332,35 @@ func TestErrorMessageExpressionFailure(t *testing.T) {
 		`errorMessage: 'type(response.body) == map && has(response.body.message) ? string(response.body.message) : ""'`,
 		`errorMessage: 'string(response.body.message)'`)
 	r := loadResource(t, provider, testResource)
-	_, err := New(insecureTransport(), insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
+	_, err := New(outbound.New(insecureTransport(), insecureTransport())).Read(context.Background(), newCall(r, nil, "1"))
 	if err == nil || !strings.Contains(err.Error(), "errorMessage expression failed") {
 		t.Fatalf("error = %v", err)
 	}
 }
 
-func TestTransportFailures(t *testing.T) {
+func TestDecodeFailures(t *testing.T) {
 	tests := []struct {
 		name    string
 		handler http.HandlerFunc
-		timeout string
 		want    string
 	}{
-		{"invalid json", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{") }, "5s", "decode json response"},
-		{"trailing json", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{} {}") }, "5s", "unexpected data"},
-		{"too large", func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(strings.Repeat(" ", maxResponseBytes+1)))
-		}, "5s", "response exceeds"},
-		{"timeout", func(_ http.ResponseWriter, r *http.Request) {
-			select {
-			case <-r.Context().Done():
-			case <-time.After(2 * time.Second):
-			}
-		}, "50ms", "deadline exceeded"},
+		{"invalid json", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{") }, "decode json response"},
+		{"trailing json", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{} {}") }, "unexpected data"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			provider := replaceOnce(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, tt.handler), 1), "timeout: 5s", "timeout: "+tt.timeout)
-			r := loadResource(t, provider, testResource)
-			_, err := New(insecureTransport(), insecureTransport()).Read(context.Background(), newCall(r, nil, "1"))
+			r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, tt.handler), 1), testResource)
+			_, err := New(outbound.New(insecureTransport(), insecureTransport())).Read(context.Background(), newCall(r, nil, "1"))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}
 		})
 	}
-	t.Run("connection refused", func(t *testing.T) {
-		srv := httptest.NewTLSServer(http.NotFoundHandler())
-		srv.Close()
-		r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", srv.URL, 1), testResource)
-		e := New(insecureTransport(), insecureTransport())
-		if _, err := e.Read(context.Background(), newCall(r, nil, "1")); err == nil {
-			t.Fatal("Read() against a closed server succeeded")
-		}
-		if got := testutil.ToFloat64(e.metrics.requests.WithLabelValues("acme", "GET", "error")); got != 1 {
-			t.Fatalf("error counter = %v", got)
-		}
-	})
-	t.Run("cancelled context", func(t *testing.T) {
-		r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), testResource)
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		if _, err := New(insecureTransport(), insecureTransport()).Read(ctx, newCall(r, nil, "1")); err == nil || !strings.Contains(err.Error(), "rate limit") {
-			t.Fatalf("error = %v", err)
-		}
-	})
 }
 
 func TestRequestBuildErrors(t *testing.T) {
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), testResource)
-	e := New(insecureTransport(), insecureTransport())
+	e := New(outbound.New(insecureTransport(), insecureTransport()))
 	ctx := context.Background()
 	noMeta := newCall(r, map[string]any{"name": "w", "size": int64(1)}, "1")
 	noMeta.Vars.Meta = nil
@@ -451,23 +416,12 @@ func TestXMLProvider(t *testing.T) {
 	resource := replaceOnce(t, testResource, `body: '{"name": spec.name, "size": spec.size}'`, `body: '{"Widget": {"Name": spec.name}}'`)
 	resource = replaceOnce(t, resource, "id: string(steps.post.body.id)", "id: steps.post.body.Result.id")
 	r := loadResource(t, provider, resource)
-	id, err := New(insecureTransport(), insecureTransport()).Create(context.Background(), newCall(r, map[string]any{"name": "w"}, ""))
+	id, err := New(outbound.New(insecureTransport(), insecureTransport())).Create(context.Background(), newCall(r, map[string]any{"name": "w"}, ""))
 	if err != nil || id != "9" {
 		t.Fatalf("Create() = %q, %v", id, err)
 	}
 	if gotBody != "<Widget><Name>w</Name></Widget>" || gotType != "application/xml" || gotMD5 != "6Uo7RJQE6h39f/0C+5uUMQ==" {
 		t.Fatalf("request body %q, type %q, md5 %q", gotBody, gotType, gotMD5)
-	}
-}
-
-func TestLimiter(t *testing.T) {
-	e := New(http.DefaultTransport, http.DefaultTransport)
-	a := e.limiter("k", descriptor.RateLimit{RPS: 1, Burst: 1})
-	if e.limiter("k", descriptor.RateLimit{RPS: 1, Burst: 1}) != a {
-		t.Fatal("limiter was not reused")
-	}
-	if e.limiter("k", descriptor.RateLimit{RPS: 2, Burst: 1}) == a {
-		t.Fatal("limiter was not rebuilt after a limit change")
 	}
 }
 
@@ -481,14 +435,7 @@ func TestRetryAfter(t *testing.T) {
 	}
 }
 
-func TestDefaultsAndCollectors(t *testing.T) {
-	tr, ok := DefaultTransport().(*http.Transport)
-	if !ok || tr.TLSClientConfig.MinVersion != tls.VersionTLS12 {
-		t.Fatal("DefaultTransport() does not require TLS 1.2")
-	}
-	if n := len(New(tr, tr).Collectors()); n != 2 {
-		t.Fatalf("Collectors() returned %d collectors", n)
-	}
+func TestLabel(t *testing.T) {
 	if got := label(3, &descriptor.Step{}); got != "3" {
 		t.Fatalf("label() = %q", got)
 	}
@@ -511,31 +458,5 @@ func TestSelfHostedEndpoint(t *testing.T) {
 				t.Fatalf("renderURL() = %q, %v; want %q, %q", got, err, tt.want, tt.err)
 			}
 		})
-	}
-}
-
-// countingTransport counts the requests it receives and fails them.
-type countingTransport struct{ calls int }
-
-// RoundTrip counts the request.
-func (c *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	c.calls++
-	return nil, errors.New("no network in this test")
-}
-
-func TestInsecureTLSUsesItsOwnTransport(t *testing.T) {
-	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", "https://api.acme.test", 1), testResource)
-	verified, insecure := &countingTransport{}, &countingTransport{}
-	e := New(verified, insecure)
-	call := newCall(r, nil, "1")
-	_, _ = e.Read(context.Background(), call)
-	call.InsecureTLS = true
-	_, _ = e.Read(context.Background(), call)
-	_, _ = e.Read(context.Background(), call)
-	if verified.calls != 1 || insecure.calls != 2 {
-		t.Fatalf("verified transport got %d calls and insecure %d, want 1 and 2", verified.calls, insecure.calls)
-	}
-	if cfg := InsecureTransport().(*http.Transport).TLSClientConfig; !cfg.InsecureSkipVerify {
-		t.Fatal("InsecureTransport() verifies certificates")
 	}
 }

@@ -26,6 +26,7 @@ import (
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
+	"kbridge/internal/outbound"
 )
 
 // Options configures the controllers.
@@ -60,9 +61,10 @@ func Setup(mgr ctrl.Manager, set *descriptor.Set, opts Options) error {
 	if opts.Namespace == "" || opts.Workers < 1 || opts.Transport == nil || opts.InsecureTransport == nil || opts.CredentialsTTL <= 0 {
 		return errors.New("controller options need a namespace, workers, both transports and a credentials TTL")
 	}
-	eng := engine.New(opts.Transport, opts.InsecureTransport)
+	sender := outbound.New(opts.Transport, opts.InsecureTransport)
+	eng := engine.New(sender)
 	drift := newDriftTracker()
-	for _, c := range append(eng.Collectors(), drift.collectors()...) {
+	for _, c := range append(sender.Collectors(), drift.collectors()...) {
 		if err := crmetrics.Registry.Register(c); err != nil {
 			return fmt.Errorf("register metrics: %w", err)
 		}

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"kbridge/internal/outbound"
 )
 
 const waitBlock = `          body: '{"name": spec.name, "size": spec.size}'
@@ -53,7 +55,7 @@ func createWaiting(ctx context.Context, t *testing.T, api *taskAPI, timeout stri
 	t.Helper()
 	resource := replaceOnce(t, testResource, `          body: '{"name": spec.name, "size": spec.size}'`+"\n", strings.Replace(waitBlock, "TIMEOUT", timeout, 1))
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, api), 1), resource)
-	return New(insecureTransport(), insecureTransport()).Create(ctx, newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
+	return New(outbound.New(insecureTransport(), insecureTransport())).Create(ctx, newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
 }
 
 func TestWaitPollsUntilDone(t *testing.T) {
@@ -106,7 +108,7 @@ func TestWaitPollError(t *testing.T) {
 	resource := replaceOnce(t, testResource, `          body: '{"name": spec.name, "size": spec.size}'`+"\n",
 		strings.Replace(strings.Replace(waitBlock, "TIMEOUT", "5s", 1), "path: /tasks/{task}", "path: /jobs/{task}", 1))
 	r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, &taskAPI{}), 1), resource)
-	_, err := New(insecureTransport(), insecureTransport()).Create(context.Background(), newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
+	_, err := New(outbound.New(insecureTransport(), insecureTransport())).Create(context.Background(), newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
 	if err == nil || !strings.Contains(err.Error(), "wait: HTTP 502: task service down") {
 		t.Fatalf("error = %v, want the poll failure", err)
 	}
@@ -123,7 +125,7 @@ func TestWaitFailureMessages(t *testing.T) {
 		resource := replaceOnce(t, testResource, `          body: '{"name": spec.name, "size": spec.size}'`+"\n", block)
 		api := &taskAPI{states: []map[string]any{{"state": "done", "result": "disk full"}}}
 		r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, api), 1), resource)
-		_, err := New(insecureTransport(), insecureTransport()).Create(context.Background(), newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
+		_, err := New(outbound.New(insecureTransport(), insecureTransport())).Create(context.Background(), newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("error = %v, want %q", err, want)
 		}

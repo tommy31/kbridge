@@ -30,8 +30,8 @@ import (
 	"kbridge/internal/api"
 	"kbridge/internal/controller"
 	"kbridge/internal/descriptor"
-	"kbridge/internal/engine"
 	"kbridge/internal/gen"
+	"kbridge/internal/outbound"
 	"kbridge/internal/providertest"
 )
 
@@ -298,7 +298,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	opts := controller.Options{
 		Namespace: o.namespace, Workers: o.workers, CredentialsTTL: credentialsTTL,
-		Transport: engine.DefaultTransport(), InsecureTransport: engine.InsecureTransport(),
+		Transport: outbound.DefaultTransport(), InsecureTransport: outbound.InsecureTransport(),
 	}
 	if discoverable(set) {
 		opts.Discovery, err = ownWorkload(ctx, reader, o.namespace, os.Getenv("POD_NAME"), o.selection)
@@ -427,7 +427,7 @@ func discover(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if err != nil {
 		return fmt.Errorf("create client: %w", err)
 	}
-	o.Transport, o.InsecureTransport = engine.DefaultTransport(), engine.InsecureTransport()
+	o.Transport, o.InsecureTransport = outbound.DefaultTransport(), outbound.InsecureTransport()
 	d, err := controller.NewDiscoverer(c, set, o.DiscoverOptions)
 	if err != nil {
 		return err

@@ -20,6 +20,7 @@ import (
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
+	"kbridge/internal/outbound"
 )
 
 // DiscoverOptions configures discovery passes over one ProviderConfig.
@@ -68,7 +69,7 @@ func NewDiscoverer(c client.Client, set *descriptor.Set, opts DiscoverOptions) (
 	}
 	return &Discoverer{
 		client: c, set: set, opts: opts,
-		engine: engine.New(opts.Transport, opts.InsecureTransport),
+		engine: engine.New(outbound.New(opts.Transport, opts.InsecureTransport)),
 		// A pass reads the Secret once per resource kind; a short cache is enough.
 		creds: newCredentialStore(c, opts.Namespace, time.Minute),
 	}, nil

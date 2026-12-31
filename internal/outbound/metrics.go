@@ -1,4 +1,4 @@
-package engine
+package outbound
 
 import (
 	"time"
@@ -12,7 +12,7 @@ type metrics struct {
 	duration *prometheus.HistogramVec
 }
 
-// newMetrics builds the engine collectors.
+// newMetrics builds the collectors of the outbound requests.
 func newMetrics() *metrics {
 	return &metrics{
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{

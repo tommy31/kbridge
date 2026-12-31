@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"kbridge/internal/outbound"
 )
 
 func TestRefused(t *testing.T) {
@@ -71,7 +73,7 @@ func TestRefusedCreateAfterReads(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := loadResource(t, strings.Replace(testProvider, "ENDPOINT", serverURL(t, handler), 1), replaceOnce(t, testResource, post, tt.steps))
-			_, err := New(insecureTransport(), insecureTransport()).Create(context.Background(), newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
+			_, err := New(outbound.New(insecureTransport(), insecureTransport())).Create(context.Background(), newCall(r, map[string]any{"name": "w", "size": int64(1)}, ""))
 			if err == nil {
 				t.Fatal("Create() succeeded, want an error")
 			}

@@ -12,6 +12,7 @@ import (
 
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
+	"kbridge/internal/outbound"
 )
 
 // Every case uses these fixed credentials, so that a test can check how a scheme sends them.
@@ -56,7 +57,7 @@ func runCase(ctx context.Context, r *descriptor.Resource, spec *descriptor.Resou
 		Resource: r, Credentials: fakeCredentials(), LimiterKey: r.Key() + "/" + c.Name,
 		Vars: vars(spec.Config, c), Endpoint: spec.Endpoint,
 	}
-	got, err := operate(ctx, engine.New(s, s), call, c.Operation)
+	got, err := operate(ctx, engine.New(outbound.New(s, s)), call, c.Operation)
 	problems := append(s.problems, s.missing()...)
 	if len(problems) == 0 {
 		problems = expectations(c.Want, got, err)
