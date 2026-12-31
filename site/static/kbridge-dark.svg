@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="100" viewBox="0 0 350 100" role="img"><title>kbridge</title><defs><linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="0" y1="25" x2="100" y2="75"><stop stop-color="#B18AFF"/><stop offset=".5" stop-color="#819AFF"/><stop offset="1" stop-color="#50DBEE"/></linearGradient></defs><g transform="translate(1 12) scale(.67)"><g stroke="url(#flow)" fill="none" stroke-width="11"><path d="M16 28V72M16 50H37C50 50 61 39 76 24M37 50Q74 50 81 73"/><circle cx="16" cy="16" r="10.5" stroke-width="8"/><circle cx="16" cy="84" r="10.5" stroke-width="8"/><circle cx="84" cy="16" r="10.5" stroke-width="8"/><circle cx="84" cy="84" r="10.5" stroke-width="8"/></g></g><g transform="translate(27 13)" fill="#F5F4FF"><g fill-rule="evenodd">
+
+<path id="b" d="M50 0H62V22C65 18 70 15 77 15C90 15 99 26 99 40S90 65 77 65C70 65 65 62 62 58V64H50ZM62 40C62 59 87 59 87 40C87 21 62 21 62 40Z"/>
+<path d="M106 16H118V24Q122 14 135 15V27C124 26 118 31 118 42V64H106Z"/>
+<path d="M141 16H153V64H141Z"/><circle cx="147" cy="3" r="7"/>
+<path d="M50 0H62V22C65 18 70 15 77 15C90 15 99 26 99 40S90 65 77 65C70 65 65 62 62 58V64H50ZM62 40C62 59 87 59 87 40C87 21 62 21 62 40Z" transform="translate(259) scale(-1 1)"/>
+<g transform="translate(-12)"><path d="M265 22V16H277V60C277 85 242 90 230 72L239 66C246 76 265 75 265 60V56Q260 63 250 63C237 63 228 52 228 39S237 15 250 15Q260 15 265 22ZM265 39C265 21 240 21 240 39C240 57 265 57 265 39Z"/>
+<path d="M331 44H296C298 56 313 59 321 50L330 56C317 73 284 66 284 40C284 6 334 6 331 44ZM296 35H319C318 21 298 21 296 35Z"/></g></g></g></svg>

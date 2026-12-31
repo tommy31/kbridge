@@ -7,7 +7,7 @@ examples:
   - id: talos-cluster
     title: Full Kubernetes cluster with UniFi network & Talos
     doc: talos-cluster
-    text: One `TalosCluster` makes a UniFi zone and VLAN, its firewall policies, Proxmox VE guests cloned from a Talos template, and a Job that bootstraps the cluster. It ran end to end on a UDM Pro and Proxmox VE 9.
+    text: One `TalosCluster` makes a UniFi zone and VLAN, its firewall policies, Proxmox VE guests cloned from a Talos template, and a Job that bootstraps the cluster.
     files:
       - label: Cluster
         path: examples/talos-cluster/talos-cluster.yaml
@@ -24,5 +24,19 @@ examples:
       - label: Dockerfile
         path: examples/talos-cluster/bootstrap/Dockerfile
         lang: docker
+  - id: ingress-dns
+    title: DNS records that follow an Ingress, in place of external-dns
+    doc: cloudflare-dns
+    text: One `IngressDNS` publishes the host of an Ingress in Cloudflare. kro reads the Ingress without changing it, and kbridge creates the record, follows a new host or load balancer, and deletes the record with the instance. For the Ingresses you choose, it does what external-dns does for a whole cluster, with a record you can read with `kubectl`.
+    files:
+      - label: Instance
+        path: examples/kro/ingress-dns.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/ingress-dns-rgd.yaml
+        lang: yaml
+      - label: RBAC
+        path: examples/kro/rbac.yaml
+        lang: yaml
 ---
-Each example is a working composition of kbridge resources with kro, with the files to apply.
+Each example composes kbridge resources with kro and lists the files to apply.

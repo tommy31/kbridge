@@ -1,0 +1,10 @@
+# The country whose age ratings Radarr shows. The settings exist once: the resource takes them over.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: MetadataConfig
+metadata:
+  name: metadata
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    certificationCountry: fr

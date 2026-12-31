@@ -1,10 +1,10 @@
 # Writing a provider
 
-This guide explains how to describe a new resource kind, or a whole new API, with descriptors. The field-by-field reference is in [descriptor-reference.md](descriptor-reference.md).
+This guide explains how to describe a new resource kind, or a whole new API, with descriptors. A descriptor is a YAML file whose values are [CEL](https://cel.dev) expressions, so adding a kind needs no Go code. The field-by-field reference is in [descriptor-reference.md](descriptor-reference.md).
 
 ## 1. Study the API
 
-Before writing YAML, answer these questions from the API documentation:
+Before writing YAML, answer these questions from the API documentation :
 
 | Question | Where it goes |
 |---|---|
@@ -17,11 +17,11 @@ Before writing YAML, answer these questions from the API documentation:
 
 ## 2. Write or reuse the Provider
 
-One `Provider` serves every resource kind of an API. Keep `allowedHosts` as narrow as the API allows: it stops a crafted spec from sending credentials to another host.
+One `Provider` serves every resource kind of an API. Keep `allowedHosts` as narrow as the API allows : it stops a crafted spec from sending credentials to another host.
 
 ## 3. Write the Resource
 
-Start from the closest shipped descriptor:
+Start from the closest shipped descriptor :
 
 - [`providers/cloudflare/r2-bucket.yaml`](../providers/cloudflare/r2-bucket.yaml) for a JSON API with one call per operation;
 - [`providers/aws/s3-bucket.yaml`](../providers/aws/s3-bucket.yaml) for an XML API, a per-region endpoint, or several calls per operation;
@@ -33,7 +33,7 @@ Expose the fields users manage, with the API's own constraints (`pattern`, `enum
 
 ### Read and observe
 
-`observe` decides what drift means. Return exactly the managed fields, with the same names, shapes and types as `forProvider`:
+`observe` decides what drift means. Return exactly the managed fields, with the same names, shapes and types as `forProvider` :
 
 ```yaml
 observe: >-
@@ -44,8 +44,8 @@ observe: >-
 ```
 
 - Leave out a field that the API does not echo reliably. The R2 descriptor never compares `locationHint`, which Cloudflare treats as a hint.
-- Convert representations: S3 returns tags as a list of `Key`/`Value` pairs, which `transformMapEntry` turns into the map the schema declares.
-- Supply the API's implicit default: an S3 bucket that never had versioning returns no status, so `observe` reports `Suspended`.
+- Convert representations : S3 returns tags as a list of `Key`/`Value` pairs, which `transformMapEntry` turns into the map the schema declares.
+- Supply the API's implicit default : an S3 bucket that never had versioning returns no status, so `observe` reports `Suspended`.
 - Use `absentOn: [404]` on the step that proves existence, and `accept` on steps where an error status means "empty", like S3's `NoSuchTagSet`.
 
 ### Create
@@ -54,7 +54,7 @@ Send only what the API needs to create the object. kbridge reads the object back
 
 ### Update
 
-Write one step per field or group of fields, each guarded by `when` on `changed`:
+Write one step per field or group of fields, each guarded by `when` on `changed` :
 
 ```yaml
 - method: PATCH
@@ -72,11 +72,11 @@ Accept the "not found" status so that deleting an already deleted object succeed
 
 ### Discover
 
-`discovery` is optional: it lists the objects that exist, so that an operator can take them over without writing each resource. See the [descriptor reference](descriptor-reference.md#discovery). Leave out the objects that the API defines itself, and those whose spec would miss a required field. A discovered resource must show no drift at its first sync, so build `forProvider` from what `observe` returns.
+`discovery` is optional : it lists the objects that exist, so that an operator can take them over without writing each resource. See the [descriptor reference](descriptor-reference.md#discovery). Leave out the objects that the API defines itself, and those whose spec would miss a required field. A discovered resource must show no drift at its first sync, so build `forProvider` from what `observe` returns.
 
 ## Identifiers
 
-kbridge works best when the read can address the object from spec fields, as S3 and R2 buckets do with their name. Then `create.id` is `spec.name`, and kbridge can:
+kbridge works best when the read can address the object from spec fields, as S3 and R2 buckets do with their name. Then `create.id` is `spec.name`, and kbridge can :
 
 - detect that an object already exists before creating it (`AlreadyExists`);
 - recover the identifier when a create is interrupted.
@@ -93,7 +93,7 @@ Validation reports every problem as `file: field path: message`, for example `pr
 
 ## 5. Test
 
-Tests are YAML: a `ResourceTest` document next to the descriptor, under `providers/<provider>/tests/`, lists cases. Each case runs one operation of the real engine against scripted HTTP calls: the request each call must be, and the response the API gives. No Go, no cluster and no cloud account are needed, and the cases check the paths, headers, encodings and signatures as well as the expressions.
+Tests are YAML : a `ResourceTest` document next to the descriptor, under `providers/<provider>/tests/`, lists cases. Each case runs one operation of the real engine against scripted HTTP calls : the request each call must be, and the response the API gives. The tests need no Go toolchain, no cluster and no cloud account. The cases check the paths, headers, encodings and signatures as well as the expressions.
 
 ```yaml
 apiVersion: kbridge.io/v1alpha1
@@ -117,18 +117,18 @@ spec:
       want: {changed: [storageClass]}
 ```
 
-Run them:
+Run them :
 
 ```bash
 ./bin/kbridge test --descriptors providers --resources cloudflare/r2-bucket
 ./bin/kbridge test --descriptors providers --run 'storage class'
 ```
 
-Copy the responses from the API documentation, or better, from a real call made with a test account: the real API often differs from its documentation, as the [DNS](cloudflare-dns.md#api-behaviour-to-expect) and [R2](cloudflare-r2.md#api-behaviour-to-expect) pages show. Cover at least a create, a read of an existing and of a missing object, a sync that updates a field, a delete, and an API error. `make test` fails when a shipped descriptor has no `ResourceTest`. The [descriptor reference](descriptor-reference.md#resourcetest) lists every field.
+Copy the responses from the API documentation, or better, from a real call made with a test account : the real API often differs from its documentation, as the [DNS](cloudflare-dns.md#api-behaviour-to-expect) and [R2](cloudflare-r2.md#api-behaviour-to-expect) pages show. Cover at least a create, a read of an existing and of a missing object, a sync that updates a field, a delete, and an API error. `make test` fails when a shipped descriptor has no `ResourceTest`. The [descriptor reference](descriptor-reference.md#resourcetest) lists every field.
 
 The controller behaviour common to every resource, such as drift policies, adoption and deletion, has its own tests in Go and needs nothing from a provider author.
 
-Then regenerate the manifests and run the checks:
+Then regenerate the manifests and run the checks :
 
 ```bash
 make manifests
@@ -139,7 +139,7 @@ make check
 
 ### Conditional maps need `dyn()`
 
-CEL type-checks both branches of a conditional. `cond ? null : {"a": 1}` fails to compile, because `null` and a map have different types. Wrap the map:
+CEL type-checks both branches of a conditional. `cond ? null : {"a": 1}` fails to compile, because `null` and a map have different types. Wrap the map :
 
 ```yaml
 body: >-
@@ -154,7 +154,7 @@ body: >-
 
 ### Header names are lowercase
 
-Response headers are exposed with lowercase names: `steps.head.headers["x-amz-bucket-region"]`.
+Response headers are exposed with lowercase names : `steps.head.headers["x-amz-bucket-region"]`.
 
 ### Missing objects that are not 404
 
@@ -162,7 +162,7 @@ Some APIs, such as Proxmox VE, answer 500 for an object that does not exist. `ab
 
 ### Lists in an order of their own
 
-kbridge compares lists in order. When the API returns a set in any order, observe the spec items it holds in spec order, then the items the spec lacks. Only a different set then differs:
+kbridge compares lists in order. When the API returns a set in any order, observe the spec items it holds in spec order, then the items the spec lacks. Only a different set then differs :
 
 ```yaml
 "content": spec.content.filter(c, c in s.content.split(","))

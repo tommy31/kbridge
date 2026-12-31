@@ -1,0 +1,12 @@
+# What carries the tag anime never takes a release whose name holds one of these words.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: ReleaseProfile
+metadata:
+  name: no-x265
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: No x265
+    ignored: ["x265", "HEVC"]
+    tags: ["anime"]

@@ -13,11 +13,11 @@ This page uses kro 0.10 (`kro.run/v1alpha1`). Crossplane v2 compositions can als
 | `status.conditions` | `Ready` and `Synced`, each with `observedGeneration`. See [Status](operating.md#status). | `readyWhen`. |
 | `spec.forProvider` | Desired state. | Values known before creation. |
 
-`status.atProvider` holds only what the descriptor observes. A value the API returns but `observe` leaves out is not available: add it to the descriptor if a dependent resource needs it.
+`status.atProvider` holds only what the descriptor observes. A value the API returns but `observe` leaves out is not available : add it to the descriptor if a dependent resource needs it.
 
 ## Readiness
 
-kro cannot tell on its own when a kbridge resource has reached its external object. Without `readyWhen`, a dependent resource could read an empty `status.atProvider` or a missing external name. Choose the condition the dependents need:
+kro cannot tell on its own when a kbridge resource has reached its external object. Without `readyWhen`, a dependent resource could read an empty `status.atProvider` or a missing external name. Choose the condition the dependents need :
 
 | Dependents need | `readyWhen` |
 |---|---|
@@ -26,37 +26,35 @@ kro cannot tell on its own when a kbridge resource has reached its external obje
 
 The `observedGeneration` check makes a condition count only once kbridge has processed the latest spec. `readyWhen` can reference only the resource itself, by its id.
 
-Under the `Alert` drift policy, drift sets `Synced` to `False` and keeps it there until someone fixes the external object or the spec. A `readyWhen` on `Synced` then blocks every dependent resource for that time: use `Ready` alone when dependents only need the object to exist.
+Under the `Alert` drift policy, drift sets `Synced` to `False` and keeps it there until someone fixes the external object or the spec. A `readyWhen` on `Synced` then blocks every dependent resource for as long as the drift lasts : use `Ready` alone when dependents only need the object to exist.
 
 ## One example per resource
 
-Each shipped resource has a short graph that passes instance values into the kbridge resource, then reads its external name and `status.atProvider` back into a ConfigMap and the instance status:
+Each shipped resource has a short graph that passes instance values into the kbridge resource, then reads its external name and `status.atProvider` back into a ConfigMap and the instance status :
 
 | Resource | Example | Values in | Values out |
 |---|---|---|---|
 | S3 bucket | [`s3-bucket-rgd.yaml`](examples/kro/s3-bucket-rgd.yaml) | `app`, `region` | bucket name, region |
 | R2 bucket | [`r2-bucket-rgd.yaml`](examples/kro/r2-bucket-rgd.yaml) | `site`, `jurisdiction` | bucket name, jurisdiction |
-| DNS record | [`ingress-dns-rgd.yaml`](examples/kro/ingress-dns-rgd.yaml) | an existing Ingress: host, load balancer, `dns.kbridge.io/proxied` annotation | record name, record ID |
+| DNS record | [`ingress-dns-rgd.yaml`](examples/kro/ingress-dns-rgd.yaml) | an existing Ingress : host, load balancer, `dns.kbridge.io/proxied` annotation | record name, record ID |
 | Secrets Store secret | [`worker-secret-rgd.yaml`](examples/kro/worker-secret-rgd.yaml) | `secret`, `key`, `storeId`, `name`; the instance names a Kubernetes Secret, never the value | secret ID, store ID and secret name |
 | Proxmox VE storage | [`proxmox-storage-rgd.yaml`](examples/kro/proxmox-storage-rgd.yaml) | `storage`, `path` | storage name, path |
 | Proxmox VE virtual machine | [`cluster-node-rgd.yaml`](examples/kro/cluster-node-rgd.yaml) | `vmid`, `node`, `address` | MAC address, power state |
-| UniFi DNS record | [`ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) | an existing Ingress: host, load balancer | record name, record ID |
+| UniFi DNS record | [`ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) | an existing Ingress : host, load balancer | record name, record ID |
 | Home Assistant script and automation | [`evening-routine-rgd.yaml`](examples/kro/evening-routine-rgd.yaml) | `routine`, `light`, `at` | script ID |
 | TrueNAS dataset, NFS share and snapshot task | [`nas-share-rgd.yaml`](examples/kro/nas-share-rgd.yaml) | `dataset`, `network` | dataset name, exported path |
 | Sonarr tag and series | [`series-request-rgd.yaml`](examples/kro/series-request-rgd.yaml) | `tvdbId`, `tag` | title, path |
 | Radarr tag and movie | [`movie-request-rgd.yaml`](examples/kro/movie-request-rgd.yaml) | `tmdbId`, `tag` | title, path |
 | UniFi network, zone, policy and list | [`lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) | `name`, `vlanId`, `gateway`, `dhcpStart`, `dhcpStop` | zone ID, network ID |
 
-The test suite checks the kbridge templates of every example against the generated CRDs.
+## Example : a WebStorage API
 
-## Example: a WebStorage API
-
-[`web-storage-rgd.yaml`](examples/kro/web-storage-rgd.yaml) defines a `WebStorage` kind with three resources:
+[`web-storage-rgd.yaml`](examples/kro/web-storage-rgd.yaml) defines a `WebStorage` kind with three resources :
 
 1. `media`, an S3 bucket, and `static`, an R2 bucket. Neither references the other, so kro creates them in parallel.
 2. `config`, a ConfigMap holding the names and regions of both buckets. It references `media` and `static`, so kro creates it once both are ready.
 
-The instance status exposes the same outputs:
+The instance status exposes the same outputs :
 
 ```yaml
 status:
@@ -77,7 +75,7 @@ kubectl apply -f docs/examples/kro/web-storage-rgd.yaml
 kubectl apply -f docs/examples/kro/web-storage.yaml
 ```
 
-With `rbac.mode=aggregation`, kro can manage only the kinds that an aggregated `ClusterRole` grants, including the instance kinds its own `ResourceGraphDefinition`s create: without a rule for `webstorages`, the graph is accepted but its controller fails with `cache sync timeout`. [`rbac.yaml`](examples/kro/rbac.yaml) grants the instance kinds of the examples, the kbridge kinds, their `status` subresource and ConfigMaps. The default mode, `unrestricted`, gives kro every permission in the cluster and makes anyone who can create a `ResourceGraphDefinition` a cluster administrator.
+With `rbac.mode=aggregation`, kro can manage only the kinds that an aggregated `ClusterRole` grants, including the instance kinds its own `ResourceGraphDefinition`s create : without a rule for `webstorages`, the graph is accepted but its controller fails with `cache sync timeout`. [`rbac.yaml`](examples/kro/rbac.yaml) grants the instance kinds of the examples, the kbridge kinds, their `status` subresource and ConfigMaps. The default mode, `unrestricted`, gives kro every permission in the cluster and makes anyone who can create a `ResourceGraphDefinition` a cluster administrator.
 
 ### Follow the instance
 
@@ -101,13 +99,13 @@ Fields immutable in the descriptor stay immutable through kro. Changing `prefix`
 
 ## Deletion
 
-kro deletes resources in reverse dependency order: the ConfigMap first, then both buckets. Each kbridge resource then follows its own `deletionPolicy`. In the example, the S3 bucket is deleted and the R2 bucket is kept, because its template sets `deletionPolicy: Orphan`.
+kro deletes resources in reverse dependency order : the ConfigMap first, then both buckets. Each kbridge resource then follows its own `deletionPolicy`. In the example, the S3 bucket is deleted and the R2 bucket is kept, because its template sets `deletionPolicy: Orphan`.
 
 The kbridge finalizer holds a resource until its external object is gone, and kro waits for that before it finishes. A non-empty S3 bucket therefore blocks the deletion of the instance with `BucketNotEmpty`, as described in [Deletion](operating.md#deletion). To delete the instance and keep such a bucket, set `deletionPolicy: Orphan` in the template.
 
 ## Reading an existing kbridge resource
 
-A resource that another team manages can feed a graph without kro taking it over. `externalRef` reads it and never changes it:
+A resource that another team manages can feed a graph without kro taking it over. `externalRef` reads it and never changes it :
 
 ```yaml
 resources:

@@ -1,0 +1,13 @@
+# Radarr writes the metadata files that Kodi reads, without the images. The consumer exists already: the resource takes it over.
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: Metadata
+metadata:
+  name: kodi
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    implementation: XbmcMetadata
+    enabled: true
+    settings:
+      movieImages: false

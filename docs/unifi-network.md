@@ -1,6 +1,6 @@
 # UniFi networks and firewall
 
-Four descriptors manage the network layer of a UniFi gateway, such as a UDM Pro, through the official UniFi Network API:
+Four descriptors manage the network layer of a UniFi gateway, such as a UDM Pro, through the official UniFi Network API :
 
 | Descriptor | Kind | Manages |
 |---|---|---|
@@ -9,13 +9,26 @@ Four descriptors manage the network layer of a UniFi gateway, such as a UDM Pro,
 | `unifi/firewall-policy` | `Policy.firewall.unifi.kbridge.io` | A firewall policy from one zone to another. |
 | `unifi/traffic-matching-list` | `TrafficMatchingList.firewall.unifi.kbridge.io` | A named list of addresses or ports, which policies use. |
 
-The four descriptors have run against a real UDM Pro on Network 11.1.61: each object was created, updated, reverted after a change made through the API of the gateway, and deleted, in a VLAN that nothing used. A policy under `Alert` reported a change and left it in place. The IPv6 settings of a network, ranges of addresses with `autoScaleEnabled`, schedules, and the other fields that the descriptors do not set have not been exercised.
-
 The gateway, the API key and the site ID are those of [UniFi DNS records](unifi-dns.md#prerequisites).
 
 ## Setup
 
-Create the Secret, then the `ProviderConfig` that names it. `spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists.
+These five steps go from the chart to a first firewall zone. Paste each block after you replace the example values with yours.
+
+### 1. Install the provider
+
+The chart installs the CRDs and the controllers of the providers that `providers` lists. On a release that already runs, name every provider you use : the value replaces the list.
+
+```bash
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.8.0 \
+  --namespace kbridge --create-namespace --set 'providers={unifi}'
+```
+
+[Installing with Helm](helm.md) has the other values.
+
+### 2. Store the credentials
+
+The API key goes in a Secret of the controller namespace.
 
 ```bash
 # The API key goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
@@ -24,7 +37,9 @@ printf '%s' "$UNIFI_KEY" | kubectl -n kbridge create secret generic unifi-api-ke
 unset UNIFI_KEY
 ```
 
-Apply this file with `kubectl apply -f` once its values are yours:
+### 3. Create the ProviderConfig
+
+`spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The endpoint is the address of the gateway followed by the path of the Network API.
@@ -45,25 +60,68 @@ spec:
     siteId: REPLACE_WITH_SITE_ID
 ```
 
+### 4. Create a first firewall zone
+
+The namespace must be one that the `ProviderConfig` allows.
+
+```bash
+kubectl create namespace web
+```
+
+Save this manifest as `unifi-firewall-zone.yaml`, with your own values :
+
+```yaml
+# This zone leaves its membership to the networks, which name their zone.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Zone
+metadata:
+  name: lab
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Lab
+```
+
+```bash
+kubectl apply -f unifi-firewall-zone.yaml
+```
+
+### 5. Check the result
+
+```bash
+kubectl -n web get zones.firewall.unifi.kbridge.io
+```
+
+```text
+NAME   READY   SYNCED   EXTERNAL-NAME                          AGE
+lab    True    True     6f1c2d3e-8a4b-4c5d-9e6f-0a1b2c3d4e5f   30s
+```
+
+`SYNCED` says that the last sync succeeded, and `READY` that the object exists. When one stays `False`, the reason is in the conditions, which [Status](operating.md#status) lists :
+
+```bash
+kubectl -n web describe zones.firewall.unifi.kbridge.io lab
+```
 
 ## Before you start
 
 A mistake in a network or in a policy cuts traffic, possibly the traffic between kbridge and the gateway.
 
 - Never manage the network that carries the cluster, nor the default network of the site. The `Network` kind refuses VLAN 1.
-- Set `deletionPolicy: Orphan` on a `Network` that carries real traffic: deleting the resource then leaves the VLAN in place.
-- Choose the [drift policy](#drift-policy) of each policy before an incident does.
+- Set `deletionPolicy: Orphan` on a `Network` that carries real traffic : deleting the resource then leaves the VLAN in place.
+- Choose the [drift policy](#drift-policy) of each policy in advance, not during an incident.
 - Try a new graph on a VLAN that nothing uses.
 
 ## Policies that UniFi adds with a zone
 
-UniFi creates its own policies when a zone appears: creating a zone with one network added 23 `SYSTEM_DEFINED` policies, such as `Block All Traffic`, `Allow Return Traffic` and `Block Invalid Traffic`, one set for each pair of zones. kbridge neither creates nor manages them, and they disappear when the zone is deleted. Expect the policy count of the gateway to grow by that amount for each zone kbridge creates.
+UniFi creates its own policies when a zone appears. Each new zone comes with `SYSTEM_DEFINED` policies, such as `Block All Traffic`, `Allow Return Traffic` and `Block Invalid Traffic`, one set for each pair of zones. kbridge neither creates nor manages them, and they disappear when the zone is deleted.
 
-Delete a graph in reverse order: policies, then networks, then zones, then lists. UniFi refuses to delete a network that a policy uses.
+Delete a graph in reverse order : policies, then networks, then zones, then lists. UniFi refuses to delete a network that a policy uses.
 
 ## Names instead of identifiers
 
-UniFi links objects by identifiers that it assigns. The specs hold names instead: a network names its zone, a policy names its zones, networks and lists. At each sync kbridge reads the lists of the site and translates the names, in both directions.
+UniFi links objects by identifiers that it assigns. The specs hold names instead : a network names its zone, a policy names its zones, networks and lists. At each sync kbridge reads the lists of the site and translates the names, in both directions.
 
 - A name that the gateway does not hold fails the sync with `no such key: <name>`, before any write.
 - Two objects of the same kind with the same name make the name ambiguous, and the sync fails. Keep names unique.
@@ -74,9 +132,9 @@ System zones, such as `Internal` and `External`, and networks created in the Uni
 
 ## Settings kbridge does not manage
 
-UniFi replaces a whole object on update. kbridge therefore reads the object first and sends it back with the fields of the spec on top: the IPv6 settings of a network, its other DHCP options, or the schedule of a policy stay as they are.
+UniFi replaces a whole object on update. kbridge therefore reads the object first and sends it back with the fields of the spec on top : the IPv6 settings of a network, its other DHCP options, or the schedule of a policy stay as they are.
 
-A field left out of the spec is not managed: kbridge neither sets it nor reports a change made to it elsewhere. That includes `enabled`: a policy that someone disables on the gateway is not drift unless the spec says `enabled: true`. The `source` and `destination` of a policy are the exception: kbridge owns each of them as a whole, so a filter added in the UniFi interface counts as drift.
+A field left out of the spec is not managed : kbridge neither sets it nor reports a change made to it elsewhere. That includes `enabled` : a policy that someone disables on the gateway is not drift unless the spec says `enabled: true`. The `source` and `destination` of a policy are the exception : kbridge owns each of them as a whole, so a filter added in the UniFi interface counts as drift.
 
 ## Network fields
 
@@ -112,7 +170,7 @@ UniFi refuses to delete a network that something still uses.
 | `name` | yes | Name of the zone. |
 | `networks` | no | Names of the networks of the zone. Without it, the zone leaves its membership to the networks. |
 
-A network belongs to one zone. Set the membership on one side only, either `zone` on the `Network` or `networks` on the `Zone`: with both, the two resources revert each other.
+A network belongs to one zone. Set the membership on one side only, either `zone` on the `Network` or `networks` on the `Zone` : with both, the two resources revert each other.
 
 ## Policy fields
 
@@ -127,7 +185,7 @@ A network belongs to one zone. Set the membership on one side only, either `zone
 | `loggingEnabled` | no | Created `false`. |
 | `source`, `destination` | yes | The two ends, described below. |
 
-Each end takes:
+Each end takes :
 
 | Field | Required | Description |
 |---|---|---|
@@ -136,12 +194,12 @@ Each end takes:
 | `addresses` | no | IP addresses, subnets in canonical form such as `10.99.0.0/24`, or IPv4 ranges such as `10.99.0.10-10.99.0.20`. |
 | `addressList` | no | Name of a `TrafficMatchingList` of addresses. |
 | `domains` | no | Lowercase domain names. |
-| `ports` | no | Ports or ranges, as strings: `"443"`, `"8000-8100"`. |
+| `ports` | no | Ports or ranges, as strings : `"443"`, `"8000-8100"`. |
 | `portList` | no | Name of a `TrafficMatchingList` of ports. |
 
 `networks`, `addresses`, `addressList` and `domains` exclude one another, as do `ports` and `portList`. An end with only `zone` matches the whole zone.
 
-Not managed:
+Not managed :
 
 - The order of the policies. UniFi places a new policy after the existing ones of the same pair of zones.
 - Filters on MAC addresses, regions, applications and VPNs, and filters that match the opposite of their value. Such a filter reads as `unsupported` or as its plain value, so do not adopt a policy that uses one.
@@ -157,7 +215,7 @@ Not managed:
 
 ## Drift policy
 
-Both policies make sense for a firewall, and each resource chooses with `spec.driftPolicy`:
+Each resource chooses one of two drift policies with `spec.driftPolicy` :
 
 | Policy | Behaviour | Use it when |
 |---|---|---|
@@ -172,17 +230,107 @@ UniFi assigns the identifier of each object, and kbridge stores it in the `kbrid
 
 ## Examples
 
-| File | Use |
-|---|---|
-| [`unifi-network.yaml`](examples/unifi-network.yaml) | A VLAN with a DHCP server, kept on the gateway when the resource is deleted. |
-| [`unifi-firewall-zone.yaml`](examples/unifi-firewall-zone.yaml) | A zone whose networks name it. |
-| [`unifi-firewall-policy.yaml`](examples/unifi-firewall-policy.yaml) | A block policy between two zones, under `Alert`. |
-| [`unifi-traffic-matching-list.yaml`](examples/unifi-traffic-matching-list.yaml) | A list of addresses for policies. |
-| [`kro/lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) and [`kro/lab-network.yaml`](examples/kro/lab-network.yaml) | A `LabNetwork` type that builds a zone, a network and two policies. |
+These files are in [`docs/examples`](examples/).
+
+### `unifi-network.yaml`
+
+A VLAN with a DHCP server, kept on the gateway when the resource is deleted.
+
+```yaml
+# Orphan keeps the VLAN on the gateway when this resource is deleted, so that a mistake in Kubernetes cannot cut a network.
+apiVersion: network.unifi.kbridge.io/v1alpha1
+kind: Network
+metadata:
+  name: lab
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  deletionPolicy: Orphan
+  forProvider:
+    name: Lab
+    vlanId: 99
+    zone: Lab
+    hostIpAddress: 10.99.0.1
+    prefixLength: 24
+    isolationEnabled: true
+    dhcp:
+      mode: SERVER
+      ipAddressRange:
+        start: 10.99.0.100
+        stop: 10.99.0.254
+```
+
+### `unifi-firewall-zone.yaml`
+
+A zone whose networks name it.
+
+```yaml
+# This zone leaves its membership to the networks, which name their zone.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Zone
+metadata:
+  name: lab
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Lab
+```
+
+### `unifi-firewall-policy.yaml`
+
+A block policy between two zones, under `Alert`.
+
+```yaml
+# Under Alert, kbridge reports a change made in the UniFi interface and leaves it in place, so that an urgent fix survives.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Policy
+metadata:
+  name: lab-to-internal
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  driftPolicy: Alert
+  forProvider:
+    name: Block Lab to Internal
+    action: BLOCK
+    ipVersion: IPV4
+    protocol: ALL
+    loggingEnabled: true
+    source:
+      zone: Lab
+    destination:
+      zone: Internal
+```
+
+### `unifi-traffic-matching-list.yaml`
+
+A list of addresses for policies.
+
+```yaml
+# Firewall policies name this list of addresses, so that a changed subnet is edited in one place.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: TrafficMatchingList
+metadata:
+  name: lab-servers
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Lab servers
+    type: IPV4_ADDRESSES
+    items:
+      - 10.99.0.0/24
+      - 10.99.1.10-10.99.1.20
+```
+
+### With kro
+
+- [`kro/lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) and [`kro/lab-network.yaml`](examples/kro/lab-network.yaml): A `LabNetwork` type that builds a zone, a network and two policies.
 
 ## A lab network with kro
 
-The `LabNetwork` example builds an isolated VLAN from five values:
+The `LabNetwork` example builds an isolated VLAN from five values :
 
 1. A `Zone` named after the instance.
 2. A `Network` in that zone, with a DHCP server.
@@ -196,5 +344,3 @@ kubectl apply -f docs/examples/kro/rbac.yaml
 kubectl apply -f docs/examples/kro/lab-network-rgd.yaml
 kubectl apply -f docs/examples/kro/lab-network.yaml
 ```
-
-The test suite checks the templates of this example against the generated CRDs; the example has not run with kro against a gateway yet.

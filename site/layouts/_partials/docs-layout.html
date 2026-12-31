@@ -3,7 +3,9 @@
     <p class="docs-nav-title">Documentation</p>
     {{ $overview := site.GetPage "/docs" }}
     <a href="{{ $overview.RelPermalink }}"{{ if eq $overview . }} aria-current="page"{{ end }}>Overview</a>
+    {{ $group := "" }}
     {{ range site.Params.docs }}
+      {{ if ne .group $group }}{{ $group = .group }}<p class="docs-nav-group">{{ .group }}</p>{{ end }}
       {{ $p := site.GetPage (printf "/docs/%s" .file) }}
       {{ if not $p }}{{ errorf "params.docs lists %s, but docs/%s.md does not exist" .file .file }}{{ end }}
       <a href="{{ $p.RelPermalink }}"{{ if eq $p $ }} aria-current="page"{{ end }}>{{ .title }}</a>

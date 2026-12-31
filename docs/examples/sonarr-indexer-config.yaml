@@ -1,0 +1,12 @@
+# The settings shared by every indexer. They exist once: the resource takes them over.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: IndexerConfig
+metadata:
+  name: indexers
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    retention: 3000
+    rssSyncInterval: 30
+    minimumAge: 0
