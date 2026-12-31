@@ -1,6 +1,6 @@
 # Writing a provider
 
-This guide explains how to describe a new resource kind, or a whole new API, with descriptors. The field-by-field reference is in [descriptor-reference.md](descriptor-reference.md).
+This guide explains how to describe a new resource kind, or a whole new API, with descriptors. A descriptor is a YAML file whose values are [CEL](https://cel.dev) expressions, so adding a kind needs no Go code. The field-by-field reference is in [descriptor-reference.md](descriptor-reference.md).
 
 ## 1. Study the API
 

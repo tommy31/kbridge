@@ -1,6 +1,8 @@
 # Descriptor reference
 
-Descriptors are YAML files with `apiVersion: kbridge.io/v1alpha1` and one document per file. A `Provider` describes how to reach an API. A `Resource` maps one custom resource kind to the API calls that manage its external object. Unknown fields are errors. kbridge validates every descriptor and compiles every expression at startup and in `kbridge validate`, so a broken descriptor never reaches a running controller.
+Descriptors are YAML files with `apiVersion: kbridge.io/v1alpha1` and one document per file. A `Provider` describes how to reach an API. A `Resource` maps one custom resource kind to the API calls that manage its external object. Unknown fields are errors.
+
+YAML gives a descriptor its structure, and [CEL](https://cel.dev) expressions give it its values : the headers and the body of a request, the condition of a step, the state read from a response and the identifier of the object are all [expressions](#expressions). kbridge validates every descriptor and compiles every expression at startup and in `kbridge validate`, so a broken descriptor never reaches a running controller.
 
 Working examples : [`providers/aws/`](../providers/aws) (XML, SigV4, several calls per operation), [`providers/cloudflare/`](../providers/cloudflare) (JSON, bearer token), [`providers/unifi/`](../providers/unifi) (JSON, names translated to identifiers, read before each update) and [`providers/proxmox/`](../providers/proxmox) (JSON, token header, existence read from a list, writes that wait for a task).
 
@@ -225,7 +227,13 @@ The calls must happen in order, and all of them : an unexpected request or a mis
 
 ## Expressions
 
-Expressions use [CEL](https://cel.dev). They are type-checked at load time, and their evaluation cost is bounded.
+Expressions use [CEL](https://cel.dev), the Common Expression Language. Kubernetes uses the same language for the validation rules of a CRD and for admission policies, so its syntax is familiar to anyone who wrote one.
+
+CEL is what lets a descriptor replace Go code :
+
+- An expression only computes a value from its variables. It cannot open a connection, read a file or keep state, so a descriptor reaches the API through its declared steps and nothing else.
+- kbridge type-checks every expression when it loads the descriptor. A mistyped field or a wrong type stops the controller at startup, and `kbridge validate` reports it before that.
+- The evaluation cost of an expression is bounded, so an expression cannot stall a sync.
 
 | Variable | Type | Available | Content |
 |---|---|---|---|
