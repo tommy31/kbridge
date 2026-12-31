@@ -1,0 +1,11 @@
+# An import list never adds this title again.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: ImportListExclusion
+metadata:
+  name: never-again
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    tvdbId: 81189
+    title: Breaking Bad

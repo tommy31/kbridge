@@ -1,0 +1,12 @@
+# An import list never adds this title again.
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: ImportListExclusion
+metadata:
+  name: never-again
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    tmdbId: 949
+    movieTitle: Heat
+    movieYear: 1995

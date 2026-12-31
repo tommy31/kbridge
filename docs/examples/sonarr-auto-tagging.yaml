@@ -1,0 +1,16 @@
+# Sonarr adds the tag anime to what has one of these genres. The tag must exist.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: AutoTagging
+metadata:
+  name: animation
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: Animation
+    tags: ["anime"]
+    specifications:
+      - name: Genre
+        implementation: GenreSpecification
+        settings:
+          value: ["Animation", "Anime"]

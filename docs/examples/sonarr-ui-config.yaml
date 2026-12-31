@@ -1,0 +1,12 @@
+# The week starts on Monday and the clock shows 24 hours. The settings exist once: the resource takes them over.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: UIConfig
+metadata:
+  name: ui
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    firstDayOfWeek: 1
+    timeFormat: "HH:mm"
+    theme: auto

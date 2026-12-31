@@ -1,0 +1,18 @@
+# The general settings of Radarr. They exist once: the resource takes them over.
+# The proxy password comes from the key "password" of the Secret proxy, which must carry kbridge.io/allow-export: "true".
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: HostConfig
+metadata:
+  name: host
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    instanceName: Radarr Home
+    analyticsEnabled: false
+    backupRetention: 28
+    proxyEnabled: true
+    proxyHostname: proxy.example.internal
+    proxyPasswordSecretRef:
+      name: proxy
+      key: password

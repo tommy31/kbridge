@@ -1,0 +1,13 @@
+# Sizes of one quality, in megabytes per minute. A maximum of 0 means no limit. The quality exists already: the resource takes it over.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: QualityDefinition
+metadata:
+  name: hdtv-1080p
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    quality: HDTV-1080p
+    minSize: 5
+    preferredSize: 30
+    maxSize: 0

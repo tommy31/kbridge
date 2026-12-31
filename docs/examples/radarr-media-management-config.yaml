@@ -1,0 +1,13 @@
+# Deleted files go to a recycle bin for two weeks, and subtitles follow their video. The settings exist once.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: MediaManagementConfig
+metadata:
+  name: media-management
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    recycleBin: /media/.recycle
+    recycleBinCleanupDays: 14
+    importExtraFiles: true
+    extraFileExtensions: srt

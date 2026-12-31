@@ -1,0 +1,11 @@
+# The settings shared by every download client. They exist once: the resource takes them over.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: DownloadClientConfig
+metadata:
+  name: download-clients
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    autoRedownloadFailedFromInteractiveSearch: false
+    enableCompletedDownloadHandling: true

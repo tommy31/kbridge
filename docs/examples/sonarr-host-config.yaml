@@ -1,0 +1,18 @@
+# The general settings of Sonarr. They exist once: the resource takes them over.
+# The proxy password comes from the key "password" of the Secret proxy, which must carry kbridge.io/allow-export: "true".
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: HostConfig
+metadata:
+  name: host
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    instanceName: Sonarr Home
+    analyticsEnabled: false
+    backupRetention: 28
+    proxyEnabled: true
+    proxyHostname: proxy.example.internal
+    proxyPasswordSecretRef:
+      name: proxy
+      key: password

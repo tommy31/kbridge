@@ -1,0 +1,10 @@
+# What Radarr does with what leaves an import list. The settings exist once: the resource takes them over.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: ImportListConfig
+metadata:
+  name: import-lists
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    listSyncLevel: logOnly

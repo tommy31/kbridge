@@ -1,0 +1,20 @@
+# Everything a second instance holds is added to this one.
+# The API key comes from the key "apiKey" of the Secret other, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: ImportList
+metadata:
+  name: other-instance
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: Sonarr 4K
+    implementation: SonarrImport
+    configContract: SonarrSettings
+    rootFolder: /data/tv
+    qualityProfile: HD-1080p
+    settings:
+      baseUrl: https://sonarr-4k.example.internal
+    apiKeySecretRef:
+      name: other
+      key: apiKey

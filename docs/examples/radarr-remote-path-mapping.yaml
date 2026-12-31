@@ -1,0 +1,12 @@
+# The download client sees its folder under another path than Radarr. Both paths end with a slash.
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: RemotePathMapping
+metadata:
+  name: sabnzbd
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    host: sabnzbd.example.internal
+    remotePath: /downloads/complete/
+    localPath: /data/downloads/

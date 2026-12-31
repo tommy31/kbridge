@@ -1,0 +1,12 @@
+# What carries the tag anime prefers torrents, and waits an hour before it takes a Usenet release.
+apiVersion: profile.radarr.kbridge.io/v1alpha1
+kind: DelayProfile
+metadata:
+  name: anime-torrents
+  namespace: web
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    preferredProtocol: torrent
+    usenetDelay: 60
+    tags: ["anime"]
