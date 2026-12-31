@@ -35,7 +35,7 @@ func (r *Reconciler) secretInputs(ctx context.Context, m managed, vars map[strin
 // secretValue reads without the cache, so that the controller never watches or stores every Secret of the cluster.
 func (r *Reconciler) secretValue(ctx context.Context, namespace, name, key string) (value, version string, err error) {
 	var s corev1.Secret
-	err = r.reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, &s)
+	err = r.readSecret(ctx, client.ObjectKey{Namespace: namespace, Name: name}, &s)
 	switch {
 	case apierrors.IsNotFound(err):
 		return "", "", permanent(reasonSecret, "secret %s/%s not found", namespace, name)
