@@ -1,14 +1,29 @@
 # TrueNAS datasets, shares and snapshots
 
-The `truenas` provider manages the storage of a TrueNAS system: datasets, NFS and SMB shares, and periodic snapshot tasks.
+The `truenas` provider manages the storage of a TrueNAS system : datasets, NFS and SMB shares, and periodic snapshot tasks.
 
-The descriptors use the REST API of TrueNAS 25.04. **TrueNAS deprecates this API and plans to remove it** in favour of a WebSocket API that kbridge does not speak: the [deprecation notes](https://www.truenas.com/docs/scale/gettingstarted/deprecations) give the release. Check them before you upgrade TrueNAS.
+The descriptors use the REST API of TrueNAS 25.04. **TrueNAS deprecates this API and plans to remove it** in favour of a WebSocket API that kbridge does not speak : the [deprecation notes](https://www.truenas.com/docs/scale/gettingstarted/deprecations) give the release. Check them before you upgrade TrueNAS.
 
 They follow the API specification and the source code of 25.04. On a real system, discovery has listed the shares, and existing datasets were adopted. Creates, updates, deletes and snapshot tasks passed scripted test cases only.
 
 ## Setup
 
-Create the Secret, then the `ProviderConfig` that names it.
+These five steps go from the chart to a first dataset. Paste each block after you replace the example values with yours.
+
+### 1. Install the provider
+
+The chart installs the CRDs and the controllers of the providers that `providers` lists. On a release that already runs, name every provider you use : the value replaces the list.
+
+```bash
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.8.0 \
+  --namespace kbridge --create-namespace --set 'providers={truenas}'
+```
+
+[Installing with Helm](helm.md) has the other values.
+
+### 2. Store the credentials
+
+The API key goes in a Secret of the controller namespace.
 
 ```bash
 # The API key goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
@@ -17,7 +32,9 @@ printf '%s' "$TRUENAS_KEY" | kubectl -n kbridge create secret generic truenas-ap
 unset TRUENAS_KEY
 ```
 
-Apply this file with `kubectl apply -f` once its values are yours:
+### 3. Create the ProviderConfig
+
+The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f`:
 
 ```yaml
 # The endpoint is the HTTPS address of TrueNAS followed by /api/v2.0.
@@ -36,6 +53,56 @@ spec:
       name: truenas-api-key
 ```
 
+### 4. Create a first dataset
+
+The namespace must be one that the `ProviderConfig` allows.
+
+```bash
+kubectl create namespace web
+```
+
+Save this manifest as `truenas-dataset.yaml`, with your own values :
+
+```yaml
+# Without allowDestroy, kbridge refuses to destroy the dataset, and Orphan releases the resource without touching it.
+apiVersion: storage.truenas.kbridge.io/v1alpha1
+kind: Dataset
+metadata:
+  name: media
+  namespace: web
+spec:
+  providerConfigRef: nas
+  deletionPolicy: Orphan
+  forProvider:
+    name: tank/media
+    shareType: NFS
+    comments: Films and series
+    compression: ZSTD
+    recordSize: 1M
+    quota: 1099511627776
+```
+
+```bash
+kubectl apply -f truenas-dataset.yaml
+```
+
+### 5. Check the result
+
+```bash
+kubectl -n web get datasets.storage.truenas.kbridge.io
+```
+
+```text
+NAME    READY   SYNCED   EXTERNAL-NAME   AGE
+media   True    True     tank/media      30s
+```
+
+`SYNCED` says that the last sync succeeded, and `READY` that the object exists. When one stays `False`, the reason is in the conditions, which [Status](operating.md#status) lists :
+
+```bash
+kubectl -n web describe datasets.storage.truenas.kbridge.io media
+```
+
 ## Prerequisites
 
 - TrueNAS 25.04.
@@ -45,7 +112,7 @@ spec:
 
 ## Deleting a dataset
 
-Deleting a dataset destroys its files, and TrueNAS deletes the shares and the tasks that use it at the same time. kbridge therefore refuses the deletion unless the spec holds `allowDestroy: true`. The resource then stays with `Synced=False` until you either:
+Deleting a dataset destroys its files, and TrueNAS deletes the shares and the tasks that use it at the same time. kbridge therefore refuses the deletion unless the spec holds `allowDestroy: true`. The resource then stays with `Synced=False` until you either :
 
 - set `spec.deletionPolicy: Orphan`, which releases the resource and leaves the dataset, or
 - set `spec.forProvider.allowDestroy: true`, which destroys it.
@@ -58,8 +125,8 @@ Even then, TrueNAS refuses to destroy a dataset that has children.
 
 | Field | Required | Mutable | Description |
 |---|---|---|---|
-| `name` | yes | no | Full path, which starts with the pool: `tank/media`. The parent must exist. The pool alone, `tank`, names its root dataset: kbridge manages the properties of an existing one, and never creates or destroys it. It is the external name of the resource. |
-| `shareType` | no | no | Use that TrueNAS prepares the permissions for: `GENERIC`, `NFS`, `SMB`, `MULTIPROTOCOL` or `APPS`. It is sent at creation, and never read back. |
+| `name` | yes | no | Full path, which starts with the pool : `tank/media`. It is the external name of the resource. |
+| `shareType` | no | no | Use that TrueNAS prepares the permissions for : `GENERIC`, `NFS`, `SMB`, `MULTIPROTOCOL` or `APPS`. It is sent at creation, and never read back. |
 | `comments` | no | yes | Free text. |
 | `compression` | no | yes | Such as `LZ4`, `ZSTD` or `OFF`. |
 | `recordSize` | no | yes | Such as `128K` or `1M`. |
@@ -68,9 +135,11 @@ Even then, TrueNAS refuses to destroy a dataset that has children.
 | `quota`, `refQuota` | no | yes | Limit in bytes with and without the children and snapshots; `0` for none, or at least 1 GiB. |
 | `allowDestroy` | no | yes | See [Deleting a dataset](#deleting-a-dataset). |
 
+- `name`: the parent must exist. The pool alone, `tank`, names its root dataset : kbridge manages the properties of an existing one, and never creates or destroys it.
+
 `compression`, `recordSize`, `sync`, `atime` and `readOnly` also take `INHERIT`, which follows the parent.
 
-Not managed: volumes, encryption, permissions and ACLs.
+Not managed : volumes, encryption, permissions and ACLs.
 
 ## NFS share fields
 
@@ -98,8 +167,8 @@ Not managed: volumes, encryption, permissions and ACLs.
 | Field | Required | Description |
 |---|---|---|
 | `dataset` | yes | Dataset to take snapshots of. |
-| `keep` | yes | Age at which TrueNAS deletes a snapshot: `value` and `unit` (`HOUR`, `DAY`, `WEEK`, `MONTH`, `YEAR`). |
-| `schedule` | yes | Cron fields as text: `minute`, `hour`, `dom`, `month`, `dow`, and the `begin` and `end` hours. |
+| `keep` | yes | Age at which TrueNAS deletes a snapshot : `value` and `unit` (`HOUR`, `DAY`, `WEEK`, `MONTH`, `YEAR`). |
+| `schedule` | yes | Cron fields as text : `minute`, `hour`, `dom`, `month`, `dow`, and the `begin` and `end` hours. |
 | `recursive`, `exclude` | no | Include the children, except those listed. |
 | `namingSchema` | no | Name of the snapshots, with `%Y`, `%m`, `%d`, `%H` and `%M`. |
 | `allowEmpty` | no | Take a snapshot when nothing changed. |
@@ -115,10 +184,90 @@ A create interrupted before kbridge recorded the number stops with `CreatePendin
 
 ## Examples
 
-| File | Use |
-|---|---|
-| [`truenas-dataset.yaml`](examples/truenas-dataset.yaml) | A dataset with a quota, which deleting the resource leaves in place. |
-| [`truenas-nfs-share.yaml`](examples/truenas-nfs-share.yaml) | Its export to one network. |
-| [`truenas-smb-share.yaml`](examples/truenas-smb-share.yaml) | A read-only SMB share. |
-| [`truenas-snapshot-task.yaml`](examples/truenas-snapshot-task.yaml) | A snapshot every night, kept two weeks. |
-| [`kro/nas-share-rgd.yaml`](examples/kro/nas-share-rgd.yaml) | A `NASShare` type: a dataset, its NFS share and its snapshots. |
+These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+
+### `truenas-dataset.yaml`
+
+A dataset with a quota, which deleting the resource leaves in place.
+
+```yaml
+# Without allowDestroy, kbridge refuses to destroy the dataset, and Orphan releases the resource without touching it.
+apiVersion: storage.truenas.kbridge.io/v1alpha1
+kind: Dataset
+metadata:
+  name: media
+  namespace: web
+spec:
+  providerConfigRef: nas
+  deletionPolicy: Orphan
+  forProvider:
+    name: tank/media
+    shareType: NFS
+    comments: Films and series
+    compression: ZSTD
+    recordSize: 1M
+    quota: 1099511627776
+```
+
+### `truenas-nfs-share.yaml`
+
+Its export to one network.
+
+```yaml
+# TrueNAS assigns the identifier of the share, which kbridge stores in the kbridge.io/external-name annotation.
+apiVersion: sharing.truenas.kbridge.io/v1alpha1
+kind: NFSShare
+metadata:
+  name: media
+  namespace: web
+spec:
+  providerConfigRef: nas
+  forProvider:
+    path: /mnt/tank/media
+    comment: Films and series
+    networks: [192.168.10.0/24]
+    maprootUser: root
+```
+
+### `truenas-smb-share.yaml`
+
+A read-only SMB share.
+
+```yaml
+# TrueNAS assigns the identifier of the share, which kbridge stores in the kbridge.io/external-name annotation.
+apiVersion: sharing.truenas.kbridge.io/v1alpha1
+kind: SMBShare
+metadata:
+  name: media
+  namespace: web
+spec:
+  providerConfigRef: nas
+  forProvider:
+    name: Media
+    path: /mnt/tank/media
+    readOnly: true
+```
+
+### `truenas-snapshot-task.yaml`
+
+A snapshot every night, kept two weeks.
+
+```yaml
+# A snapshot every night at 3:00, kept for two weeks.
+apiVersion: storage.truenas.kbridge.io/v1alpha1
+kind: SnapshotTask
+metadata:
+  name: media-nightly
+  namespace: web
+spec:
+  providerConfigRef: nas
+  forProvider:
+    dataset: tank/media
+    recursive: true
+    keep: {value: 2, unit: WEEK}
+    schedule: {minute: "0", hour: "3"}
+```
+
+### With kro
+
+- [`kro/nas-share-rgd.yaml`](examples/kro/nas-share-rgd.yaml): A `NASShare` type : a dataset, its NFS share and its snapshots.

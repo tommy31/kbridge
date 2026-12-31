@@ -3,6 +3,7 @@ package controller
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,7 @@ var setupPages = map[string][]string{
 	"proxmox-vm.md":               {"secret-proxmox.sh", "providerconfig-proxmox.yaml"},
 	"home-assistant.md":           {"secret-home-assistant.sh", "providerconfig-home-assistant.yaml"},
 	"truenas.md":                  {"secret-truenas.sh", "providerconfig-truenas.yaml"},
+	"helm.md":                     {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
 	"sonarr.md":                   {"secret-sonarr.sh", "providerconfig-sonarr.yaml"},
 	"radarr.md":                   {"secret-radarr.sh", "providerconfig-radarr.yaml"},
 	"operating.md":                {"secret-aws.sh", "providerconfig-aws.yaml", "secret-proxmox.sh"},
@@ -48,6 +50,34 @@ func TestDocsRepeatSetupExamples(t *testing.T) {
 			}
 		}
 	}
+}
+
+// shownExample finds a manifest that a page shows in full: the line above the block names its file.
+var shownExample = regexp.MustCompile("`([a-z0-9-]+\\.yaml)`[^\n]*\n\n(?:[^\n`][^\n]*\n\n)?```yaml\n((?s:.*?))```")
+
+// TestDocsShowExamplesInFull keeps every manifest that a page shows under the name of an example file identical to that file.
+func TestDocsShowExamplesInFull(t *testing.T) {
+	pages, err := filepath.Glob(filepath.Join("..", "..", "docs", "*.md"))
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("documentation pages %v: %v", pages, err)
+	}
+	shown := 0
+	for _, page := range pages {
+		for _, m := range shownExample.FindAllStringSubmatch(readDoc(t, page), -1) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "examples", m[1])) // #nosec G304 -- the name matches a fixed pattern.
+			if err != nil {
+				continue
+			}
+			shown++
+			if strings.TrimRight(string(raw), "\n") != strings.TrimRight(m[2], "\n") {
+				t.Errorf("%s shows %s with a content that differs from examples/%s", filepath.Base(page), m[1], m[1])
+			}
+		}
+	}
+	if shown == 0 {
+		t.Fatal("no page shows an example in full")
+	}
+	t.Logf("%d examples shown in full", shown)
 }
 
 // readDoc returns the content of a documentation file, and fails the test when it cannot be read.

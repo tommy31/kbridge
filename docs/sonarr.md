@@ -1,14 +1,29 @@
 # Sonarr
 
-The `sonarr` provider manages a Sonarr instance: its settings, its indexers, download clients and other integrations, its profiles and custom formats, and the series of its library.
+The `sonarr` provider manages a Sonarr instance : its settings, its indexers, download clients and other integrations, its profiles and custom formats, and the series of its library.
 
-The descriptors use the API v3 of Sonarr, and follow its specification and its source code. **They have not run against a real instance yet**: they passed scripted test cases only. Preview a [discovery](discovery.md) and try a change on one resource before you rely on them.
+The descriptors use the API v3 of Sonarr, and follow its specification and its source code. **They have not run against a real instance yet** : they passed scripted test cases only. Preview a [discovery](discovery.md) and try a change on one resource before you rely on them.
 
 The [`radarr` provider](radarr.md) has the same kinds under the same names, with the same fields wherever the two APIs agree.
 
 ## Setup
 
-Create the Secret, then the `ProviderConfig` that names it.
+These five steps go from the chart to a first tag. Paste each block after you replace the example values with yours.
+
+### 1. Install the provider
+
+The chart installs the CRDs and the controllers of the providers that `providers` lists. On a release that already runs, name every provider you use : the value replaces the list.
+
+```bash
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.8.0 \
+  --namespace kbridge --create-namespace --set 'providers={sonarr}'
+```
+
+[Installing with Helm](helm.md) has the other values.
+
+### 2. Store the credentials
+
+The API key goes in a Secret of the controller namespace.
 
 ```bash
 # The API key goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
@@ -17,7 +32,9 @@ printf '%s' "$SONARR_KEY" | kubectl -n kbridge create secret generic sonarr-api-
 unset SONARR_KEY
 ```
 
-Apply this file with `kubectl apply -f` once its values are yours:
+### 3. Create the ProviderConfig
+
+The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f`:
 
 ```yaml
 # The endpoint is the HTTPS address of Sonarr followed by /api/v3.
@@ -36,16 +53,60 @@ spec:
       name: sonarr-api-key
 ```
 
+### 4. Create a first tag
+
+The namespace must be one that the `ProviderConfig` allows.
+
+```bash
+kubectl create namespace web
+```
+
+Save this manifest as `sonarr-tag.yaml`, with your own values :
+
+```yaml
+# The other kinds name this tag by its label.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: Tag
+metadata:
+  name: kids
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    label: kids
+```
+
+```bash
+kubectl apply -f sonarr-tag.yaml
+```
+
+### 5. Check the result
+
+```bash
+kubectl -n web get tags.config.sonarr.kbridge.io
+```
+
+```text
+NAME   READY   SYNCED   EXTERNAL-NAME   AGE
+kids   True    True     1               30s
+```
+
+`SYNCED` says that the last sync succeeded, and `READY` that the object exists. When one stays `False`, the reason is in the conditions, which [Status](operating.md#status) lists :
+
+```bash
+kubectl -n web describe tags.config.sonarr.kbridge.io kids
+```
+
 ## Prerequisites
 
 - A recent Sonarr with the API v3.
-- The API key that Settings > General shows. It gives every right on the instance: Sonarr has no narrower key.
+- The API key that Settings > General shows. It gives every right on the instance : Sonarr has no narrower key.
 - HTTPS with a trusted certificate, or one of the choices of [Self-hosted APIs](operating.md#self-hosted-apis).
 - A base URL, if the instance has one, before `/api/v3` in the endpoint.
 
 ## Kinds
 
-Four API groups hold the kinds: `config`, `integration`, `profile` and `library`, each followed by `.sonarr.kbridge.io`.
+Four API groups hold the kinds : `config`, `integration`, `profile` and `library`, each followed by `.sonarr.kbridge.io`.
 
 | Kind | Descriptor | Object |
 |---|---|---|
@@ -70,13 +131,13 @@ A field of the API keeps its name. The only exception is `enable`, which reads `
 
 ## Names instead of identifiers
 
-Sonarr links its objects by numbers. A spec never holds one: it gives the label of a tag, the name of a quality profile, of a download client or of an indexer, the path of a root folder. kbridge looks the number up at each sync, and an unknown name fails the sync with that name in the error.
+Sonarr links its objects by numbers. A spec never holds one : it gives the label of a tag, the name of a quality profile, of a download client or of an indexer, the path of a root folder. kbridge looks the number up at each sync, and an unknown name fails the sync with that name in the error.
 
-Create the named object first. kbridge does not order the resources: a resource that names a missing object fails, then succeeds at a later sync. To order them, see [Composing with kro](composing-with-kro.md).
+Create the named object first. kbridge does not order the resources : a resource that names a missing object fails, then succeeds at a later sync. To order them, see [Composing with kro](composing-with-kro.md).
 
 ## Settings that exist once
 
-`HostConfig`, `UIConfig`, `NamingConfig`, `MediaManagementConfig`, `IndexerConfig`, `DownloadClientConfig`, `ImportListConfig` and `QualityDefinition` describe settings that Sonarr always has. The first sync takes them over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are: the API has no call that resets them.
+`HostConfig`, `UIConfig`, `NamingConfig`, `MediaManagementConfig`, `IndexerConfig`, `DownloadClientConfig`, `ImportListConfig` and `QualityDefinition` describe settings that Sonarr always has. The first sync takes them over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are : the API has no call that resets them.
 
 Keep one resource of each kind for each `ProviderConfig`: two would overwrite each other. `HostConfig` leaves out the address, the port, the authentication and the API key of the instance, which a mistake would lock kbridge out of.
 
@@ -84,24 +145,27 @@ Keep one resource of each kind for each `ProviderConfig`: two would overwrite ea
 
 ## Integrations
 
-`Indexer`, `DownloadClient`, `Notification` and `ImportList` share one shape:
+`Indexer`, `DownloadClient`, `Notification` and `ImportList` share one shape :
 
 | Field | Required | Mutable | Description |
 |---|---|---|---|
 | `name` | yes | yes | Unique within the kind. |
-| `implementation`, `configContract` | yes | no | Type of the integration, such as `Newznab` and `NewznabSettings`. The `schema` call of the kind lists them: `GET /api/v3/indexer/schema`. |
-| `settings` | no | yes | Settings of the implementation, under the names of the same call: `baseUrl`, `categories`, and so on. A setting left out keeps its value. A setting that the implementation does not have fails the sync. |
-| `<setting>SecretRef` | no | yes | Value of a setting that the API never returns, such as `apiKeySecretRef` for `apiKey`. See [Write-only values](descriptor-reference.md#write-only-values). Each kind lists the ones it takes in `secretRefs` of its descriptor. |
+| `implementation`, `configContract` | yes | no | Type of the integration, such as `Newznab` and `NewznabSettings`. The `schema` call of the kind lists them : `GET /api/v3/indexer/schema`. |
+| `settings` | no | yes | Settings of the implementation, under the names of the same call : `baseUrl`, `categories`, and so on. |
+| `<setting>SecretRef` | no | yes | Value of a setting that the API never returns, such as `apiKeySecretRef` for `apiKey`. |
 | `tags` | no | yes | Labels of tags. |
 
-Then come the fields of each kind:
+- `settings`: a setting left out keeps its value. A setting that the implementation does not have fails the sync.
+- `<setting>SecretRef`: see [Write-only values](descriptor-reference.md#write-only-values). Each kind lists the ones it takes in `secretRefs` of its descriptor.
+
+Then come the fields of each kind :
 
 - `Indexer`: `enableRss`, `enableAutomaticSearch`, `enableInteractiveSearch`, `priority`, and `downloadClient`, the name of a client or an empty text for any.
 - `DownloadClient`: `enabled`, `priority`, `removeCompletedDownloads`, `removeFailedDownloads`.
 - `Notification`: the events, `onGrab`, `onDownload`, `onUpgrade`, `onImportComplete`, `onRename`, `onSeriesAdd`, `onSeriesDelete`, `onEpisodeFileDelete`, `onEpisodeFileDeleteForUpgrade`, and those of the health checks and updates.
 - `ImportList`: `rootFolder` and `qualityProfile`, both required, then `enableAutomaticAdd`, `searchForMissingEpisodes`, `shouldMonitor`, `monitorNewItems`, `seriesType`, `seasonFolder`.
 
-Sonarr masks a secret setting when it returns it, so kbridge cannot compare it: a value changed in the interface stays until the Secret changes. A secret setting written in `settings` works, but shows in the spec.
+Sonarr masks a secret setting when it returns it, so kbridge cannot compare it : a value changed in the interface stays until the Secret changes. A secret setting written in `settings` works, but shows in the spec.
 
 **Sonarr tests an enabled integration before it saves it.** A create or an update fails while the indexer or the client does not answer, or refuses the key, and the error says so. kbridge tries again at the next sync.
 
@@ -132,9 +196,9 @@ Sonarr refuses to delete a profile that a series or an import list uses.
 
 A `Series` names its series by `tvdbId`, the TheTVDB identifier, and Sonarr reads the title and the rest from there. `rootFolder` and `qualityProfile` are required; `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` and `tags` are optional.
 
-`tvdbId` and `rootFolder` cannot change. Sonarr places the folder of the series under the root folder at creation: moving it is done in the interface, and the resource then reports the difference.
+`tvdbId` and `rootFolder` cannot change. Sonarr places the folder of the series under the root folder at creation : moving it is done in the interface, and the resource then reports the difference.
 
-`addOptions` holds what Sonarr does at creation: `monitor`, the episodes monitored at creation, and `searchForMissingEpisodes`. kbridge sends it once and never compares it.
+`addOptions` holds what Sonarr does at creation : `monitor`, the episodes monitored at creation, and `searchForMissingEpisodes`. kbridge sends it once and never compares it.
 
 **Deleting the resource removes the series from Sonarr and keeps its files.** With `allowDestroy: true` in the spec, the files are deleted too. Set `spec.deletionPolicy: Orphan` to release the resource and leave the series.
 
@@ -152,15 +216,508 @@ A create interrupted before kbridge recorded the number stops with `CreatePendin
 
 ## Examples
 
-| File | Use |
-|---|---|
-| [`sonarr-tag.yaml`](examples/sonarr-tag.yaml) | A tag. |
-| [`sonarr-root-folder.yaml`](examples/sonarr-root-folder.yaml) | A root folder. |
-| [`sonarr-naming-config.yaml`](examples/sonarr-naming-config.yaml) | The naming settings, taken over. |
-| [`sonarr-download-client.yaml`](examples/sonarr-download-client.yaml) | SABnzbd, with its API key in a Secret. |
-| [`sonarr-indexer.yaml`](examples/sonarr-indexer.yaml) | A Newznab indexer tied to that client. |
-| [`sonarr-notification.yaml`](examples/sonarr-notification.yaml) | A Discord webhook, with its address in a Secret. |
-| [`sonarr-custom-format.yaml`](examples/sonarr-custom-format.yaml) | A format that matches x265 releases. |
-| [`sonarr-quality-profile.yaml`](examples/sonarr-quality-profile.yaml) | A 1080p profile that scores that format down. |
-| [`kro/series-request-rgd.yaml`](examples/kro/series-request-rgd.yaml) | A `SeriesRequest` type: a tag, then the series that carries it. |
-| [`sonarr-series.yaml`](examples/sonarr-series.yaml) | A series, with its episodes searched for at creation. |
+These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+
+### `sonarr-tag.yaml`
+
+A tag.
+
+```yaml
+# The other kinds name this tag by its label.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: Tag
+metadata:
+  name: kids
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    label: kids
+```
+
+### `sonarr-root-folder.yaml`
+
+A root folder.
+
+```yaml
+# The folder exists already, and Sonarr can write to it. Deleting the resource leaves the files.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: library
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    path: /data/tv
+```
+
+### `sonarr-naming-config.yaml`
+
+The naming settings, taken over.
+
+```yaml
+# These settings exist once: the first sync takes them over, and the fields left out keep their value.
+# Deleting the resource leaves them as they are.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: NamingConfig
+metadata:
+  name: naming
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    renameEpisodes: true
+    replaceIllegalCharacters: true
+    standardEpisodeFormat: "{Series TitleYear} - S{season:00}E{episode:00} - {Episode CleanTitle} [{Quality Full}]"
+    seriesFolderFormat: "{Series TitleYear}"
+    seasonFolderFormat: "Season {season:00}"
+```
+
+### `sonarr-download-client.yaml`
+
+SABnzbd, with its API key in a Secret.
+
+```yaml
+# The settings are those of the implementation, as /downloadclient/schema lists them.
+# The API key comes from the key "apiKey" of the Secret sabnzbd, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: DownloadClient
+metadata:
+  name: sabnzbd
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: SABnzbd
+    implementation: Sabnzbd
+    configContract: SabnzbdSettings
+    settings:
+      host: sabnzbd.example.internal
+      port: 443
+      useSsl: true
+      tvCategory: series
+    apiKeySecretRef:
+      name: sabnzbd
+      key: apiKey
+```
+
+### `sonarr-indexer.yaml`
+
+A Newznab indexer tied to that client.
+
+```yaml
+# Sonarr tests an enabled indexer before it saves it, so the indexer must answer.
+# The API key comes from the key "apiKey" of the Secret nzbgeek, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: Indexer
+metadata:
+  name: nzbgeek
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: NZBgeek
+    implementation: Newznab
+    configContract: NewznabSettings
+    priority: 25
+    downloadClient: SABnzbd
+    settings:
+      baseUrl: https://api.nzbgeek.info
+      apiPath: /api
+      categories: [5030, 5040]
+    apiKeySecretRef:
+      name: nzbgeek
+      key: apiKey
+```
+
+### `sonarr-notification.yaml`
+
+A Discord webhook, with its address in a Secret.
+
+```yaml
+# The webhook address is a secret that the API returns in clear: the Secret keeps it out of the spec.
+# It comes from the key "url" of the Secret discord, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: Notification
+metadata:
+  name: discord
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: Discord
+    implementation: Discord
+    configContract: DiscordSettings
+    onDownload: true
+    onUpgrade: true
+    onHealthIssue: true
+    settings:
+      username: Sonarr
+    webHookUrlSecretRef:
+      name: discord
+      key: url
+```
+
+### `sonarr-custom-format.yaml`
+
+A format that matches x265 releases.
+
+```yaml
+# A release matches when its title holds the expression. The quality profiles give the format a score by its name.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: CustomFormat
+metadata:
+  name: x265
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: x265
+    specifications:
+      - name: x265
+        implementation: ReleaseTitleSpecification
+        settings:
+          value: '[xh][ ._-]?265|\bHEVC\b'
+```
+
+### `sonarr-quality-profile.yaml`
+
+A 1080p profile that scores that format down.
+
+```yaml
+# The qualities go from the preferred one down, and every quality left out is refused.
+# The two web sources form a group, at which upgrades stop.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: QualityProfile
+metadata:
+  name: hd-1080p
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: HD-1080p
+    upgradeAllowed: true
+    cutoff: WEB 1080p
+    qualities:
+      - name: Bluray-1080p
+      - name: WEB 1080p
+        qualities: [WEBDL-1080p, WEBRip-1080p]
+      - name: HDTV-1080p
+    formatScores:
+      x265: -100
+```
+
+### `sonarr-series.yaml`
+
+A series, with its episodes searched for at creation.
+
+```yaml
+# The identifier comes from TheTVDB, and Sonarr reads the title and the episodes from there.
+# Deleting the resource removes the series from Sonarr and keeps its files.
+apiVersion: library.sonarr.kbridge.io/v1alpha1
+kind: Series
+metadata:
+  name: breaking-bad
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    tvdbId: 81189
+    rootFolder: /data/tv
+    qualityProfile: HD-1080p
+    monitored: true
+    seasonFolder: true
+    tags: [kids]
+    addOptions:
+      monitor: all
+      searchForMissingEpisodes: true
+```
+
+### `sonarr-auto-tagging.yaml`
+
+Sonarr adds the tag anime to what has one of these genres. The tag must exist.
+
+```yaml
+# Sonarr adds the tag anime to what has one of these genres. The tag must exist.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: AutoTagging
+metadata:
+  name: animation
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: Animation
+    tags: ["anime"]
+    specifications:
+      - name: Genre
+        implementation: GenreSpecification
+        settings:
+          value: ["Animation", "Anime"]
+```
+
+### `sonarr-delay-profile.yaml`
+
+What carries the tag anime prefers torrents, and waits an hour before it takes a Usenet release.
+
+```yaml
+# What carries the tag anime prefers torrents, and waits an hour before it takes a Usenet release.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: DelayProfile
+metadata:
+  name: anime-torrents
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    preferredProtocol: torrent
+    usenetDelay: 60
+    tags: ["anime"]
+```
+
+### `sonarr-download-client-config.yaml`
+
+The settings shared by every download client. They exist once : the resource takes them over.
+
+```yaml
+# The settings shared by every download client. They exist once: the resource takes them over.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: DownloadClientConfig
+metadata:
+  name: download-clients
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    autoRedownloadFailedFromInteractiveSearch: false
+    enableCompletedDownloadHandling: true
+```
+
+### `sonarr-host-config.yaml`
+
+The general settings of Sonarr. They exist once : the resource takes them over.
+
+```yaml
+# The general settings of Sonarr. They exist once: the resource takes them over.
+# The proxy password comes from the key "password" of the Secret proxy, which must carry kbridge.io/allow-export: "true".
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: HostConfig
+metadata:
+  name: host
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    instanceName: Sonarr Home
+    analyticsEnabled: false
+    backupRetention: 28
+    proxyEnabled: true
+    proxyHostname: proxy.example.internal
+    proxyPasswordSecretRef:
+      name: proxy
+      key: password
+```
+
+### `sonarr-import-list-config.yaml`
+
+What Sonarr does with what leaves an import list. The settings exist once : the resource takes them over.
+
+```yaml
+# What Sonarr does with what leaves an import list. The settings exist once: the resource takes them over.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: ImportListConfig
+metadata:
+  name: import-lists
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    listSyncLevel: keepAndTag
+    listSyncTag: orphan
+```
+
+### `sonarr-import-list-exclusion.yaml`
+
+An import list never adds this title again.
+
+```yaml
+# An import list never adds this title again.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: ImportListExclusion
+metadata:
+  name: never-again
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    tvdbId: 81189
+    title: Breaking Bad
+```
+
+### `sonarr-import-list.yaml`
+
+Everything a second instance holds is added to this one.
+
+```yaml
+# Everything a second instance holds is added to this one.
+# The API key comes from the key "apiKey" of the Secret other, which must carry kbridge.io/allow-export: "true".
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: ImportList
+metadata:
+  name: other-instance
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: Sonarr 4K
+    implementation: SonarrImport
+    configContract: SonarrSettings
+    rootFolder: /data/tv
+    qualityProfile: HD-1080p
+    settings:
+      baseUrl: https://sonarr-4k.example.internal
+    apiKeySecretRef:
+      name: other
+      key: apiKey
+```
+
+### `sonarr-indexer-config.yaml`
+
+The settings shared by every indexer. They exist once : the resource takes them over.
+
+```yaml
+# The settings shared by every indexer. They exist once: the resource takes them over.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: IndexerConfig
+metadata:
+  name: indexers
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    retention: 3000
+    rssSyncInterval: 30
+    minimumAge: 0
+```
+
+### `sonarr-media-management-config.yaml`
+
+Deleted files go to a recycle bin for two weeks, and subtitles follow their video. The settings exist once.
+
+```yaml
+# Deleted files go to a recycle bin for two weeks, and subtitles follow their video. The settings exist once.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: MediaManagementConfig
+metadata:
+  name: media-management
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    recycleBin: /media/.recycle
+    recycleBinCleanupDays: 14
+    importExtraFiles: true
+    extraFileExtensions: srt
+```
+
+### `sonarr-metadata.yaml`
+
+Sonarr writes the metadata files that Kodi reads, without the images. The consumer exists already : the resource takes it over.
+
+```yaml
+# Sonarr writes the metadata files that Kodi reads, without the images. The consumer exists already: the resource takes it over.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: Metadata
+metadata:
+  name: kodi
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    implementation: XbmcMetadata
+    enabled: true
+    settings:
+      seriesImages: false
+```
+
+### `sonarr-quality-definition.yaml`
+
+Sizes of one quality, in megabytes per minute. A maximum of 0 means no limit. The quality exists already : the resource takes it over.
+
+```yaml
+# Sizes of one quality, in megabytes per minute. A maximum of 0 means no limit. The quality exists already: the resource takes it over.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: QualityDefinition
+metadata:
+  name: hdtv-1080p
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    quality: HDTV-1080p
+    minSize: 5
+    preferredSize: 30
+    maxSize: 0
+```
+
+### `sonarr-release-profile.yaml`
+
+What carries the tag anime never takes a release whose name holds one of these words.
+
+```yaml
+# What carries the tag anime never takes a release whose name holds one of these words.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: ReleaseProfile
+metadata:
+  name: no-x265
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: No x265
+    ignored: ["x265", "HEVC"]
+    tags: ["anime"]
+```
+
+### `sonarr-remote-path-mapping.yaml`
+
+The download client sees its folder under another path than Sonarr. Both paths end with a slash.
+
+```yaml
+# The download client sees its folder under another path than Sonarr. Both paths end with a slash.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: RemotePathMapping
+metadata:
+  name: sabnzbd
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    host: sabnzbd.example.internal
+    remotePath: /downloads/complete/
+    localPath: /data/downloads/
+```
+
+### `sonarr-ui-config.yaml`
+
+The week starts on Monday and the clock shows 24 hours. The settings exist once : the resource takes them over.
+
+```yaml
+# The week starts on Monday and the clock shows 24 hours. The settings exist once: the resource takes them over.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: UIConfig
+metadata:
+  name: ui
+  namespace: web
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    firstDayOfWeek: 1
+    timeFormat: "HH:mm"
+    theme: auto
+```
+
+### With kro
+
+- [`kro/series-request-rgd.yaml`](examples/kro/series-request-rgd.yaml): A `SeriesRequest` type : a tag, then the series that carries it.

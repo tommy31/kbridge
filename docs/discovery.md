@@ -1,8 +1,8 @@
 # Discovering existing objects
 
-A provider account often holds objects long before kbridge is installed: guests of a Proxmox VE cluster, records of a DNS zone, buckets. Discovery lists them and creates one managed resource for each object that has none, so that you do not write them by hand.
+A provider account often holds objects long before kbridge is installed : guests of a Proxmox VE cluster, records of a DNS zone, buckets. Discovery lists them and creates one managed resource for each object that has none, so that you do not write them by hand.
 
-Discovery only reads the provider API. It never creates, changes or deletes an external object. The resources it creates then follow their own policies, and the defaults keep the objects as they are:
+Discovery only reads the provider API. It never creates, changes or deletes an external object. The resources it creates then follow their own policies, and the defaults keep the objects as they are :
 
 - `driftPolicy: Alert`: kbridge reports a difference, and does not revert it;
 - `deletionPolicy: Orphan`: deleting the resource leaves the object in place.
@@ -40,15 +40,15 @@ spec:
 | `namespace` | yes | | Namespace of the resources that discovery creates. It must exist, and be one of `allowedNamespaces`. |
 | `resources` | no | all | Resource names of the provider, such as `virtual-machine`. An unknown name stops the pass. |
 | `interval` | no | `10m` | Time between two passes in `Continuous` mode, at least `1m`. |
-| `driftPolicy` | no | `Alert` | Drift policy of the resources created: `Reapply`, `Alert` or `Ignore`. |
-| `deletionPolicy` | no | `Orphan` | Deletion policy of the resources created: `Orphan` or `Delete`. |
-| `exclude` | no | none | Objects that discovery leaves without a resource: a `resource` name and the `externalNames` of its objects. See [Leave an object out](#leave-an-object-out). |
+| `driftPolicy` | no | `Alert` | Drift policy of the resources created : `Reapply`, `Alert` or `Ignore`. |
+| `deletionPolicy` | no | `Orphan` | Deletion policy of the resources created : `Orphan` or `Delete`. |
+| `exclude` | no | none | Objects that discovery leaves without a resource : a `resource` name and the `externalNames` of its objects. See [Leave an object out](#leave-an-object-out). |
 
 The two policies apply when a resource is created. Changing them later does not touch the resources that exist.
 
 ## Modes
 
-The controller runs discovery in its own namespace, as a workload named `kbridge-discover-<ProviderConfig>`. The pod copies the controller container: image, service account, environment, mounted volumes, security and scheduling settings.
+The controller runs discovery in its own namespace, as a workload named `kbridge-discover-<ProviderConfig>`. The pod copies the controller container : image, service account, environment, mounted volumes, security and scheduling settings.
 
 | Mode | Workload | Behaviour |
 |---|---|---|
@@ -57,7 +57,7 @@ The controller runs discovery in its own namespace, as a workload named `kbridge
 
 Changing the mode replaces the workload. Removing `spec.discovery`, or the `ProviderConfig`, deletes it; the resources already created stay.
 
-The controller checks the workloads every 10 minutes. A `Job` deleted by hand therefore comes back and runs again: delete it to ask for a new pass. A pass skips the objects that have a resource, and creates again a resource that you deleted, unless you [left its object out](#leave-an-object-out).
+The controller checks the workloads every 10 minutes. A `Job` deleted by hand therefore comes back and runs again : delete it to ask for a new pass. A pass skips the objects that have a resource, and creates again a resource that you deleted, unless you [left its object out](#leave-an-object-out).
 
 ## Status
 
@@ -75,7 +75,7 @@ kubectl get providerconfig proxmox-lab -o jsonpath='{.status.conditions[?(@.type
 | `False` | `Failed` | The pass could not run, for example for an unknown name in `resources`. |
 | `False` | `WorkloadUnavailable` | The controller cannot run the workload. It needs `POD_NAME` and the right to read its own pod, which `deploy/controller.yaml` and `kbridge gen` give. |
 
-The condition says nothing about a pod that never starts: check the workload too.
+The condition says nothing about a pod that never starts : check the workload too.
 
 ```bash
 kubectl -n kbridge logs job/kbridge-discover-proxmox-lab
@@ -90,20 +90,20 @@ kubectl get virtualmachines.compute.proxmox.kbridge.io -A -l kbridge.io/discover
 
 Only the objects without a resource are read. Once every object has one, a pass costs the listing calls alone.
 
-Two cases need you:
+Two cases need you :
 
 - Two objects can give the same resource name. The first gets the resource; the log names the second. Write its resource yourself under another name, or leave the object out.
 - A resource whose create was [interrupted](operating.md#interrupted-creates) may be any object without a resource, when the provider assigns the identifiers. The objects of that kind then wait, and the error names the resource. Settle it as that section says; the next pass takes the objects over.
 
 ## Take over a later change
 
-With the default `Alert`, kbridge does not write an external change into the spec: an object changed in the provider after its discovery leaves the resource with `Synced=False`, reason `Drifted`, and `status.atProvider` holds the current values. To accept the change, either edit the spec to match, or let discovery write it again:
+With the default `Alert`, kbridge does not write an external change into the spec : an object changed in the provider after its discovery leaves the resource with `Synced=False`, reason `Drifted`, and `status.atProvider` holds the current values. To accept the change, either edit the spec to match, or let discovery write it again :
 
 1. Check that the resource still has `deletionPolicy: Orphan`. With `Delete`, the next step deletes the external object.
 2. Delete the resource.
 3. In `Continuous` mode, the next pass creates it again with the current values. In `Once` mode, delete the `Job` to ask for a pass.
 
-A resource that comes from Git is different: change it there.
+A resource that comes from Git is different : change it there.
 
 ## Leave an object out
 
@@ -129,14 +129,14 @@ A pass that leaves an object out because of an error logs it, goes on with the o
 
 ## Preview
 
-`kbridge discover` prints the resources as YAML, without creating anything, and works from a workstation:
+`kbridge discover` prints the resources as YAML, without creating anything, and works from a workstation :
 
 ```bash
 ./bin/kbridge discover --descriptors providers --namespace kbridge --kubeconfig ~/.kube/config \
   --provider-config proxmox-lab --target-namespace infra > discovered.yaml
 ```
 
-The file suits a GitOps repository: review it, commit it, and leave `spec.discovery` unset. `--apply` creates the resources instead, and `--apply --watch` does what `Continuous` mode does. The [README](../README.md#kbridge-discover) lists every flag.
+The file suits a GitOps repository : review it, commit it, and leave `spec.discovery` unset. `--apply` creates the resources instead, and `--apply --watch` does what `Continuous` mode does. The [README](../README.md#kbridge-discover) lists every flag.
 
 ## What each provider discovers
 
@@ -144,7 +144,7 @@ The credentials need the right to list the objects, in addition to what the reso
 
 | Resource | Left out | Additional access |
 |---|---|---|
-| `proxmox/virtual-machine` | Templates, LXC containers, and guests without a boot disk on `scsi0` or a network device on `net0`. `state` stays unset, so kbridge never starts or stops the guest. The resource name ends with the guest identifier, such as `web-100`, because two guests can share a name. | None: `VM.Audit` shows the guests. |
+| `proxmox/virtual-machine` | Templates, LXC containers, and guests without a boot disk on `scsi0` or a network device on `net0`. | None : `VM.Audit` shows the guests. |
 | `proxmox/storage` | Types other than `dir` and `nfs`. | None. |
 | `aws/s3-bucket` | Nothing, up to 10,000 buckets. | `s3:ListAllMyBuckets`. The listing goes to `us-east-1`, or to `spec.values.listRegion`. |
 | `cloudflare/r2-bucket` | Jurisdictions other than the default one and `eu`; buckets after the first 1,000 of each. | None. |
@@ -158,12 +158,14 @@ The credentials need the right to list the objects, in addition to what the reso
 | `truenas/dataset` | Pools, volumes and the datasets of the TrueNAS apps. Only the properties that the dataset sets itself are taken over. | None. |
 | `truenas/smb-share` | The share of the user homes. | None. |
 | `truenas/nfs-share`, `truenas/snapshot-task` | Nothing. | None. |
-| Every `sonarr` and `radarr` resource | The settings that the API never returns, such as the API key of an indexer: reference a Secret before the first change. | None. |
+| Every `sonarr` and `radarr` resource | The settings that the API never returns, such as the API key of an indexer : reference a Secret before the first change. | None. |
 | `sonarr/series`, `radarr/movie` | The options of the creation, and the monitoring of each season. | None. |
 | Every `unifi` resource | Objects that UniFi defines itself; objects after the first 200. | None. |
 
-`cloudflare/secrets-store-secret` has no discovery: the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.
+For a discovered Proxmox VE guest, `state` stays unset, so kbridge never starts or stops it. The resource name ends with the guest identifier, such as `web-100`, because two guests can share a name.
 
-Discovery has listed the virtual machines and storages of a real Proxmox VE cluster, the shares of a real TrueNAS system, and the automations, scripts and scenes of a real Home Assistant instance. For the other resources it passed scripted test cases only: preview the result before you turn it on.
+`cloudflare/secrets-store-secret` has no discovery : the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.
+
+Discovery has listed the virtual machines and storages of a real Proxmox VE cluster, the shares of a real TrueNAS system, and the automations, scripts and scenes of a real Home Assistant instance. For the other resources it passed scripted test cases only : preview the result before you turn it on.
 
 To add discovery to a descriptor, see the [descriptor reference](descriptor-reference.md#discovery).
