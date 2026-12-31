@@ -29,6 +29,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     group = "Get started"
     summary = "Create the managed resources of objects that already exist, once or continuously."
   [[params.docs]]
+    file = "writing-a-provider"
+    title = "Writing a provider"
+    group = "Get started"
+    summary = "Describe a new API step by step, and the pitfalls to avoid."
+  [[params.docs]]
     file = "cloudflare-dns"
     title = "Cloudflare DNS records"
     group = "Providers"
@@ -123,11 +128,6 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Contributing"
     group = "Contribute"
     summary = "Build from source, run the checks, change the chart or the site, and release a version."
-  [[params.docs]]
-    file = "writing-a-provider"
-    title = "Writing a provider"
-    group = "Contribute"
-    summary = "Describe a new API step by step, and the pitfalls to avoid."
 
   # The first tab of each resource shows these files for its category: the Secret to create, then the ProviderConfig that names it.
   # doc names the page of docs/ that the panels of the category link to; a resource may name its own.
