@@ -1,0 +1,130 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: import
+spec:
+  resource: holyarrs/import
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create reads the app, tests the import, then starts it from the tested plan
+      operation: create
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: POST, path: /api/v1/migrate/read, body: {"kind": "radarr", "url": "https://radarr.example.internal", "key": "dummy-key", "allow_local_network": true}}
+          respond: {status: 201, body: {"counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "linked": [], "needs_reentry": ["indexer \"Example\": apiKey"], "notes": null, "replaced": [], "skipped": [], "snapshot": {"id": 1, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "radarr", "via": "api", "address": "https://radarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}}}
+        - expect: {method: POST, path: /api/v1/migrate/dry-run, body: {"snapshots": [1], "skip": ["pick_rules", "sources", "downloaders", "naming"], "path_rules": []}}
+          respond: {status: 202, body: {"check_id": "c71efc143c8eb2e34e", "counts": {}, "done": 0, "kind": "dry_run", "now": "", "state": "running", "step": "reading", "total": 0}}
+        - expect: {method: GET, path: /api/v1/migrate/checks/c71efc143c8eb2e34e}
+          respond: {status: 200, body: {"check_id": "c71efc143c8eb2e34e", "counts": {}, "done": 1, "kind": "dry_run", "now": "", "state": "running", "step": "titles", "total": 2}}
+        - expect: {method: GET, path: /api/v1/migrate/checks/c71efc143c8eb2e34e}
+          respond: {status: 200, body: {"check_id": "c71efc143c8eb2e34e", "counts": {"adopt": 1, "already": 1}, "done": 2, "kind": "dry_run", "now": "", "plan_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655", "report": {"dry": true, "apps": ["radarr"], "at": "2026-12-31T15:12:12.874344781Z", "counts": {"adopt": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopt", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}, "state": "done", "step": "titles", "total": 2}}
+        - expect: {method: GET, path: /api/v1/migrate/checks/c71efc143c8eb2e34e}
+          respond: {status: 200, body: {"check_id": "c71efc143c8eb2e34e", "counts": {"adopt": 1, "already": 1}, "done": 2, "kind": "dry_run", "now": "", "plan_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655", "report": {"dry": true, "apps": ["radarr"], "at": "2026-12-31T15:12:12.874344781Z", "counts": {"adopt": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopt", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}, "state": "done", "step": "titles", "total": 2}}
+        - expect: {method: POST, path: /api/v1/migrate/moves, body: {"snapshots": [1], "skip": ["pick_rules", "sources", "downloaders", "naming"], "path_rules": [], "plan_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}}
+          respond: {status: 202, body: {"job_id": 61, "move": {"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "queued", "job_id": 61}}}
+        - expect: {method: GET, path: /api/v1/migrate/moves/1}
+          respond: {status: 200, body: {"move": {"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "running", "job_id": 61}, "progress": 0.5, "progress_note": "1 of 2 imported"}}
+        - expect: {method: GET, path: /api/v1/migrate/moves/1}
+          respond: {status: 200, body: {"move": {"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "done", "job_id": 61, "finished_at": "2026-12-31T15:23:20.232287387Z", "report": {"move": 1, "dry": false, "apps": ["radarr"], "at": "2026-12-31T15:12:18.780316659Z", "counts": {"adopted": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopted", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}}, "progress": 1, "progress_note": "2 of 2 imported"}}
+      want: {id: "radarr@https://radarr.example.internal"}
+
+    - name: create reports a key that the app refuses
+      operation: create
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: POST, path: /api/v1/migrate/read}
+          respond: {status: 422, body: {"error": "the app refused the key or password"}}
+      want: {error: the app refused the key or password}
+
+    - name: create reports a plan that changed since its test
+      operation: create
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: POST, path: /api/v1/migrate/read}
+          respond: {status: 201, body: {"counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "linked": [], "needs_reentry": ["indexer \"Example\": apiKey"], "notes": null, "replaced": [], "skipped": [], "snapshot": {"id": 1, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "radarr", "via": "api", "address": "https://radarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}}}
+        - expect: {method: POST, path: /api/v1/migrate/dry-run}
+          respond: {status: 202, body: {"check_id": "c71efc143c8eb2e34e", "counts": {}, "done": 0, "kind": "dry_run", "now": "", "state": "running", "step": "reading", "total": 0}}
+        - expect: {method: GET, path: /api/v1/migrate/checks/c71efc143c8eb2e34e}
+          respond: {status: 200, body: {"check_id": "c71efc143c8eb2e34e", "counts": {"adopt": 1, "already": 1}, "done": 2, "kind": "dry_run", "now": "", "plan_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655", "report": {"dry": true, "apps": ["radarr"], "at": "2026-12-31T15:12:12.874344781Z", "counts": {"adopt": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopt", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}, "state": "done", "step": "titles", "total": 2}}
+        - expect: {method: GET, path: /api/v1/migrate/checks/c71efc143c8eb2e34e}
+          respond: {status: 200, body: {"check_id": "c71efc143c8eb2e34e", "counts": {"adopt": 1, "already": 1}, "done": 2, "kind": "dry_run", "now": "", "plan_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655", "report": {"dry": true, "apps": ["radarr"], "at": "2026-12-31T15:12:12.874344781Z", "counts": {"adopt": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopt", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}, "state": "done", "step": "titles", "total": 2}}
+        - expect: {method: POST, path: /api/v1/migrate/moves}
+          respond: {status: 409, body: {"error": "the plan changed since its dry run; dry run again"}}
+      want: {error: the plan changed since its dry run; dry run again}
+
+    - name: create reports an import that failed
+      operation: create
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: POST, path: /api/v1/migrate/read}
+          respond: {status: 201, body: {"counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "linked": [], "needs_reentry": ["indexer \"Example\": apiKey"], "notes": null, "replaced": [], "skipped": [], "snapshot": {"id": 1, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "radarr", "via": "api", "address": "https://radarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}}}
+        - expect: {method: POST, path: /api/v1/migrate/dry-run}
+          respond: {status: 202, body: {"check_id": "c71efc143c8eb2e34e", "counts": {}, "done": 0, "kind": "dry_run", "now": "", "state": "running", "step": "reading", "total": 0}}
+        - expect: {method: GET, path: /api/v1/migrate/checks/c71efc143c8eb2e34e}
+          respond: {status: 200, body: {"check_id": "c71efc143c8eb2e34e", "counts": {"adopt": 1, "already": 1}, "done": 2, "kind": "dry_run", "now": "", "plan_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655", "report": {"dry": true, "apps": ["radarr"], "at": "2026-12-31T15:12:12.874344781Z", "counts": {"adopt": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopt", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}, "state": "done", "step": "titles", "total": 2}}
+        - expect: {method: GET, path: /api/v1/migrate/checks/c71efc143c8eb2e34e}
+          respond: {status: 200, body: {"check_id": "c71efc143c8eb2e34e", "counts": {"adopt": 1, "already": 1}, "done": 2, "kind": "dry_run", "now": "", "plan_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655", "report": {"dry": true, "apps": ["radarr"], "at": "2026-12-31T15:12:12.874344781Z", "counts": {"adopt": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopt", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}, "state": "done", "step": "titles", "total": 2}}
+        - expect: {method: POST, path: /api/v1/migrate/moves}
+          respond: {status: 202, body: {"job_id": 61, "move": {"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "queued", "job_id": 61}}}
+        - expect: {method: GET, path: /api/v1/migrate/moves/1}
+          respond: {status: 200, body: {"move": {"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "failed", "job_id": 61}, "progress": 0.5, "progress_note": "1 of 2 imported"}}
+      want: {error: "the import failed: 1 of 2 imported"}
+
+    - name: read finds the finished import that holds a read of the app
+      operation: read
+      id: "radarr@https://radarr.example.internal"
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/migrate/snapshots}
+          respond: {status: 200, body: {"snapshots": [{"id": 1, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "radarr", "via": "api", "address": "https://radarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}, {"id": 2, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "sonarr", "via": "api", "address": "https://sonarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}]}}
+        - expect: {method: GET, path: /api/v1/migrate/moves}
+          respond: {status: 200, body: {"moves": [{"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "done", "job_id": 61, "finished_at": "2026-12-31T15:23:20.232287387Z", "report": {"move": 1, "dry": false, "apps": ["radarr"], "at": "2026-12-31T15:12:18.780316659Z", "counts": {"adopted": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopted", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}}]}}
+      want:
+        observed: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+
+    - name: read gives the groups that the import left out
+      operation: read
+      id: "radarr@https://radarr.example.internal"
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["naming", "pick_rules"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/migrate/snapshots}
+          respond: {status: 200, body: {"snapshots": [{"id": 1, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "radarr", "via": "api", "address": "https://radarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}, {"id": 2, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "sonarr", "via": "api", "address": "https://sonarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}]}}
+        - expect: {method: GET, path: /api/v1/migrate/moves}
+          respond: {status: 200, body: {"moves": [{"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "done", "job_id": 61, "finished_at": "2026-12-31T15:23:20.232287387Z", "report": {"move": 1, "dry": false, "apps": ["radarr"], "at": "2026-12-31T15:12:18.780316659Z", "counts": {"adopted": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopted", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}}]}}
+      want:
+        observed: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["naming", "pick_rules", "sources", "downloaders"]}
+
+    - name: read finds nothing when the imports hold another app only
+      operation: read
+      id: "radarr@https://radarr.example.internal"
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/migrate/snapshots}
+          respond: {status: 200, body: {"snapshots": [{"id": 1, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "radarr", "via": "api", "address": "https://radarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}, {"id": 2, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "sonarr", "via": "api", "address": "https://sonarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}]}}
+        - expect: {method: GET, path: /api/v1/migrate/moves}
+          respond: {status: 200, body: {"moves": [{"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [2], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "done", "job_id": 61, "finished_at": "2026-12-31T15:23:20.232287387Z", "report": {"move": 1, "dry": false, "apps": ["radarr"], "at": "2026-12-31T15:12:18.780316659Z", "counts": {"adopted": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopted", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}}]}}
+      want: {absent: true}
+
+    - name: read finds nothing when the import was undone
+      operation: read
+      id: "radarr@https://radarr.example.internal"
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/migrate/snapshots}
+          respond: {status: 200, body: {"snapshots": [{"id": 1, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "radarr", "via": "api", "address": "https://radarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}, {"id": 2, "created_at": "2026-12-31T15:02:09Z", "owner_id": 1, "kind": "sonarr", "via": "api", "address": "https://sonarr.example.internal", "app_version": "6.4.4.10685", "counts": {"folders": 3, "indexers": 2, "quality_profiles": 5, "titles": 268}, "size": 59327}]}}
+        - expect: {method: GET, path: /api/v1/migrate/moves}
+          respond: {status: 200, body: {"moves": [{"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "undone", "job_id": 61, "finished_at": "2026-12-31T15:23:20.232287387Z", "report": {"move": 1, "dry": false, "apps": ["radarr"], "at": "2026-12-31T15:12:18.780316659Z", "counts": {"adopted": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopted", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}, "undone_at": "2026-12-31T16:00:00Z"}]}}
+      want: {absent: true}
+
+    - name: delete leaves what the import added
+      operation: delete
+      id: "radarr@https://radarr.example.internal"
+      spec: {"kind": "radarr", "url": "https://radarr.example.internal", "allowLocalNetwork": true, "skip": ["pick_rules", "sources", "downloaders", "naming"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/migrate/moves}
+          respond: {status: 200, body: {"moves": [{"id": 1, "created_at": "2026-12-31T15:12:18Z", "owner_id": 1, "snapshots": [1], "choices": {"path_rules": [], "skip": ["pick_rules", "sources", "downloaders", "naming"], "approved_hash": "1f58948ed1fb0dd97cf45607d1ca41a3734f0449e9d03fc60c66bb9d6a298655"}, "state": "done", "job_id": 61, "finished_at": "2026-12-31T15:23:20.232287387Z", "report": {"move": 1, "dry": false, "apps": ["radarr"], "at": "2026-12-31T15:12:18.780316659Z", "counts": {"adopted": 1, "already": 1}, "lines": [{"group": "folders", "key": "folder:/movies", "name": "movies", "result": "already", "detail": "already a Library folder"}, {"group": "titles", "key": "title:movie:tmdb:603", "name": "The Matrix (1999)", "result": "adopted", "detail": "uses the folder /movies/The Matrix (1999) where it is; no file is moved or renamed"}], "needs_input": [], "notes": [], "next": [], "not_moved": []}}]}}
+      want: {}

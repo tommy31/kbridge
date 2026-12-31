@@ -1959,6 +1959,166 @@ metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: holyarrs
+    kbridge.io/resource: import
+  name: imports.migrate.holyarrs.kbridge.io
+spec:
+  group: migrate.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Import
+    listKind: ImportList
+    plural: imports
+    singular: import
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowLocalNetwork:
+                    type: boolean
+                  apiKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  kind:
+                    enum:
+                    - radarr
+                    - sonarr
+                    type: string
+                  pathRules:
+                    items:
+                      properties:
+                        from:
+                          minLength: 1
+                          type: string
+                        to:
+                          minLength: 1
+                          type: string
+                      required:
+                      - from
+                      - to
+                      type: object
+                    maxItems: 100
+                    type: array
+                  skip:
+                    items:
+                      enum:
+                      - folders
+                      - pick_rules
+                      - sources
+                      - titles
+                      - never_add
+                      - outside_lists
+                      - collections
+                      - downloaders
+                      - turned_down
+                      - naming
+                      - subtitles
+                      - people
+                      - wishlist
+                      - alerts
+                      type: string
+                    maxItems: 14
+                    type: array
+                    x-kubernetes-list-type: set
+                  url:
+                    maxLength: 2048
+                    pattern: ^https?://[^/?#@]+(/[^?#]*[^/?#])?$
+                    type: string
+                required:
+                - kind
+                - url
+                type: object
+                x-kubernetes-validations:
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+                - message: url is immutable
+                  rule: has(oldSelf.url) == has(self.url) && (!has(self.url) || self.url
+                    == oldSelf.url)
+                - message: allowLocalNetwork is immutable
+                  rule: has(oldSelf.allowLocalNetwork) == has(self.allowLocalNetwork)
+                    && (!has(self.allowLocalNetwork) || self.allowLocalNetwork ==
+                    oldSelf.allowLocalNetwork)
+                - message: skip is immutable
+                  rule: has(oldSelf.skip) == has(self.skip) && (!has(self.skip) ||
+                    self.skip == oldSelf.skip)
+                - message: pathRules is immutable
+                  rule: has(oldSelf.pathRules) == has(self.pathRules) && (!has(self.pathRules)
+                    || self.pathRules == oldSelf.pathRules)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
     kbridge.io/resource: import-folder-config
   name: importfolderconfigs.config.holyarrs.kbridge.io
 spec:
@@ -14537,6 +14697,30 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - migrate.holyarrs.kbridge.io
+  resources:
+  - imports
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - migrate.holyarrs.kbridge.io
+  resources:
+  - imports/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - migrate.holyarrs.kbridge.io
+  resources:
+  - imports/finalizers
+  verbs:
+  - update
+- apiGroups:
   - network.unifi.kbridge.io
   resources:
   - networks
@@ -14920,6 +15104,7 @@ rules:
   - fileconfigs.config.holyarrs.kbridge.io
   - followedgroups.integration.holyarrs.kbridge.io
   - healthconfigs.config.holyarrs.kbridge.io
+  - imports.migrate.holyarrs.kbridge.io
   - importfolderconfigs.config.holyarrs.kbridge.io
   - ipcheckconfigs.config.holyarrs.kbridge.io
   - libraryfolders.library.holyarrs.kbridge.io

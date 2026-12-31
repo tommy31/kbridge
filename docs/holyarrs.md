@@ -123,6 +123,7 @@ Four API groups hold the kinds : `library`, `integration`, `profile` and `config
 | `PickRuleSet` | [`pick-rules.yaml`](../providers/holyarrs/pick-rules.yaml) | Quality Rules, which the API calls Pick rules. See [Quality Rules](#quality-rules). |
 | `OwnTrait` | [`own-trait.yaml`](../providers/holyarrs/own-trait.yaml) | A trait of your own, which the Quality Rules give points to, demand or refuse. See [Other objects](#other-objects). |
 | `OutsideList` | [`outside-list.yaml`](../providers/holyarrs/outside-list.yaml) | A list of TMDB, Trakt or MDBList whose titles HolyArrs adds, or asks for, by itself. |
+| `Import` | [`import.yaml`](../providers/holyarrs/import.yaml) | The import of what Radarr or Sonarr holds, made once. See [Import from Radarr and Sonarr](#import-from-radarr-and-sonarr). |
 | `FollowedGroup` | [`followed-group.yaml`](../providers/holyarrs/followed-group.yaml) | A release group whose new releases HolyArrs lists, and downloads at once when asked to. |
 | `StorageGroup` | [`storage-group.yaml`](../providers/holyarrs/storage-group.yaml) | Library folders among which HolyArrs chooses where a new title goes. |
 | `NamingConfig` and 29 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
@@ -250,6 +251,29 @@ spec:
 - A Trakt list needs the client id of Trakt, and a private MDBList list its key : `MetadataConfig` holds both.
 
 Not managed : the choices of seasons and of 4K of an Outside list, and the order of the storage groups, which their `priority` gives.
+
+## Import from Radarr and Sonarr
+
+An `Import` brings what an old app holds into HolyArrs, once : its titles with the folder they are in, the releases turned down and the never-add list. HolyArrs only reads the old app, and it never moves, renames or deletes a media file.
+
+```yaml
+forProvider:
+  kind: radarr
+  url: http://radarr.web.svc.cluster.local:7878
+  allowLocalNetwork: true
+  apiKeySecretRef: {name: old-apps, key: radarr-api-key}
+  skip: [pick_rules, sources, downloaders, naming]
+```
+
+- **One resource for each old app**, named by `kind` and `url`. `kind` is `radarr` or `sonarr`.
+- **kbridge reads the app, tests the import, then starts it** from the plan that the test answered, and waits for its end : up to ten minutes for the test and thirty for the import. A library of 350 titles took eleven minutes.
+- **`skip` leaves groups out** : `folders`, `pick_rules`, `sources`, `titles`, `never_add`, `outside_lists`, `collections`, `downloaders`, `turned_down`, `naming`, `subtitles`, `people`, `wishlist` and `alerts`. Leave out those that other resources manage, so that the import does not make a second copy.
+- **A title takes the Quality Rules named like its quality profile** in the old app, so create the `PickRuleSet` and the `LibraryFolder` first. `pathRules` says where a folder of the old app is in HolyArrs when the paths differ.
+- **An import cannot change** : every field is immutable. A new resource imports again and adds only what is new.
+- **Deleting the resource leaves what the import added.** Undoing an import is done in HolyArrs, under **Settings > Import from Old Apps**, and removes its titles from the library.
+- The import exists once HolyArrs lists a finished one that holds a read of the app. An import undone there is made again at the next sync.
+- HolyArrs keeps the API key only until the import ends. An import that needs a choice for a person is refused : HolyArrs lists it under **Needs a choice**.
+- The import turns **Rename on import** off for the kind of the old app, even when `naming` is left out.
 
 ## Library folders
 
