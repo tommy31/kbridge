@@ -161,6 +161,8 @@ Retries :
 
 Requests of one `ProviderConfig` share the rate limit of the provider descriptor. Separate accounts therefore get separate budgets.
 
+The controller sets no client-side limit on its requests to the Kubernetes API. API Priority and Fairness paces them on the server.
+
 ## Events
 
 kbridge records an event on the resource for each action on its external object. Events name fields, never their values.

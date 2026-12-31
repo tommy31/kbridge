@@ -18,7 +18,7 @@ type Params struct {
 	Workers   int      `json:"workers"`
 	RPS       float64  `json:"rps"`
 	Burst     int      `json:"burst"`
-	// KubeQPS and KubeBurst are the client-side limit of the controller on Kubernetes requests; 0 keeps the limit of envtest.
+	// KubeQPS and KubeBurst are the client-side limit of the controller on Kubernetes requests; 0 sets none, as the run command does.
 	KubeQPS       float64 `json:"kubeQPS"`
 	KubeBurst     int     `json:"kubeBurst"`
 	DriftInterval string  `json:"driftInterval"`

@@ -23,7 +23,7 @@ var (
 	flagRPS           = flag.Float64("rps", 10, "provider rate limit in requests per second, per ProviderConfig")
 	flagBurst         = flag.Int("burst", 20, "provider rate limit burst")
 	flagDriftInterval = flag.Duration("drift-interval", MinDriftInterval, "spec.drift.interval of the Item resource, at least 30s")
-	flagKubeQPS       = flag.Float64("kube-qps", 0, "client-side limit of the controller on Kubernetes requests per second; 0 keeps the limit of envtest")
+	flagKubeQPS       = flag.Float64("kube-qps", 0, "client-side limit of the controller on Kubernetes requests per second; 0 sets none, as the run command does")
 	flagKubeBurst     = flag.Int("kube-burst", 0, "burst of the client-side limit on Kubernetes requests; used with -kube-qps")
 	flagLatency       = flag.Duration("latency", 0, "artificial latency of each fake API request")
 	flagQuota         = flag.Int("quota", 5, "fake API requests per second above which it answers 429, in the throttle scenario")

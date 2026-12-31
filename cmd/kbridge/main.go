@@ -504,7 +504,19 @@ func report(ctx context.Context, logger *slog.Logger, stdout io.Writer, o discov
 }
 
 // restConfig never reads a kubeconfig the operator did not name: without one, only the in-cluster configuration applies.
+// The client-side rate limit is off, because its default of 5 requests per second for each kind caps the
+// reconciliations far below what the providers allow: API Priority and Fairness paces the requests on the server.
 func restConfig(kubeconfig string) (*rest.Config, error) {
+	cfg, err := loadRestConfig(kubeconfig)
+	if err != nil {
+		return nil, err
+	}
+	cfg.QPS = -1
+	return cfg, nil
+}
+
+// loadRestConfig reads the kubeconfig the operator named, or the in-cluster configuration without one.
+func loadRestConfig(kubeconfig string) (*rest.Config, error) {
 	if kubeconfig != "" {
 		return clientcmd.BuildConfigFromFlags("", kubeconfig)
 	}

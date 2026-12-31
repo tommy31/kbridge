@@ -177,7 +177,9 @@ func (h *harness) startController() error {
 	}
 	crmetrics.Registry = prometheus.NewRegistry()
 	mcfg := rest.CopyConfig(h.cfg)
-	// The limit of envtest is far above the one a cluster install gets, which hides the cost of Kubernetes requests.
+	// The controller runs without a client-side limit, as the run command sets it; -kube-qps brings one back to
+	// measure what it costs.
+	mcfg.QPS = -1
 	if h.p.kubeQPS > 0 {
 		mcfg.QPS, mcfg.Burst = float32(h.p.kubeQPS), h.p.kubeBurst
 	}
