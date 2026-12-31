@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 
 	"kbridge/internal/api"
 	"kbridge/internal/engine"
@@ -121,28 +122,55 @@ type lookup struct {
 	taken  map[string]bool
 }
 
-// checkAdoptable refuses an adopt annotation that cannot identify an object of the spec.
-func (r *Reconciler) checkAdoptable(p *pass, fields []string) error {
+// adoptionLookup runs the adopt lookup when the annotation asks for it and no object is known yet. It reports whether
+// the lookup found nothing: the adopt annotation gives a way to look the object up without its identifier, and when
+// that lookup finds nothing, an interrupted create left no object behind.
+func (r *Reconciler) adoptionLookup(ctx context.Context, p *pass) (lookupEmpty bool, err error) {
+	if _, asked := p.m.adoptFields(); !asked || p.call.Vars.ID != "" || p.obs.Exists {
+		return false, nil
+	}
+	if err := r.adoptExisting(ctx, p); err != nil {
+		return false, err
+	}
+	return p.call.Vars.ID == "", nil
+}
+
+// checkAdoptable refuses an adopt annotation that cannot identify an object of the spec: it names no field, the kind
+// cannot list its objects, or it names a field that the spec does not set.
+func checkAdoptable(key string, listable bool, fields []string, spec map[string]any) error {
 	switch {
 	case len(fields) == 0:
 		return permanent(reasonAdoption, "%s names no field of spec.forProvider", api.AnnotationAdopt)
-	case r.resource.Spec.Discovery == nil:
+	case !listable:
 		return permanent(reasonAdoption, "%s cannot list its external objects, so %s cannot find one; set %s to the identifier",
-			r.resource.Key(), api.AnnotationAdopt, api.AnnotationExternalName)
+			key, api.AnnotationAdopt, api.AnnotationExternalName)
 	}
 	for _, f := range fields {
-		if _, set := p.call.Vars.Spec[f]; !set {
+		if _, set := spec[f]; !set {
 			return permanent(reasonAdoption, "%s names %q, which spec.forProvider does not set", api.AnnotationAdopt, f)
 		}
 	}
 	return nil
 }
 
+// pickAdoptable returns the identifier of the one object that matches, or "" when none does. Several matches are
+// refused, since kbridge would have to guess which one to adopt.
+func pickAdoptable(ids, fields []string) (string, error) {
+	switch len(ids) {
+	case 0:
+		return "", nil
+	case 1:
+		return ids[0], nil
+	}
+	return "", permanent(reasonAdoption, "%d external objects have the same %s (%s); set %s to the identifier of one",
+		len(ids), strings.Join(fields, ", "), strings.Join(ids, ", "), api.AnnotationExternalName)
+}
+
 // findExisting returns the identifier of the only external object whose identity fields equal those of the spec,
 // or "" when there is none. It refuses a guess: several such objects, or one that another resource manages, is an error.
 func (r *Reconciler) findExisting(ctx context.Context, p *pass) (string, error) {
 	fields, _ := p.m.adoptFields()
-	if err := r.checkAdoptable(p, fields); err != nil {
+	if err := checkAdoptable(r.resource.Key(), r.resource.Spec.Discovery != nil, fields, p.call.Vars.Spec); err != nil {
 		return "", err
 	}
 	taken, err := r.managedElsewhere(ctx, p.m, fields)
@@ -160,14 +188,7 @@ func (r *Reconciler) findExisting(ctx context.Context, p *pass) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	switch len(ids) {
-	case 0:
-		return "", nil
-	case 1:
-		return ids[0], nil
-	}
-	return "", permanent(reasonAdoption, "%d external objects have the same %s (%s); set %s to the identifier of one",
-		len(ids), strings.Join(fields, ", "), strings.Join(ids, ", "), api.AnnotationExternalName)
+	return pickAdoptable(ids, fields)
 }
 
 // matchListed returns the identifiers of the listed objects that match the spec. A listing that fails stops the lookup,
@@ -194,18 +215,42 @@ func (r *Reconciler) matchListed(ctx context.Context, lk *lookup, listed []engin
 	return ids, nil
 }
 
+// matchStep is how an adoption lookup treats one listed object.
+type matchStep string
+
+const (
+	// matchSkip rejects the object by its remembered reading, which is trusted for adoptionTTL.
+	matchSkip matchStep = "Skip"
+	// matchConfirm reads a remembered match again before it is taken.
+	matchConfirm matchStep = "Confirm"
+	// matchRead reads the object, since the index holds no fresh reading of it.
+	matchRead matchStep = "Read"
+)
+
+// decideMatch chooses how a lookup treats a listed object. The rules, in order:
+//   - a fresh reading that does not identify the spec is skipped, since a non-match is trusted for adoptionTTL;
+//   - a fresh reading that identifies the spec is confirmed by a read, since the object may have changed since;
+//   - any object without a fresh reading is read.
+func decideMatch(fresh bool, rd reading, spec map[string]any, fields []string) matchStep {
+	switch {
+	case !fresh:
+		return matchRead
+	case rd.identifies(spec, fields):
+		return matchConfirm
+	}
+	return matchSkip
+}
+
 // matchOne returns the identifier of a listed object whose identity fields equal those of the spec, or "" otherwise.
 // A reading that the index holds is reused, and a match taken from it is confirmed by a read.
 func (r *Reconciler) matchOne(ctx context.Context, lk *lookup, l engine.Listed) (string, error) {
 	key := indexKey{providerConfig: lk.p.m.providerConfigRef(), id: l.ID}
 	spec, now := lk.p.call.Vars.Spec, time.Now()
 	rd, fresh := r.adoptions.get(key, now)
-	switch {
-	case fresh && !rd.identifies(spec, lk.fields):
-		// A remembered non-match is trusted until adoptionTTL. The identity fields of an unmanaged object that change
-		// outside kbridge within that window are seen late, a window that already existed between the lookup and the create.
+	switch decideMatch(fresh, rd, spec, lk.fields) {
+	case matchSkip:
 		return "", nil
-	case fresh:
+	case matchConfirm:
 		// The object may have changed since it was read, so a remembered match is read again before it is taken.
 		confirmed, err := r.read(ctx, lk.p.call, l)
 		if err != nil {
@@ -254,6 +299,23 @@ func (r *Reconciler) adoptExisting(ctx context.Context, p *pass) error {
 	return err
 }
 
+// adopt only takes over an object this resource started creating, so that kbridge never deletes one it did not create.
+func (r *Reconciler) adopt(ctx context.Context, m managed, call engine.Call) (string, error) {
+	if !m.createPending() {
+		return "", permanent("AlreadyExists",
+			"an external object already exists for this spec; set the %s annotation to adopt it", api.AnnotationExternalName)
+	}
+	id, err := engine.ExternalName(ctx, call)
+	if err != nil {
+		return "", err
+	}
+	if err := r.annotate(ctx, m, map[string]*string{api.AnnotationExternalName: &id, api.AnnotationCreatePending: nil}); err != nil {
+		return "", err
+	}
+	r.normalEvent(m.obj, "Adopted", "Adopt", fmt.Sprintf("adopted external object %s, which an interrupted create left", id))
+	return id, nil
+}
+
 // sameFields reports whether two forProvider maps agree on every listed field.
 func sameFields(a, b map[string]any, fields []string) bool {
 	for _, f := range fields {
@@ -262,6 +324,46 @@ func sameFields(a, b map[string]any, fields []string) bool {
 		}
 	}
 	return true
+}
+
+// claim is what a managed resource says about the external object it manages. spec is nil when it cannot be read.
+type claim struct {
+	key            types.NamespacedName
+	providerConfig string
+	externalName   string
+	spec           map[string]any
+}
+
+// claimOf reads the claim of a managed resource. A forProvider that cannot be read leaves the spec nil.
+func claimOf(m managed) claim {
+	spec, _ := m.forProvider()
+	return claim{key: m.key(), providerConfig: m.providerConfigRef(), externalName: m.externalName(), spec: spec}
+}
+
+// adoptionClaim is how another managed resource bears on the adoption of an external object.
+type adoptionClaim string
+
+const (
+	// claimIgnored means the other resource is the same one, is in another ProviderConfig, or records no identifier.
+	claimIgnored adoptionClaim = "Ignored"
+	// claimTaken means the other resource manages an object that the adoption lookup must not read.
+	claimTaken adoptionClaim = "Taken"
+	// claimConflict means the other resource manages an object with the identity fields of the adopting one.
+	claimConflict adoptionClaim = "Conflict"
+)
+
+// judgeClaim classifies the claim of another managed resource against the adopting one. The rules, in order:
+//   - the resource itself, a resource in another ProviderConfig, and one that records no identifier are ignored;
+//   - a resource whose spec has the identity fields of the adopting one is a conflict, since two resources must not manage one object;
+//   - any other resource takes its object out of the lookup.
+func judgeClaim(self, other claim, fields []string) adoptionClaim {
+	switch {
+	case other.key == self.key, other.externalName == "", other.providerConfig != self.providerConfig:
+		return claimIgnored
+	case other.spec != nil && sameFields(other.spec, self.spec, fields):
+		return claimConflict
+	}
+	return claimTaken
 }
 
 // managedElsewhere returns the external objects that the other resources of the same ProviderConfig manage.
@@ -276,18 +378,16 @@ func (r *Reconciler) managedElsewhere(ctx context.Context, m managed, fields []s
 	if err != nil {
 		return nil, err
 	}
+	self := claim{key: m.key(), providerConfig: m.providerConfigRef(), externalName: m.externalName(), spec: spec}
 	taken := map[string]bool{}
 	for i := range list.Items {
-		other := managed{obj: &list.Items[i]}
-		id := other.externalName()
-		if other.key() == m.key() || id == "" || other.providerConfigRef() != m.providerConfigRef() {
-			continue
+		other := claimOf(managed{obj: &list.Items[i]})
+		switch judgeClaim(self, other, fields) {
+		case claimConflict:
+			return nil, permanent(reasonAdoption, "external object %s is already managed by %s", other.externalName, other.key)
+		case claimTaken:
+			taken[other.externalName] = true
 		}
-		// A spec that cannot be read identifies nothing, so it cannot claim the same object.
-		if theirs, err := other.forProvider(); err == nil && sameFields(theirs, spec, fields) {
-			return nil, permanent(reasonAdoption, "external object %s is already managed by %s", id, other.key())
-		}
-		taken[id] = true
 	}
 	return taken, nil
 }

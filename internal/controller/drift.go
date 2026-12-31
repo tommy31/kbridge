@@ -1,11 +1,16 @@
 package controller
 
 import (
+	"context"
+	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+
+	"kbridge/internal/descriptor"
 )
 
 // driftTracker counts drift by group and kind only: object names would make the metric labels unbounded.
@@ -51,4 +56,37 @@ func (d *driftTracker) mark(gk schema.GroupKind, key types.NamespacedName, drift
 		delete(set, key)
 	}
 	d.drifted.WithLabelValues(gk.Group, gk.Kind).Set(float64(len(set)))
+}
+
+// driftReport describes one drift to report. An external deletion has no fields.
+type driftReport struct {
+	policy descriptor.DriftPolicy
+	reason string
+	fields []string
+}
+
+// changedOutside words the message so that it reads the same for one field or several.
+func changedOutside(fields []string) string {
+	return "changed outside kbridge: " + strings.Join(fields, ", ")
+}
+
+// note returns the event message of the drift: what happened, then the policy applied.
+func (d driftReport) note() string {
+	what := changedOutside(d.fields)
+	if d.reason == "ExternallyDeleted" {
+		what = "deleted outside kbridge"
+	}
+	return what + "; drift policy " + string(d.policy)
+}
+
+// reportDrift names fields, never their values, which may be sensitive; the Ignore policy reports nothing.
+func (r *Reconciler) reportDrift(ctx context.Context, m managed, d driftReport) {
+	if d.policy == descriptor.DriftIgnore {
+		return
+	}
+	gk := r.gvk.GroupKind()
+	r.drift.detected.WithLabelValues(gk.Group, gk.Kind, string(d.policy)).Inc()
+	r.warningEvent(m.obj, d.reason, "DetectDrift", d.note())
+	slog.WarnContext(ctx, "drift detected", "group", gk.Group, "kind", gk.Kind, "namespace", m.obj.GetNamespace(),
+		"name", m.obj.GetName(), "reason", d.reason, "fields", d.fields, "policy", string(d.policy))
 }
