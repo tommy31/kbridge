@@ -21,6 +21,7 @@ var setupPages = map[string][]string{
 	"helm.md":                     {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
 	"sonarr.md":                   {"secret-sonarr.sh", "providerconfig-sonarr.yaml"},
 	"radarr.md":                   {"secret-radarr.sh", "providerconfig-radarr.yaml"},
+	"holyarrs.md":                 {"secret-holyarrs.sh", "providerconfig-holyarrs.yaml"},
 	"operating.md":                {"secret-aws.sh", "providerconfig-aws.yaml", "secret-proxmox.sh"},
 }
 

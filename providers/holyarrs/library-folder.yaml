@@ -1,0 +1,79 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: library-folder
+spec:
+  provider: holyarrs
+  crd:
+    group: library.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: LibraryFolder
+    # The API changes neither the path nor the kind of a folder.
+    immutable: [path, kind]
+    schema:
+      type: object
+      required: [path, kind]
+      properties:
+        # A folder that exists in the application. It is used once, and cannot sit inside or around another Library folder.
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          pattern: '^/'
+        kind:
+          type: string
+          enum: [movie, show, music]
+        # Name shown in the application.
+        label:
+          type: string
+          maxLength: 255
+  # The API names a folder by a number that a new installation assigns again, so the path identifies it.
+  params:
+    folder: string(steps.list.body.library_folders.filter(f, f.path == spec.path)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /library-folders
+      # The API has no call that reads one folder.
+      observe: >-
+        steps.list.body.library_folders.filter(f, f.path == spec.path)
+          .map(f, dyn({"path": f.path, "kind": f.kind, "label": f.label}))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /library-folders
+          body: '{"path": spec.path, "kind": spec.kind, ?"label": spec.?label}'
+      id: spec.path
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /library-folders
+        - method: PUT
+          path: /library-folders/{folder}
+          body: '{"label": spec.label}'
+    # Deleting a Library folder removes it from the settings and leaves its files.
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /library-folders
+        - method: DELETE
+          path: /library-folders/{folder}
+          when: steps.list.body.library_folders.exists(f, f.path == spec.path)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /library-folders
+    items: 'steps.list.body.library_folders.map(f, {"path": f.path})'
+    forProvider: >-
+      {
+        "path": observed.path,
+        "kind": observed.kind,
+        ?"label": observed.label != "" ? optional.of(observed.label) : optional.none()
+      }
+    name: 'spec.path.split("/").filter(p, p != "").join("-")'

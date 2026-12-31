@@ -28,6 +28,7 @@ The example manages a Cloudflare DNS record. Every provider follows the same ste
 | TrueNAS | `truenas` | [TrueNAS](truenas.md#setup) |
 | Sonarr | `sonarr` | [Sonarr](sonarr.md#setup) |
 | Radarr | `radarr` | [Radarr](radarr.md#setup) |
+| HolyArrs | `holyarrs` | [HolyArrs](holyarrs.md#setup) |
 
 ### 2. Install the chart
 
@@ -158,7 +159,7 @@ kubectl -n web describe records.dns.cloudflare.kbridge.io www
 
 ### Setup of each provider
 
-Each page has the same steps with its own Secret, `ProviderConfig` and first resource : [Cloudflare DNS](cloudflare-dns.md#setup), [Cloudflare R2](cloudflare-r2.md#setup), [Cloudflare Secrets Store](cloudflare-secrets-store.md#setup), [Proxmox VE](proxmox-vm.md#setup), [UniFi DNS](unifi-dns.md#setup), [UniFi networks and firewall](unifi-network.md#setup), [Home Assistant](home-assistant.md#setup), [TrueNAS](truenas.md#setup), [Sonarr](sonarr.md#setup), [Radarr](radarr.md#setup) and [AWS S3](operating.md#aws-setup).
+Each page has the same steps with its own Secret, `ProviderConfig` and first resource : [Cloudflare DNS](cloudflare-dns.md#setup), [Cloudflare R2](cloudflare-r2.md#setup), [Cloudflare Secrets Store](cloudflare-secrets-store.md#setup), [Proxmox VE](proxmox-vm.md#setup), [UniFi DNS](unifi-dns.md#setup), [UniFi networks and firewall](unifi-network.md#setup), [Home Assistant](home-assistant.md#setup), [TrueNAS](truenas.md#setup), [Sonarr](sonarr.md#setup), [Radarr](radarr.md#setup), [HolyArrs](holyarrs.md#setup) and [AWS S3](operating.md#aws-setup).
 
 ## Upgrading
 

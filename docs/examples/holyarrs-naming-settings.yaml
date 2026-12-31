@@ -1,0 +1,15 @@
+# These settings exist once: the first sync takes them over, and the fields left out keep their value.
+# Deleting the resource leaves them as they are.
+apiVersion: settings.holyarrs.kbridge.io/v1alpha1
+kind: NamingSettings
+metadata:
+  name: naming
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    renameOnImport: true
+    filePattern: "{title} ({year}) {quality}"
+    folderPattern: "{title} ({year})"
+    seasonFolders: true
+    episodePattern: "{title} - {episode} - {episode_title} {quality}"

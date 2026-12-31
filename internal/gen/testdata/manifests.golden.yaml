@@ -680,6 +680,303 @@ kind: CustomResourceDefinition
 metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: library-folder
+  name: libraryfolders.library.holyarrs.kbridge.io
+spec:
+  group: library.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: LibraryFolder
+    listKind: LibraryFolderList
+    plural: libraryfolders
+    singular: libraryfolder
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  kind:
+                    enum:
+                    - movie
+                    - show
+                    - music
+                    type: string
+                  label:
+                    maxLength: 255
+                    type: string
+                  path:
+                    maxLength: 4096
+                    minLength: 1
+                    pattern: ^/
+                    type: string
+                required:
+                - path
+                - kind
+                type: object
+                x-kubernetes-validations:
+                - message: path is immutable
+                  rule: has(oldSelf.path) == has(self.path) && (!has(self.path) ||
+                    self.path == oldSelf.path)
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: naming-settings
+  name: namingsettingses.settings.holyarrs.kbridge.io
+spec:
+  group: settings.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: NamingSettings
+    listKind: NamingSettingsList
+    plural: namingsettingses
+    singular: namingsettings
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  absoluteDigits:
+                    minimum: 0
+                    type: integer
+                  adoptScanLimit:
+                    minimum: 0
+                    type: integer
+                  airDateStyle:
+                    enum:
+                    - dash
+                    - dot
+                    - space
+                    type: string
+                  albumFolderPattern:
+                    maxLength: 255
+                    type: string
+                  animePattern:
+                    maxLength: 255
+                    type: string
+                  artistFolderPattern:
+                    maxLength: 255
+                    type: string
+                  colon:
+                    enum:
+                    - smart
+                    - dash
+                    - space_dash
+                    - space_dash_space
+                    - remove
+                    type: string
+                  dailyPattern:
+                    maxLength: 255
+                    type: string
+                  discFolderPattern:
+                    maxLength: 255
+                    type: string
+                  discFolders:
+                    type: boolean
+                  episodePattern:
+                    maxLength: 255
+                    type: string
+                  filePattern:
+                    maxLength: 255
+                    type: string
+                  folderPattern:
+                    maxLength: 255
+                    type: string
+                  groupByGenre:
+                    type: boolean
+                  groupByLetter:
+                    type: boolean
+                  illegal:
+                    enum:
+                    - replace
+                    - remove
+                    type: string
+                  letterKeepArticles:
+                    type: boolean
+                  multiDiscTrackPattern:
+                    maxLength: 255
+                    type: string
+                  multiEpisodeStyle:
+                    enum:
+                    - range
+                    - short_range
+                    - each
+                    - each_dash
+                    type: string
+                  musicAdoptScanLimit:
+                    minimum: 0
+                    type: integer
+                  musicColon:
+                    enum:
+                    - smart
+                    - dash
+                    - space_dash
+                    - space_dash_space
+                    - remove
+                    type: string
+                  musicIllegal:
+                    enum:
+                    - replace
+                    - remove
+                    type: string
+                  musicReadTags:
+                    type: boolean
+                  musicRenameOnImport:
+                    type: boolean
+                  renameOnImport:
+                    type: boolean
+                  seasonFolderPattern:
+                    maxLength: 255
+                    type: string
+                  seasonFolders:
+                    type: boolean
+                  showColon:
+                    enum:
+                    - smart
+                    - dash
+                    - space_dash
+                    - space_dash_space
+                    - remove
+                    type: string
+                  showFolderPattern:
+                    maxLength: 255
+                    type: string
+                  showGroupByLetter:
+                    type: boolean
+                  showIllegal:
+                    enum:
+                    - replace
+                    - remove
+                    type: string
+                  showRenameOnImport:
+                    type: boolean
+                  specialsFolder:
+                    maxLength: 255
+                    type: string
+                  titleLanguage:
+                    maxLength: 255
+                    type: string
+                  trackPattern:
+                    maxLength: 255
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: home-assistant
     kbridge.io/resource: automation
   name: automations.automation.homeassistant.kbridge.io
@@ -9237,6 +9534,36 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders
+  verbs:
+  - create
+- apiGroups:
   - library.radarr.kbridge.io
   resources:
   - collections
@@ -9507,6 +9834,36 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - settings.holyarrs.kbridge.io
+  resources:
+  - namingsettingses
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - settings.holyarrs.kbridge.io
+  resources:
+  - namingsettingses/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - settings.holyarrs.kbridge.io
+  resources:
+  - namingsettingses/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - settings.holyarrs.kbridge.io
+  resources:
+  - namingsettingses
+  verbs:
+  - create
+- apiGroups:
   - sharing.truenas.kbridge.io
   resources:
   - nfsshares
@@ -9640,6 +9997,8 @@ rules:
   - records.dns.cloudflare.kbridge.io
   - buckets.r2.cloudflare.kbridge.io
   - storesecrets.secretsstore.cloudflare.kbridge.io
+  - libraryfolders.library.holyarrs.kbridge.io
+  - namingsettingses.settings.holyarrs.kbridge.io
   - automations.automation.homeassistant.kbridge.io
   - scenes.automation.homeassistant.kbridge.io
   - scripts.automation.homeassistant.kbridge.io

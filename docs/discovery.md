@@ -160,6 +160,8 @@ The credentials need the right to list the objects, in addition to what the reso
 | `truenas/nfs-share`, `truenas/snapshot-task` | Nothing. | None. |
 | Every `sonarr` and `radarr` resource | The settings that the API never returns, such as the API key of an indexer : reference a Secret before the first change. | None. |
 | `sonarr/series`, `radarr/movie` | The options of the creation, and the monitoring of each season. | None. |
+| `holyarrs/library-folder` | Nothing. | None. |
+| `holyarrs/naming-settings` | Nothing : the one resource holds every setting. | None. |
 | Every `unifi` resource | Objects that UniFi defines itself; objects after the first 200. | None. |
 
 For a discovered Proxmox VE guest, `state` stays unset, so kbridge never starts or stops it. The resource name ends with the guest identifier, such as `web-100`, because two guests can share a name.
