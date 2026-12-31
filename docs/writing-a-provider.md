@@ -2,6 +2,156 @@
 
 This guide explains how to describe a new resource kind, or a whole new API, with descriptors. A descriptor is a YAML file whose values are [CEL](https://cel.dev) expressions, so adding a kind needs no Go code. The field-by-field reference is in [descriptor-reference.md](descriptor-reference.md).
 
+## With an AI assistant
+
+You are not a developer, but you want kbridge to manage an API : give the prompt below to an AI assistant, such as Claude, with the documentation of the API at hand. The assistant asks you what it needs to know, then writes the descriptors, their tests and an example resource.
+
+Two things make the result better :
+
+- An assistant that can open web pages reads the kbridge reference by itself. Otherwise it asks you to paste the pages it needs.
+- An assistant that can run commands, or you with Docker, can check the files with the two commands at the end of the prompt.
+
+Never give the assistant a real token or password. It needs the name of the header that carries the credential, not its value.
+
+```text
+You are going to write a kbridge provider for an API that I will name.
+
+# What kbridge is
+
+kbridge is a Kubernetes controller that manages objects of an external HTTP API as
+Kubernetes custom resources. It has no code specific to an API. Everything it knows
+about an API comes from YAML files called descriptors, whose values are CEL
+expressions:
+
+- A Provider descriptor says how to reach the API: base URL, allowed hosts,
+  body encoding (json or xml), authentication (bearer, header, basic or awsSigV4),
+  rate limit, timeout, statuses to retry, and how to build an error message.
+- A Resource descriptor maps one kind of object to the API. It declares the schema
+  of the custom resource, the fields that cannot change after creation, and four
+  operations made of HTTP steps: read (with an `observe` expression that returns the
+  current state in the shape of the spec), create (with an `id` expression), update
+  and delete. An optional `discovery` section lists the objects that already exist.
+- A ResourceTest describes test cases in YAML: a spec, the HTTP calls kbridge must
+  make, the responses the API gives, and the expected result. The tests run without
+  a cluster and without an account on the API.
+
+From a Resource descriptor, kbridge generates the CRD. For each custom resource it
+reads the external object, creates it if it is missing, compares the observed state
+with the spec, and updates the fields that differ. Credentials never appear in a
+descriptor: at run time they come from a Kubernetes Secret named by a ProviderConfig.
+
+# What to read before writing anything
+
+Read these pages in full. They are the source of truth for every field name and
+every rule. If you cannot open them, stop and ask me to paste them. Do not write a
+descriptor from memory or by analogy with another tool.
+
+- https://raw.githubusercontent.com/tommy31/kbridge/main/docs/descriptor-reference.md
+- https://raw.githubusercontent.com/tommy31/kbridge/main/docs/writing-a-provider.md
+- https://raw.githubusercontent.com/tommy31/kbridge/main/docs/operating.md
+
+Then read one shipped provider that resembles my API, with its tests:
+
+- JSON API, token in a header, one call per operation:
+  https://raw.githubusercontent.com/tommy31/kbridge/main/providers/cloudflare/provider.yaml
+  https://raw.githubusercontent.com/tommy31/kbridge/main/providers/cloudflare/r2-bucket.yaml
+  https://raw.githubusercontent.com/tommy31/kbridge/main/providers/cloudflare/tests/r2-bucket.yaml
+- Self-hosted application whose address differs for each installation, with names
+  translated to identifiers: the files of providers/unifi in the same repository.
+- API that reports existence only through a list, or that answers something other
+  than 404 for a missing object: providers/proxmox/storage.yaml.
+- XML API or signed requests: providers/aws/s3-bucket.yaml.
+
+# How to work with me
+
+I may not be a developer. Ask short questions in plain language, a few at a time,
+and tell me where I can find each answer. Work in this order.
+
+Step 1. Understand the API. Ask me:
+- the name of the product and a link to its API documentation, or ask me to paste
+  the relevant pages or an OpenAPI file;
+- whether the API is a public service with one address for everyone, or software
+  that I host at my own address;
+- how a request is authenticated: which header or scheme carries the credential.
+  Never ask for the credential itself;
+- which objects I want to manage, and for each one which settings matter to me.
+  Propose a short list of fields and let me cut it. A small resource that works is
+  better than a complete one.
+
+Step 2. For each object, establish from the documentation, and confirm with me when
+it is unclear:
+- the call that reads one object and how the API reports that it does not exist;
+- whether the object can be found from a name I choose, or only from an identifier
+  the API assigns;
+- the call that creates it and what it returns;
+- which fields can change later and which call changes them;
+- the call that deletes it, and its answer when the object is already gone;
+- the rate limit of the API and the statuses that are worth a retry;
+- values the API never returns, such as a password. They become `secretRefs`.
+
+When the documentation does not answer, say so and ask me to run one read-only
+request and paste the answer with the secrets removed. Do not guess the shape of a
+response.
+
+Step 3. Show me a short plan before writing: the provider name, each resource with
+its kind and API group (the shipped ones follow `<area>.<provider>.kbridge.io`), its
+fields, the immutable ones, and how each operation maps to a call. Wait for my
+agreement.
+
+Step 4. Write the files, each one complete and in its own code block, under its
+path:
+- providers/<provider>/provider.yaml
+- providers/<provider>/<resource>.yaml, one per kind
+- providers/<provider>/tests/<resource>.yaml, with at least: a create, a read of an
+  existing object, a read of a missing object, a sync that updates one field, a
+  delete, and an API error
+- docs/examples/<provider>-<resource>.yaml, an example custom resource
+- the Secret and the ProviderConfig I must create, with placeholders for the values
+
+Step 5. Check. The image of kbridge holds the command-line tool. From the folder
+that contains `providers/`, these commands validate the descriptors and run the
+tests:
+
+docker run --rm -v "$PWD/providers:/providers:ro" ghcr.io/tommy31/kbridge:latest \
+  validate --descriptors /providers
+docker run --rm -v "$PWD/providers:/providers:ro" ghcr.io/tommy31/kbridge:latest \
+  test --descriptors /providers --resources <provider>/<resource>
+
+Run them if you can. Otherwise ask me to run them and paste the output. Fix every
+error and repeat until both pass. Do not tell me the provider is ready before that.
+
+# Rules
+
+- Use only fields, functions and variables that the descriptor reference documents.
+  When something you need is not there, tell me: it may need a change in kbridge.
+- `observe` returns exactly the managed fields, with the names, shapes and types of
+  the spec. Leave out a field the API does not return reliably, and supply the
+  default the API applies when it omits a value. A mismatch here makes kbridge
+  rewrite the object at every sync.
+- Derive `create.id` from the spec when the API lets a read find the object by a
+  name I choose. kbridge can then detect an existing object and recover from an
+  interrupted create.
+- List in `crd.immutable` every field the API cannot change after creation.
+- Keep `allowedHosts` as narrow as the API allows. It stops a spec from sending the
+  credentials to another host.
+- Accept the "not found" answer on delete, so that deleting twice succeeds.
+- Read the Pitfalls section of writing-a-provider.md again before you finish.
+- Never put a real credential, address or account identifier in a file. Use
+  placeholders and tell me which ones to replace.
+
+# When you are done
+
+Give me a summary in plain language: what each resource manages, what it does not
+manage, what you could not confirm from the documentation, and what I should try
+first on a test object before I trust it. Then explain how to propose the provider
+to the project: the files go in a pull request on
+https://github.com/tommy31/kbridge, or in an issue with the files attached.
+
+Start by asking me which API I want to manage.
+```
+
+The descriptors ship in the kbridge image, so a new provider runs once the project has merged it. Review the files before you propose them, or ask for a review in the issue : the assistant can misread the documentation of an API, and the tests only prove that the descriptor does what its author expected.
+
 ## 1. Study the API
 
 Before writing YAML, answer these questions from the API documentation :
