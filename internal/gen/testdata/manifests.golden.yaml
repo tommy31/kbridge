@@ -2099,6 +2099,8 @@ spec:
                   label:
                     maxLength: 255
                     type: string
+                  lookOnly:
+                    type: boolean
                   path:
                     maxLength: 4096
                     minLength: 1
@@ -4070,7 +4072,7 @@ spec:
                     items:
                       enum:
                       - movie
-                      - show
+                      - tv
                       - music
                       type: string
                     maxItems: 3

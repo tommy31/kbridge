@@ -198,6 +198,7 @@ A `PickRuleSet` holds `name`, `kinds` and `body`, the rules themselves under the
 | `kind` | yes | no | `movie`, `show` or `music`. |
 | `label` | no | yes | Name shown in the application. |
 | `defaultPickRules` | no | yes | Name of the Quality Rules that a title added to this folder gets. An empty name clears the choice. |
+| `lookOnly` | no | yes | Whether HolyArrs only lists what the folder holds : it then never downloads into it, and never renames, moves or deletes a file of it. For a folder that another application manages. |
 
 The path names the folder. HolyArrs gives each folder a number, which a new installation assigns again : kbridge looks it up at each write, so a resource finds its folder after the application was reinstalled. See [Names instead of identifiers](#names-instead-of-identifiers).
 

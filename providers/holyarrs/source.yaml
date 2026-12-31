@@ -37,7 +37,8 @@ spec:
           type: array
           maxItems: 3
           x-kubernetes-list-type: set
-          items: {type: string, enum: [movie, show, music]}
+          # The API names the shows tv here, and show everywhere else.
+          items: {type: string, enum: [movie, tv, music]}
         minSeeders:
           type: integer
           minimum: 0
