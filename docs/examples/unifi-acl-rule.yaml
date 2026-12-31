@@ -1,0 +1,17 @@
+# The switches drop what the network named Lab sends to the one named Printers.
+apiVersion: acl.unifi.kbridge.io/v1alpha1
+kind: Rule
+metadata:
+  name: lab-to-printers
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Block Lab to Printers
+    type: IPV4
+    action: BLOCK
+    protocol: ALL
+    source:
+      networks: [Lab]
+    destination:
+      networks: [Printers]

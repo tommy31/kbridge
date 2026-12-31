@@ -1,0 +1,330 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: acl-rule
+spec:
+  provider: unifi
+  crd:
+    group: acl.unifi.kbridge.io
+    version: v1alpha1
+    kind: Rule
+    immutable: [type]
+    schema:
+      type: object
+      required: [name, type, action]
+      x-kubernetes-validations:
+        - rule: (self.type == "MAC") == has(self.network)
+          message: a MAC rule, and only it, needs network
+        - rule: self.type == "IPV4" || !has(self.protocol)
+          message: protocol needs type IPV4
+        # UniFi refuses a port filter on a rule without a protocol filter.
+        - rule: >-
+            !has(self.protocol) || self.protocol != "ALL"
+              || !((has(self.source) && has(self.source.ports)) || (has(self.destination) && has(self.destination.ports)))
+          message: ports need the protocol TCP, UDP or TCP_UDP
+        - rule: >-
+            !has(self.source) || (self.type == "MAC"
+              ? !has(self.source.networks) && !has(self.source.addresses) && !has(self.source.ports)
+              : !has(self.source.macAddresses) && !has(self.source.prefixLength))
+          message: a MAC rule filters on macAddresses and prefixLength, an IPV4 rule on networks, addresses and ports
+        - rule: >-
+            !has(self.destination) || (self.type == "MAC"
+              ? !has(self.destination.networks) && !has(self.destination.addresses) && !has(self.destination.ports)
+              : !has(self.destination.macAddresses) && !has(self.destination.prefixLength))
+          message: a MAC rule filters on macAddresses and prefixLength, an IPV4 rule on networks, addresses and ports
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        type:
+          type: string
+          enum: [IPV4, MAC]
+        action:
+          type: string
+          enum: [ALLOW, BLOCK]
+        enabled:
+          type: boolean
+        description:
+          type: string
+          maxLength: 256
+        # ALL removes the protocol filter; a rule without this field keeps the one it has.
+        protocol:
+          type: string
+          enum: [ALL, TCP, UDP, TCP_UDP]
+        # A MAC rule applies to one network, which is named.
+        network:
+          type: string
+          minLength: 1
+          maxLength: 128
+        # An empty source or destination removes the filter; a rule without the field keeps the one it has.
+        source:
+          type: object
+          x-kubernetes-validations:
+            - rule: '!(has(self.networks) && has(self.addresses))'
+              message: networks and addresses exclude each other
+            - rule: '!has(self.prefixLength) || has(self.macAddresses)'
+              message: prefixLength needs macAddresses
+            - rule: >-
+                !has(self.addresses) || self.addresses.all(i,
+                  (isIP(i) && ip(i).family() == 4)
+                  || (isCIDR(i) && cidr(i).ip().family() == 4 && string(cidr(i).masked()) == i))
+              message: an address is an IPv4 address or a subnet in canonical form, such as 10.0.0.0/24
+          properties:
+            networks:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, minLength: 1, maxLength: 128}
+            addresses:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 18}
+            ports:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: integer, minimum: 1, maximum: 65535}
+            # UniFi may return an address in another case or with dashes, so the spec holds the form that the read gives.
+            macAddresses:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, pattern: '^([0-9a-f]{2}:){5}[0-9a-f]{2}$'}
+            prefixLength:
+              type: integer
+              minimum: 1
+              maximum: 48
+        destination:
+          type: object
+          x-kubernetes-validations:
+            - rule: '!(has(self.networks) && has(self.addresses))'
+              message: networks and addresses exclude each other
+            - rule: '!has(self.prefixLength) || has(self.macAddresses)'
+              message: prefixLength needs macAddresses
+            - rule: >-
+                !has(self.addresses) || self.addresses.all(i,
+                  (isIP(i) && ip(i).family() == 4)
+                  || (isCIDR(i) && cidr(i).ip().family() == 4 && string(cidr(i).masked()) == i))
+              message: an address is an IPv4 address or a subnet in canonical form, such as 10.0.0.0/24
+          properties:
+            networks:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, minLength: 1, maxLength: 128}
+            addresses:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, maxLength: 18}
+            ports:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: integer, minimum: 1, maximum: 65535}
+            # UniFi may return an address in another case or with dashes, so the spec holds the form that the read gives.
+            macAddresses:
+              type: array
+              minItems: 1
+              maxItems: 64
+              x-kubernetes-list-type: set
+              items: {type: string, pattern: '^([0-9a-f]{2}:){5}[0-9a-f]{2}$'}
+            prefixLength:
+              type: integer
+              minimum: 1
+              maximum: 48
+  params:
+    site: config.siteId
+    rule: id
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /sites/{site}/acl-rules/{rule}
+          absentOn: [404]
+        - name: networks
+          when: >-
+            steps.get.body.?networkIdFilter.orValue(null) != null
+              || [steps.get.body.?sourceFilter.orValue(null), steps.get.body.?destinationFilter.orValue(null)]
+                .exists(f, f != null && f.type == "NETWORKS")
+          method: GET
+          path: /sites/{site}/networks?limit=200
+      # A network that the gateway no longer holds keeps its identifier, which counts as drift. Each list follows the order of the spec, lest order alone count as drift.
+      observe: >-
+        {
+          "name": steps.get.body.name,
+          "type": steps.get.body.type,
+          "action": steps.get.body.action,
+          "enabled": steps.get.body.enabled,
+          "description": optional.ofNonZeroValue(steps.get.body.?description.orValue(null)).orValue(""),
+          ?"protocol": steps.get.body.type != "IPV4"
+            ? optional.none()
+            : optional.of(optional.ofNonZeroValue(steps.get.body.?protocolFilter.orValue(null))
+                .optMap(l, l.size() == 2 ? "TCP_UDP" : string(l[0])).orValue("ALL")),
+          ?"network": optional.ofNonZeroValue(steps.get.body.?networkIdFilter.orValue(null)).optMap(i,
+            steps.networks.body.data.transformMapEntry(j, n, {n.id: n.name})[?i].orValue(i)),
+          "source": optional.ofNonZeroValue(steps.get.body.?sourceFilter.orValue(null)).optMap(f, {
+              ?"networks": optional.ofNonZeroValue(f.?networkIds.orValue(null)).optMap(l, l.map(i,
+                steps.networks.body.data.transformMapEntry(j, n, {n.id: n.name})[?i].orValue(i))),
+              ?"addresses": optional.ofNonZeroValue(f.?ipAddressesOrSubnets.orValue(null)),
+              ?"ports": optional.ofNonZeroValue(f.?portFilter.orValue(null)),
+              ?"macAddresses": optional.ofNonZeroValue(f.?macAddresses.orValue(null)).optMap(l, l.map(m,
+                string(m).lowerAscii().replace("-", ":"))),
+              ?"prefixLength": optional.ofNonZeroValue(f.?prefixLength.orValue(null))
+            }.transformMap(k, v, k == "prefixLength" ? v : dyn(
+              spec.?source.orValue({})[?k].orValue([]).filter(i, i in v)
+              + v.filter(i, !(i in spec.?source.orValue({})[?k].orValue([])))))).orValue({}),
+          "destination": optional.ofNonZeroValue(steps.get.body.?destinationFilter.orValue(null)).optMap(f, {
+              ?"networks": optional.ofNonZeroValue(f.?networkIds.orValue(null)).optMap(l, l.map(i,
+                steps.networks.body.data.transformMapEntry(j, n, {n.id: n.name})[?i].orValue(i))),
+              ?"addresses": optional.ofNonZeroValue(f.?ipAddressesOrSubnets.orValue(null)),
+              ?"ports": optional.ofNonZeroValue(f.?portFilter.orValue(null)),
+              ?"macAddresses": optional.ofNonZeroValue(f.?macAddresses.orValue(null)).optMap(l, l.map(m,
+                string(m).lowerAscii().replace("-", ":"))),
+              ?"prefixLength": optional.ofNonZeroValue(f.?prefixLength.orValue(null))
+            }.transformMap(k, v, k == "prefixLength" ? v : dyn(
+              spec.?destination.orValue({})[?k].orValue([]).filter(i, i in v)
+              + v.filter(i, !(i in spec.?destination.orValue({})[?k].orValue([])))))).orValue({})
+        }
+    create:
+      steps:
+        - name: networks
+          when: 'has(spec.network) || [spec.?source, spec.?destination].exists(s, s.?networks.hasValue())'
+          method: GET
+          path: /sites/{site}/networks?limit=200
+        - name: create
+          method: POST
+          path: /sites/{site}/acl-rules
+          # An unknown network name fails its lookup, which names it in the error.
+          body: >-
+            merge(
+              steps.?current.?body.orValue({"enabled": true}).transformMapEntry(k, v,
+                k in ["id", "index", "metadata"]
+                  || (k == "sourceFilter" && has(spec.source))
+                  || (k == "destinationFilter" && has(spec.destination))
+                  || (k == "protocolFilter" && has(spec.protocol))
+                  ? {} : {k: v}),
+              {
+                "type": spec.type,
+                "name": spec.name,
+                "action": spec.action,
+                ?"enabled": spec.?enabled,
+                ?"description": spec.?description,
+                ?"protocolFilter": spec.?protocol.optFlatMap(p, p == "ALL"
+                  ? optional.none()
+                  : optional.of(p == "TCP_UDP" ? ["TCP", "UDP"] : [p])),
+                ?"networkIdFilter": spec.?network.optMap(n,
+                  steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n]),
+                ?"sourceFilter": spec.?source.optFlatMap(s, has(s.macAddresses)
+                  ? optional.of(dyn({"type": "MAC_ADDRESSES", "macAddresses": s.macAddresses, ?"prefixLength": s.?prefixLength}))
+                  : (has(s.networks)
+                    ? optional.of(dyn({
+                        "type": "NETWORKS",
+                        "networkIds": s.networks.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n]),
+                        ?"portFilter": s.?ports
+                      }))
+                    : (has(s.addresses)
+                      ? optional.of(dyn({"type": "IP_ADDRESSES_OR_SUBNETS", "ipAddressesOrSubnets": s.addresses, ?"portFilter": s.?ports}))
+                      : (has(s.ports)
+                        ? optional.of(dyn({"type": "PORTS", "portFilter": s.ports}))
+                        : optional.none())))),
+                ?"destinationFilter": spec.?destination.optFlatMap(s, has(s.macAddresses)
+                  ? optional.of(dyn({"type": "MAC_ADDRESSES", "macAddresses": s.macAddresses, ?"prefixLength": s.?prefixLength}))
+                  : (has(s.networks)
+                    ? optional.of(dyn({
+                        "type": "NETWORKS",
+                        "networkIds": s.networks.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n]),
+                        ?"portFilter": s.?ports
+                      }))
+                    : (has(s.addresses)
+                      ? optional.of(dyn({"type": "IP_ADDRESSES_OR_SUBNETS", "ipAddressesOrSubnets": s.addresses, ?"portFilter": s.?ports}))
+                      : (has(s.ports)
+                        ? optional.of(dyn({"type": "PORTS", "portFilter": s.ports}))
+                        : optional.none()))))
+              })
+      # UniFi assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.id
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /sites/{site}/acl-rules/{rule}
+        - name: networks
+          when: 'has(spec.network) || [spec.?source, spec.?destination].exists(s, s.?networks.hasValue())'
+          method: GET
+          path: /sites/{site}/networks?limit=200
+        # UniFi replaces the whole rule, so the update sends back what the spec does not hold, such as the switches that enforce it.
+        - method: PUT
+          path: /sites/{site}/acl-rules/{rule}
+          body: >-
+            merge(
+              steps.?current.?body.orValue({"enabled": true}).transformMapEntry(k, v,
+                k in ["id", "index", "metadata"]
+                  || (k == "sourceFilter" && has(spec.source))
+                  || (k == "destinationFilter" && has(spec.destination))
+                  || (k == "protocolFilter" && has(spec.protocol))
+                  ? {} : {k: v}),
+              {
+                "type": spec.type,
+                "name": spec.name,
+                "action": spec.action,
+                ?"enabled": spec.?enabled,
+                ?"description": spec.?description,
+                ?"protocolFilter": spec.?protocol.optFlatMap(p, p == "ALL"
+                  ? optional.none()
+                  : optional.of(p == "TCP_UDP" ? ["TCP", "UDP"] : [p])),
+                ?"networkIdFilter": spec.?network.optMap(n,
+                  steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n]),
+                ?"sourceFilter": spec.?source.optFlatMap(s, has(s.macAddresses)
+                  ? optional.of(dyn({"type": "MAC_ADDRESSES", "macAddresses": s.macAddresses, ?"prefixLength": s.?prefixLength}))
+                  : (has(s.networks)
+                    ? optional.of(dyn({
+                        "type": "NETWORKS",
+                        "networkIds": s.networks.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n]),
+                        ?"portFilter": s.?ports
+                      }))
+                    : (has(s.addresses)
+                      ? optional.of(dyn({"type": "IP_ADDRESSES_OR_SUBNETS", "ipAddressesOrSubnets": s.addresses, ?"portFilter": s.?ports}))
+                      : (has(s.ports)
+                        ? optional.of(dyn({"type": "PORTS", "portFilter": s.ports}))
+                        : optional.none())))),
+                ?"destinationFilter": spec.?destination.optFlatMap(s, has(s.macAddresses)
+                  ? optional.of(dyn({"type": "MAC_ADDRESSES", "macAddresses": s.macAddresses, ?"prefixLength": s.?prefixLength}))
+                  : (has(s.networks)
+                    ? optional.of(dyn({
+                        "type": "NETWORKS",
+                        "networkIds": s.networks.map(n, steps.networks.body.data.transformMapEntry(j, x, {x.name: x.id})[n]),
+                        ?"portFilter": s.?ports
+                      }))
+                    : (has(s.addresses)
+                      ? optional.of(dyn({"type": "IP_ADDRESSES_OR_SUBNETS", "ipAddressesOrSubnets": s.addresses, ?"portFilter": s.?ports}))
+                      : (has(s.ports)
+                        ? optional.of(dyn({"type": "PORTS", "portFilter": s.ports}))
+                        : optional.none()))))
+              })
+    delete:
+      steps:
+        - method: DELETE
+          path: /sites/{site}/acl-rules/{rule}
+          accept: [404]
+  # Discovery takes over the rules that a user created.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /sites/{site}/acl-rules?limit=200
+    items: 'steps.list.body.data.filter(o, o.?metadata.?origin.orValue("USER_DEFINED") == "USER_DEFINED").map(o, {"ruleId": o.id})'
+    id: spec.ruleId
+    # A rule without a description leaves the field out.
+    forProvider: 'observed.transformMapEntry(k, v, k == "description" && v == "" ? {} : {k: v})'
+    name: observed.name

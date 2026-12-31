@@ -76,12 +76,14 @@ truenas/dataset                  Dataset.storage.truenas.kbridge.io/v1alpha1
 truenas/nfs-share                NFSShare.sharing.truenas.kbridge.io/v1alpha1
 truenas/smb-share                SMBShare.sharing.truenas.kbridge.io/v1alpha1
 truenas/snapshot-task            SnapshotTask.storage.truenas.kbridge.io/v1alpha1
+unifi/acl-rule                   Rule.acl.unifi.kbridge.io/v1alpha1
 unifi/dns-record                 Record.dns.unifi.kbridge.io/v1alpha1
 unifi/firewall-policy            Policy.firewall.unifi.kbridge.io/v1alpha1
 unifi/firewall-zone              Zone.firewall.unifi.kbridge.io/v1alpha1
 unifi/network                    Network.network.unifi.kbridge.io/v1alpha1
+unifi/port-forward               PortForward.nat.unifi.kbridge.io/v1alpha1
 unifi/traffic-matching-list      TrafficMatchingList.firewall.unifi.kbridge.io/v1alpha1
-67 resource(s) valid
+69 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file :

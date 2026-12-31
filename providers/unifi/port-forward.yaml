@@ -1,0 +1,123 @@
+# The official UniFi Network API has no port forward: this descriptor uses the private API of the Network application, which UniFi may change in any release.
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: port-forward
+spec:
+  provider: unifi
+  crd:
+    group: nat.unifi.kbridge.io
+    version: v1alpha1
+    kind: PortForward
+    schema:
+      type: object
+      required: [name, protocol, port, forwardIp, forwardPort]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        enabled:
+          type: boolean
+        # The WAN interface that receives the traffic.
+        interface:
+          type: string
+          enum: [wan, wan2, both, all]
+        protocol:
+          type: string
+          enum: [tcp_udp, tcp, udp]
+        # The port on the WAN side: a port, a range such as 8000-8100, or several of them separated by commas.
+        port:
+          type: string
+          maxLength: 128
+          pattern: '^[0-9]{1,5}(-[0-9]{1,5})?(,[0-9]{1,5}(-[0-9]{1,5})?)*$'
+        forwardIp:
+          type: string
+          format: ipv4
+        forwardPort:
+          type: string
+          maxLength: 128
+          pattern: '^[0-9]{1,5}(-[0-9]{1,5})?(,[0-9]{1,5}(-[0-9]{1,5})?)*$'
+        logging:
+          type: boolean
+  params:
+    site: config.siteName
+    rule: id
+  operations:
+    read:
+      # The answer of the private API for a missing identifier is not documented, so the list tells whether the rule exists.
+      steps:
+        - name: list
+          method: GET
+          path: /s/{site}/rest/portforward
+      observe: >-
+        steps.list.body.data.filter(o, o._id == id).map(o, dyn({
+          "name": o.name,
+          "enabled": o.?enabled.orValue(false),
+          "interface": o.?pfwd_interface.orValue("wan"),
+          "protocol": o.?proto.orValue("tcp_udp"),
+          "port": string(o.dst_port),
+          "forwardIp": o.fwd,
+          "forwardPort": string(o.fwd_port),
+          "logging": o.?log.orValue(false)
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - name: create
+          method: POST
+          path: /s/{site}/rest/portforward
+          # Any source may use a new rule: the limit on sources is left to the UniFi interface.
+          body: >-
+            merge(
+              {"enabled": true, "pfwd_interface": "wan", "src": "any", "log": false},
+              {
+                "name": spec.name,
+                ?"enabled": spec.?enabled,
+                ?"pfwd_interface": spec.?interface,
+                "proto": spec.protocol,
+                "dst_port": spec.port,
+                "fwd": spec.forwardIp,
+                "fwd_port": spec.forwardPort,
+                ?"log": spec.?logging
+              })
+      # UniFi assigns the identifier: an interrupted create stops with CreatePending.
+      id: steps.create.body.data[0]._id
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /s/{site}/rest/portforward
+        # The update sends back what the spec does not hold, such as the limit on sources.
+        - method: PUT
+          path: /s/{site}/rest/portforward/{rule}
+          body: >-
+            merge(
+              steps.list.body.data.filter(o, o._id == id)[0],
+              {
+                "name": spec.name,
+                ?"enabled": spec.?enabled,
+                ?"pfwd_interface": spec.?interface,
+                "proto": spec.protocol,
+                "dst_port": spec.port,
+                "fwd": spec.forwardIp,
+                "fwd_port": spec.forwardPort,
+                ?"log": spec.?logging
+              })
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /s/{site}/rest/portforward
+        # The call only runs when the rule exists, since the answer for a missing identifier is not documented.
+        - method: DELETE
+          path: /s/{site}/rest/portforward/{rule}
+          when: steps.list.body.data.exists(o, o._id == id)
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /s/{site}/rest/portforward
+    items: 'steps.list.body.data.map(o, {"ruleId": o._id})'
+    id: spec.ruleId
+    forProvider: observed
+    name: observed.name

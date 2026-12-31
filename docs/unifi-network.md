@@ -1,6 +1,6 @@
 # UniFi networks and firewall
 
-Four descriptors manage the network layer of a UniFi gateway, such as a UDM Pro, through the official UniFi Network API :
+Five descriptors manage the network layer of a UniFi gateway, such as a UDM Pro, through the official UniFi Network API :
 
 | Descriptor | Kind | Manages |
 |---|---|---|
@@ -8,6 +8,9 @@ Four descriptors manage the network layer of a UniFi gateway, such as a UDM Pro,
 | `unifi/firewall-zone` | `Zone.firewall.unifi.kbridge.io` | A firewall zone. |
 | `unifi/firewall-policy` | `Policy.firewall.unifi.kbridge.io` | A firewall policy from one zone to another. |
 | `unifi/traffic-matching-list` | `TrafficMatchingList.firewall.unifi.kbridge.io` | A named list of addresses or ports, which policies use. |
+| `unifi/acl-rule` | `Rule.acl.unifi.kbridge.io` | An ACL rule, which the switches enforce inside a network or between networks. |
+
+Port forwards are not in the official API : [UniFi port forwards](unifi-port-forward.md) covers them.
 
 The gateway, the API key and the site ID are those of [UniFi DNS records](unifi-dns.md#prerequisites).
 
@@ -213,6 +216,43 @@ Not managed :
 | `type` | yes | no | `IPV4_ADDRESSES`, `IPV6_ADDRESSES` or `PORTS`. |
 | `items` | yes | yes | Addresses, subnets and IPv4 ranges, or ports and port ranges, written as in a policy. |
 
+## Rule fields
+
+An ACL rule filters traffic on the switches, where a firewall policy filters it on the gateway. It needs switches that support ACLs.
+
+| Field | Required | Mutable | Description |
+|---|---|---|---|
+| `name` | yes | yes | Name of the rule. |
+| `type` | yes | no | `IPV4` or `MAC`. |
+| `action` | yes | yes | `ALLOW` or `BLOCK`. |
+| `enabled` | no | yes | kbridge creates a rule enabled. |
+| `description` | no | yes | |
+| `protocol` | no | yes | Only for `IPV4`: `ALL`, `TCP`, `UDP` or `TCP_UDP`. Without it, the rule keeps the protocol filter it has. |
+| `network` | for `MAC` | yes | Only for `MAC`: name of the network the rule applies to. |
+| `source`, `destination` | no | yes | The two ends, described below. Without the field, the rule keeps the filter it has; an empty one, `{}`, removes the filter. |
+
+Each end of an `IPV4` rule takes :
+
+| Field | Description |
+|---|---|
+| `networks` | Names of networks. |
+| `addresses` | IPv4 addresses, or subnets in canonical form such as `10.99.0.0/24`. |
+| `ports` | Port numbers, from 1 to 65535. |
+
+`networks` and `addresses` exclude each other. `ports` alone matches the ports of any address. UniFi refuses ports on a rule without a protocol filter : set `protocol` to `TCP`, `UDP` or `TCP_UDP` with them.
+
+Each end of a `MAC` rule takes :
+
+| Field | Description |
+|---|---|
+| `macAddresses` | MAC addresses in lowercase with colons, such as `00:11:22:33:44:55`. |
+| `prefixLength` | 1 to 48 : the leading bits that must match. Without it, the whole address must match. |
+
+Not managed :
+
+- The order of the rules. UniFi places a new rule after the existing ones.
+- The switches that enforce the rule. kbridge creates a rule that every switch of the site enforces, and sends back unchanged a selection made in the UniFi interface.
+
 ## Drift policy
 
 Each resource chooses one of two drift policies with `spec.driftPolicy` :
@@ -322,6 +362,30 @@ spec:
     items:
       - 10.99.0.0/24
       - 10.99.1.10-10.99.1.20
+```
+
+### `unifi-acl-rule.yaml`
+
+An ACL rule that blocks one network from another on the switches.
+
+```yaml
+# The switches drop what the network named Lab sends to the one named Printers.
+apiVersion: acl.unifi.kbridge.io/v1alpha1
+kind: Rule
+metadata:
+  name: lab-to-printers
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Block Lab to Printers
+    type: IPV4
+    action: BLOCK
+    protocol: ALL
+    source:
+      networks: [Lab]
+    destination:
+      networks: [Printers]
 ```
 
 ### With kro

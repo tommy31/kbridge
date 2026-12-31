@@ -1,0 +1,16 @@
+# The endpoint is the address of the gateway followed by the path of the private API of the Network application.
+# The API key comes from the Secret kbridge/unifi-api-key (key value); unifi/port-forward reads the site from values.siteName.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: unifi-home-private
+spec:
+  provider: unifi
+  allowedNamespaces: [web]
+  endpoint: https://unifi.example.internal/proxy/network/api
+  credentials:
+    source: Secret
+    secretRef:
+      name: unifi-api-key
+  values:
+    siteName: default
