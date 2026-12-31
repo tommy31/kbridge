@@ -1,0 +1,88 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: proxy-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: ProxyConfig
+    # The proxy that the application uses for its own calls: the details of the titles, the Indexers, the media servers.
+    # A wrong proxy cuts these calls until it is corrected.
+    schema:
+      type: object
+      required: [type]
+      properties:
+        # Empty when no proxy is used.
+        type:
+          type: string
+          enum: ["", http, https, socks5]
+        host:
+          type: string
+          maxLength: 255
+        port:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        username:
+          type: string
+          maxLength: 255
+        # Names such as *.example.com, addresses and ranges that skip the proxy, split by commas.
+        bypass:
+          type: string
+          maxLength: 2048
+        # Whether the addresses of the local network skip the proxy.
+        bypassLocal:
+          type: boolean
+  # passwordSecretRef: The password of the proxy. The API masks it.
+  secretRefs: [passwordSecretRef]
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in ["type", "host", "port", "username", "bypass", "bypass_local"]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/proxy
+        # The API wants the whole proxy. It keeps the saved password when it gets its mask back, and wants the password itself
+        # with a new type, host or port: the Secret gives it at each write.
+        - method: PUT
+          path: /settings/proxy
+          body: >-
+            merge(merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {})), {?"password": secrets.?passwordSecretRef})
+      id: '"proxy"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/proxy
+        # The API wants the whole proxy. It keeps the saved password when it gets its mask back, and wants the password itself
+        # with a new type, host or port: the Secret gives it at each write.
+        - method: PUT
+          path: /settings/proxy
+          body: >-
+            merge(merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {})), {?"password": secrets.?passwordSecretRef})
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/proxy
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/proxy
+    items: '[{"settings": "proxy"}]'
+    id: '"proxy"'
+    forProvider: observed
+    name: '"proxy"'

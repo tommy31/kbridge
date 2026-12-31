@@ -1,0 +1,82 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: subtitle-translator-config
+spec:
+  resource: holyarrs/subtitle-translator-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create sends the fields of the spec and the key
+      operation: create
+      spec: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small"}
+      secrets: {"keySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/subtitles/translator, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "key": "dummy-key"}}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+      want: {"id": "translator"}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small"}
+      secrets: {"keySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/subtitles/translator, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "key": "dummy-key"}}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+        - expect: {method: GET, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+      want: {"id": "translator"}
+
+    - name: read gives the settings without the key
+      operation: read
+      id: translator
+      spec: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 200, body: {"kind": "", "url": "", "model": "", "has_key": false, "built_in_auto": false}}
+      want:
+        observed: {"kind": "", "url": "", "model": "", "builtInAuto": false}
+
+    - name: sync changes the fields that differ
+      operation: sync
+      id: translator
+      spec: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 200, body: {"kind": "", "url": "", "model": "", "has_key": false, "built_in_auto": false}}
+        - expect: {method: PUT, path: /api/v1/settings/subtitles/translator, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small"}}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+        - expect: {method: GET, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+      want: {"changed": ["kind", "model", "url"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: translator
+      spec: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+      want: {}
+
+    - name: a refused kind reports the sentence of the API
+      operation: update
+      id: translator
+      spec: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small"}
+      changed: ["kind"]
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 400, body: {"error": "kind must be openai, lingarr or empty for off"}}
+      want: {"error": "kind must be openai, lingarr or empty for off"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+        - expect: {method: GET, path: /api/v1/settings/subtitles/translator}
+          respond: {status: 200, body: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "has_key": true, "built_in_auto": false}}
+      want:
+        discovered:
+          - id: translator
+            name: translator
+            forProvider: {"kind": "openai", "url": "https://llm.example.internal/v1", "model": "small", "builtInAuto": false}

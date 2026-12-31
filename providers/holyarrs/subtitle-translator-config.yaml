@@ -1,0 +1,84 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: subtitle-translator-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: SubtitleTranslatorConfig
+    # The service that translates a subtitle when no site has one in the wanted language.
+    schema:
+      type: object
+      properties:
+        # Empty turns the translator off.
+        kind:
+          type: string
+          enum: ["", openai, lingarr]
+        url:
+          type: string
+          maxLength: 2048
+        model:
+          type: string
+          maxLength: 255
+        builtInAuto:
+          type: boolean
+  # keySecretRef: The key of the service. The API never returns it, and keeps it when a change sends none.
+  secretRefs: [keySecretRef]
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/subtitles/{id}
+      observe: >-
+        {
+          "kind": steps.get.body.kind,
+          "url": steps.get.body.url,
+          "model": steps.get.body.model,
+          "builtInAuto": steps.get.body.built_in_auto
+        }
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        # A field left out keeps its value.
+        - method: PUT
+          path: /settings/subtitles/translator
+          body: >-
+            {
+              ?"kind": spec.?kind,
+              ?"url": spec.?url,
+              ?"model": spec.?model,
+              ?"built_in_auto": spec.?builtInAuto,
+              ?"key": secrets.?keySecretRef
+            }
+      id: '"translator"'
+    update:
+      steps:
+        # A field left out keeps its value.
+        - method: PUT
+          path: /settings/subtitles/translator
+          body: >-
+            {
+              ?"kind": spec.?kind,
+              ?"url": spec.?url,
+              ?"model": spec.?model,
+              ?"built_in_auto": spec.?builtInAuto,
+              ?"key": secrets.?keySecretRef
+            }
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/subtitles/translator
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/subtitles/translator
+    items: '[{"settings": "translator"}]'
+    id: '"translator"'
+    forProvider: observed
+    name: '"translator"'

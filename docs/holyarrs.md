@@ -121,7 +121,7 @@ Four API groups hold the kinds : `library`, `integration`, `profile` and `config
 | `SubtitleSite` | [`subtitle-site.yaml`](../providers/holyarrs/subtitle-site.yaml) | A site that HolyArrs asks for subtitles. |
 | `Alert` | [`alert.yaml`](../providers/holyarrs/alert.yaml) | A message sent at chosen moments : Discord, email, webhook, Telegram, ntfy, Gotify or Pushover. |
 | `PickRuleSet` | [`pick-rules.yaml`](../providers/holyarrs/pick-rules.yaml) | Quality Rules, which the API calls Pick rules. See [Quality Rules](#quality-rules). |
-| `NamingConfig` and 22 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
+| `NamingConfig` and 28 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
 | `Schedule` | [`schedule.yaml`](../providers/holyarrs/schedule.yaml) | One task that the application runs at an interval. See [Schedules](#schedules). |
 
 The schema of each kind is in its descriptor, and `kubectl explain` shows it once the CRDs are installed.
@@ -205,7 +205,7 @@ Deleting the resource removes the folder from the settings and leaves its files.
 
 ## Settings that exist once
 
-Each `*Config` kind describes one block of settings that HolyArrs always has, read and written at `/api/v1/settings/<block>`. The first sync takes the block over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are : the API has no call that resets them.
+Each `*Config` kind describes one block of settings that HolyArrs always has, read and written at `/api/v1/settings/<block>` unless the table gives another address. The first sync takes the block over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are : the API has no call that resets them.
 
 Keep one resource of each kind for each `ProviderConfig` : two would overwrite each other.
 
@@ -233,6 +233,12 @@ Keep one resource of each kind for each `ProviderConfig` : two would overwrite e
 | `AskConfig` | `asks` | [`ask-config.yaml`](../providers/holyarrs/ask-config.yaml) | What a person may ask for, where an approved title goes and which lists add titles by themselves. |
 | `TitleDefaultConfig` | `title-defaults` | [`title-default-config.yaml`](../providers/holyarrs/title-default-config.yaml) | The Library folder, the Quality Rules and the searches that a new movie or show gets. |
 | `ImportFolderConfig` | `import-folders` | [`import-folder-config.yaml`](../providers/holyarrs/import-folder-config.yaml) | The folders that an import may read besides the Library folders and those of the Downloaders. |
+| `MetadataConfig` | `metadata` | [`metadata-config.yaml`](../providers/holyarrs/metadata-config.yaml) | Where the details of the titles come from, and the keys of the outside services. See [Settings that hold credentials](#settings-that-hold-credentials). |
+| `ProxyConfig` | `proxy` | [`proxy-config.yaml`](../providers/holyarrs/proxy-config.yaml) | The proxy that the application uses for its own calls. |
+| `SubtitleTranslatorConfig` | `subtitles/translator` | [`subtitle-translator-config.yaml`](../providers/holyarrs/subtitle-translator-config.yaml) | The service that translates a subtitle when no site has one in the wanted language. |
+| `WeTrakrConfig` | `wetrakr` | [`wetrakr-config.yaml`](../providers/holyarrs/wetrakr-config.yaml) | The WeTrakr application that people link their account with. |
+| `OldAppAPIConfig` | `old-app-api` | [`old-app-api-config.yaml`](../providers/holyarrs/old-app-api-config.yaml) | Whether the application answers the API of Sonarr, Radarr and Lidarr, for the tools that only speak it. |
+| `SignInConfig` | `settings` | [`sign-in-config.yaml`](../providers/holyarrs/sign-in-config.yaml) | The shortest password, the second factor of the admins and who may sign in with a media server. Read at `/api/v1/auth/settings`. |
 | `BackupConfig` | `backups` | [`backup-config.yaml`](../providers/holyarrs/backup-config.yaml) | How often the application backs itself up and how many backups it keeps. Read at `/api/v1/backups`. |
 
 A field is the one of the API with its name in camel case, and `kubectl explain` lists them. `GET /api/v1/settings/<block>` shows the values of an instance.
@@ -265,6 +271,8 @@ Some fields of a block are left out, because the API ignores a change of them or
 - `AskConfig` : `qualities`, `streaming_services`.
 - `ImportFolderConfig` : every list but `extra_folders`, which is the only one that the API takes.
 - `IPCheckConfig` : the addresses, which the application finds by itself.
+- `OldAppAPIConfig` : the keys of that API, which HolyArrs makes only for a person who just gave a password.
+- `SignInConfig` : the settings that open the application without a password or that can lock everyone out, which are the local network, the trusted proxies and the allowed hosts.
 
 ### Settings that name folders and rules
 
@@ -322,9 +330,46 @@ The fields of `NamingConfig` follow the three parts of **Settings > Naming** :
 
 `GET /api/v1/settings/naming` lists, under `words`, the words that a pattern can hold.
 
-### Settings not managed yet
+### Settings that hold credentials
 
-The metadata keys, the proxy, the keys of Trakt, SIMKL and MDBList, the translator of subtitles, the Old-app API and the sign-in settings have no kind yet : they hold credentials, or lock the application when they are wrong.
+`MetadataConfig`, `ProxyConfig`, `SubtitleTranslatorConfig` and `WeTrakrConfig` take their credentials from Secrets, as the [integrations](#integrations) do. HolyArrs tells at most whether a credential is set, so a value changed in the application stays until the Secret changes.
+
+| Kind | Credentials | Other fields |
+|---|---|---|
+| `MetadataConfig` | `tmdbTokenSecretRef`, `tvdbKeySecretRef`, `tvdbPinSecretRef`, `mdblistKeySecretRef`, `fanartKeySecretRef`, `omdbKeySecretRef`, `traktKeySecretRef`, `traktSecretSecretRef`, `traktTokenSecretRef`, `simklKeySecretRef` | `mode`, `extras` |
+| `ProxyConfig` | `passwordSecretRef` | `type`, `host`, `port`, `username`, `bypass`, `bypassLocal` |
+| `SubtitleTranslatorConfig` | `keySecretRef` | `kind`, `url`, `model`, `builtInAuto` |
+| `WeTrakrConfig` | `clientSecretSecretRef` | `clientId` |
+
+```yaml
+# Each key comes from the Secret metadata-keys, in the namespace of the resource.
+# The Secret must carry the annotation kbridge.io/allow-export: "true".
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: MetadataConfig
+metadata:
+  name: metadata
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    mode: own
+    extras: [streaming]
+    tmdbTokenSecretRef:
+      name: metadata-keys
+      key: tmdb-token
+    traktKeySecretRef:
+      name: metadata-keys
+      key: trakt-client-id
+```
+
+- **`MetadataConfig` holds the keys of Trakt and Simkl too**, which the Outside lists, the reviews and the watch history use. The MDBList key is the one of the Outside lists.
+- **HolyArrs cannot forget the client id of Trakt nor the Trakt VIP token.** The API has no call that removes them : a new value replaces them, and a reference taken off the resource leaves the value in the application.
+- **A wrong proxy cuts the calls of the application** to the details of the titles, the Indexers and the media servers, until it is corrected. HolyArrs wants the password itself with a new type, host or port : reference its Secret.
+- **HolyArrs refuses a `mode` that its Docker settings fix**, with `Set by your Docker settings`.
+
+### Settings not managed
+
+The single sign-on, the URL base and the hands-off switch have no kind : the API refuses an API key for the first, and the other two change how kbridge reaches the application.
 
 ## Schedules
 

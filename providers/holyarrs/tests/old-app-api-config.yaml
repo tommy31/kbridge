@@ -1,0 +1,70 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: old-app-api-config
+spec:
+  resource: holyarrs/old-app-api-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create sends the switches of the spec
+      operation: create
+      spec: {"enabled": true}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/old-app-api, body: {"enabled": true}}
+          respond: {status: 200, body: {"delete_files": false, "enabled": true, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+      want: {"id": "old-app-api"}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"enabled": true}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/old-app-api, body: {"enabled": true}}
+          respond: {status: 200, body: {"delete_files": false, "enabled": true, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+        - expect: {method: GET, path: /api/v1/settings/old-app-api}
+          respond: {status: 200, body: {"delete_files": false, "enabled": true, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+      want: {"id": "old-app-api"}
+
+    - name: read gives the two switches
+      operation: read
+      id: old-app-api
+      spec: {"enabled": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/old-app-api}
+          respond: {status: 200, body: {"delete_files": false, "enabled": false, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+      want:
+        observed: {"enabled": false, "deleteFiles": false}
+
+    - name: sync turns the API on
+      operation: sync
+      id: old-app-api
+      spec: {"enabled": true, "deleteFiles": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/old-app-api}
+          respond: {status: 200, body: {"delete_files": false, "enabled": false, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+        - expect: {method: PUT, path: /api/v1/settings/old-app-api, body: {"enabled": true, "delete_files": false}}
+          respond: {status: 200, body: {"delete_files": false, "enabled": true, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+        - expect: {method: GET, path: /api/v1/settings/old-app-api}
+          respond: {status: 200, body: {"delete_files": false, "enabled": true, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+      want: {"changed": ["enabled"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: old-app-api
+      spec: {"enabled": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/old-app-api}
+          respond: {status: 200, body: {"delete_files": false, "enabled": true, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/old-app-api}
+          respond: {status: 200, body: {"delete_files": false, "enabled": false, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+        - expect: {method: GET, path: /api/v1/settings/old-app-api}
+          respond: {status: 200, body: {"delete_files": false, "enabled": false, "pushed": {"formats": [], "profiles": []}, "sides": [{"side": "sonarr", "path": "/sonarr", "url": "https://holyarrs.example.internal/sonarr"}, {"side": "radarr", "path": "/radarr", "url": "https://holyarrs.example.internal/radarr"}], "versions": {"radarr": "5.0.99.0", "sonarr": "4.0.99.0"}}}
+      want:
+        discovered:
+          - id: old-app-api
+            name: old-app-api
+            forProvider: {"enabled": false, "deleteFiles": false}

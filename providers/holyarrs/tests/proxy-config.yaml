@@ -1,0 +1,90 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: proxy-config
+spec:
+  resource: holyarrs/proxy-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create sends the whole proxy with the password of the Secret
+      operation: create
+      spec: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge"}
+      secrets: {"passwordSecretRef": "dummy-password"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "", "host": "", "port": 0, "username": "", "password": "", "bypass": "", "bypass_local": true}}
+        - expect: {method: PUT, path: /api/v1/settings/proxy, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "dummy-password", "bypass": "", "bypass_local": true}}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "", "bypass_local": true}}
+      want: {"id": "proxy"}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge"}
+      secrets: {"passwordSecretRef": "dummy-password"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "", "host": "", "port": 0, "username": "", "password": "", "bypass": "", "bypass_local": true}}
+        - expect: {method: PUT, path: /api/v1/settings/proxy, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "dummy-password", "bypass": "", "bypass_local": true}}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "", "bypass_local": true}}
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "", "bypass_local": true}}
+      want: {"id": "proxy"}
+
+    - name: read gives the proxy without its password
+      operation: read
+      id: proxy
+      spec: {"type": "http", "host": "proxy.example.internal", "port": 3128}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "", "bypass_local": true}}
+      want:
+        observed: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "bypass": "", "bypassLocal": true}
+
+    - name: sync changes the bypass list and sends the mask back without a Secret
+      operation: sync
+      id: proxy
+      spec: {"type": "http", "host": "proxy.example.internal", "port": 3128, "bypass": "*.example.com"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "", "bypass_local": true}}
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "", "bypass_local": true}}
+        - expect: {method: PUT, path: /api/v1/settings/proxy, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "*.example.com", "bypass_local": true}}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "*.example.com", "bypass_local": true}}
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "*.example.com", "bypass_local": true}}
+      want: {"changed": ["bypass"]}
+
+    - name: delete leaves the proxy as it is
+      operation: delete
+      id: proxy
+      spec: {"type": "http", "host": "proxy.example.internal", "port": 3128}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "http", "host": "proxy.example.internal", "port": 3128, "username": "kbridge", "password": "••••••••", "bypass": "", "bypass_local": true}}
+      want: {}
+
+    - name: a refused type reports the sentence of the API
+      operation: update
+      id: proxy
+      spec: {"type": "http", "host": "proxy.example.internal", "port": 3128}
+      changed: ["type"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "", "host": "", "port": 0, "username": "", "password": "", "bypass": "", "bypass_local": true}}
+        - expect: {method: PUT, path: /api/v1/settings/proxy}
+          respond: {status: 400, body: {"error": "proxy type must be http, https or socks5"}}
+      want: {"error": "proxy type must be http, https or socks5"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "", "host": "", "port": 0, "username": "", "password": "", "bypass": "", "bypass_local": true}}
+        - expect: {method: GET, path: /api/v1/settings/proxy}
+          respond: {status: 200, body: {"type": "", "host": "", "port": 0, "username": "", "password": "", "bypass": "", "bypass_local": true}}
+      want:
+        discovered:
+          - id: proxy
+            name: proxy
+            forProvider: {"type": "", "host": "", "port": 0, "username": "", "bypass": "", "bypassLocal": true}

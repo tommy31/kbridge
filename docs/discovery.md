@@ -165,6 +165,7 @@ The credentials need the right to list the objects, in addition to what the reso
 | `holyarrs/downloader`, `holyarrs/source`, `holyarrs/media-server`, `holyarrs/subtitle-site`, `holyarrs/alert` | The credentials, which the API never returns : reference a Secret before the first change. | None. |
 | `holyarrs/pick-rules` | The Quality Rules that HolyArrs ships. | None. |
 | `holyarrs/schedule` | Nothing. | None. |
+| `holyarrs/metadata-config`, `holyarrs/proxy-config`, `holyarrs/subtitle-translator-config`, `holyarrs/wetrakr-config` | The credentials, which the API never returns : reference a Secret before the first change. | None. |
 | Every `unifi` resource | Objects that UniFi defines itself; objects after the first 200. | None. |
 
 For a discovered Proxmox VE guest, `state` stays unset, so kbridge never starts or stops it. The resource name ends with the guest identifier, such as `web-100`, because two guests can share a name.

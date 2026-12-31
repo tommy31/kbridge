@@ -1,0 +1,99 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: metadata-config
+spec:
+  resource: holyarrs/metadata-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create sends the mode, the extras and the keys of the Secrets
+      operation: create
+      spec: {"mode": "own", "extras": ["streaming"]}
+      secrets: {"tmdbTokenSecretRef": "dummy-token"}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/metadata, body: {"mode": "own", "extras": ["streaming"], "keys": {"tmdb_token": "dummy-token"}}}
+          respond: {status: 200, body: {"mode": "own", "extras": ["streaming"], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": true, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+      want: {"id": "metadata"}
+
+    - name: create sends each key of Trakt and Simkl to its own call
+      operation: create
+      spec: {"mode": "full"}
+      secrets: {"traktKeySecretRef": "dummy-id", "traktSecretSecretRef": "dummy-secret", "traktTokenSecretRef": "dummy-token", "simklKeySecretRef": "dummy-simkl"}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/metadata, body: {"mode": "full", "keys": {}}}
+          respond: {status: 200, body: {"mode": "full", "extras": [], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": false, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+        - expect: {method: PUT, path: /api/v1/settings/trakt-key, body: {"key": "dummy-id"}}
+          respond: {status: 200, body: {"key": "••••••••"}}
+        - expect: {method: PUT, path: /api/v1/settings/trakt-secret, body: {"secret": "dummy-secret"}}
+          respond: {status: 200, body: {"client_id": true, "client_secret": true, "signed_in": false, "waiting": false, "on": false}}
+        - expect: {method: PUT, path: /api/v1/settings/trakt-token, body: {"token": "dummy-token"}}
+          respond: {status: 200, body: {"token": "••••••••"}}
+        - expect: {method: PUT, path: /api/v1/settings/simkl-key, body: {"key": "dummy-simkl"}}
+          respond: {status: 200, body: {"key": "••••••••"}}
+      want: {"id": "metadata"}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"mode": "own", "extras": ["streaming"]}
+      secrets: {"tmdbTokenSecretRef": "dummy-token"}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/metadata, body: {"mode": "own", "extras": ["streaming"], "keys": {"tmdb_token": "dummy-token"}}}
+          respond: {status: 200, body: {"mode": "own", "extras": ["streaming"], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": true, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+        - expect: {method: GET, path: /api/v1/settings/metadata}
+          respond: {status: 200, body: {"mode": "own", "extras": ["streaming"], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": true, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+      want: {"id": "metadata"}
+
+    - name: read gives the mode and the extras
+      operation: read
+      id: metadata
+      spec: {"mode": "own", "extras": ["streaming"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/metadata}
+          respond: {status: 200, body: {"mode": "full", "extras": [], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": false, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+      want:
+        observed: {"mode": "full", "extras": []}
+
+    - name: sync changes the mode and sends no key without a Secret
+      operation: sync
+      id: metadata
+      spec: {"mode": "own", "extras": ["streaming"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/metadata}
+          respond: {status: 200, body: {"mode": "full", "extras": [], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": false, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+        - expect: {method: PUT, path: /api/v1/settings/metadata, body: {"mode": "own", "extras": ["streaming"], "keys": {}}}
+          respond: {status: 200, body: {"mode": "own", "extras": ["streaming"], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": true, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+        - expect: {method: GET, path: /api/v1/settings/metadata}
+          respond: {status: 200, body: {"mode": "own", "extras": ["streaming"], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": true, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+      want: {"changed": ["extras", "mode"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: metadata
+      spec: {"mode": "own", "extras": ["streaming"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/metadata}
+          respond: {status: 200, body: {"mode": "own", "extras": ["streaming"], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": true, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+      want: {}
+
+    - name: a mode fixed by the Docker settings is reported
+      operation: update
+      id: metadata
+      spec: {"mode": "own", "extras": ["streaming"]}
+      changed: ["mode"]
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/metadata}
+          respond: {status: 409, body: {"error": "Set by your Docker settings"}}
+      want: {"error": "Set by your Docker settings"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/metadata}
+          respond: {status: 200, body: {"mode": "full", "extras": [], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": false, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+        - expect: {method: GET, path: /api/v1/settings/metadata}
+          respond: {status: 200, body: {"mode": "full", "extras": [], "locked": false, "keys": {"fanart_key": false, "mdblist_key": false, "omdb_key": false, "tmdb_token": false, "tvdb_key": false, "tvdb_pin": false}, "tmdb_key_from_docker": false}}
+      want:
+        discovered:
+          - id: metadata
+            name: metadata
+            forProvider: {"mode": "full", "extras": []}
