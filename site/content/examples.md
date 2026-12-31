@@ -97,7 +97,7 @@ examples:
     tags: [Radarr]
     title: A Radarr driven by kbridge resources, from scratch
     doc: radarr
-    text: Everything a new Radarr needs, written as resources. The settings, a root folder, a download client, an indexer, a quality profile and a first movie each have their manifest, and the secrets stay in Kubernetes Secrets. Apply the files and Radarr is configured.
+    text: A new Radarr gets its settings, a root folder, a download client, an indexer, a quality profile and a first movie from resources, one manifest for each part. The secrets stay in Kubernetes Secrets.
     files:
       - label: Secrets
         path: examples/radarr-setup/secrets.sh

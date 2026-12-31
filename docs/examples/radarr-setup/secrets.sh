@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stores the secrets of the setup. It needs bash, whose read can hide what is typed. Each value reaches kubectl on its standard input, never on a command line.
+# Stores the secrets of the setup. It needs bash, whose read can hide what is typed. Each value reaches kubectl on its standard input, which keeps it out of the shell history and of the process list.
 set -eu
 
 kubectl create namespace media --dry-run=client -o yaml | kubectl apply -f -
