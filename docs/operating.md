@@ -248,11 +248,12 @@ It needs a descriptor with a `discovery` section, which every shipped descriptor
 kbridge sets the `kbridge.io/external-create-pending` annotation (a timestamp) before it creates an object. It removes the annotation once it has recorded the identifier in `kbridge.io/external-name`. When a sync finds the annotation, kbridge knows that this resource started a create :
 
 - If the descriptor can read the object from spec fields, as for S3 and R2, kbridge finds the object and records its identifier.
+- If the read needs the identifier and the spec alone gives it, as for settings that exist once under a fixed name, kbridge reads the object under that name : it takes it over when it is there, and creates it again otherwise.
 - If the read needs the identifier assigned by the provider, kbridge cannot tell whether the create succeeded. It stops with reason `CreatePending` rather than risk a duplicate. Check the provider. Then either set `kbridge.io/external-name` to the created object and remove the pending annotation, or remove only the pending annotation to create the object again.
 
 A create that the provider refuses is not an interrupted one. When the provider answers the first request of the create with a client error that it does not ask to retry, such as `400` or `409`, nothing was created : the reason is `CreateRejected`, and kbridge sends the create again at the next sync, or as soon as the spec changes. The pending annotation stays on the resource until a create succeeds; no manual step is needed.
 
-A server error, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending`.
+A server error, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending` when only the provider knows its identifier.
 
 Deleting a resource follows the same rule :
 

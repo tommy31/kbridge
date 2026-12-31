@@ -54,6 +54,8 @@ var (
 	pveGVK      = schema.GroupVersionKind{Group: "storage.proxmox.kbridge.io", Version: "v1alpha1", Kind: "Storage"}
 	storeGVK    = schema.GroupVersionKind{Group: "secretsstore.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "StoreSecret"}
 	widgetGVK   = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "Widget"}
+	// widgetSettingsGVK is a fixture kind for settings that exist once, under a name that the spec gives.
+	widgetSettingsGVK = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "WidgetSettings"}
 )
 
 func TestMain(m *testing.M) {
@@ -953,6 +955,31 @@ func TestFailedCreateWaitsForTheRetryDelay(t *testing.T) {
 		t.Fatalf("%d create attempts in 3s; a rejected create must wait for the next sync", n)
 	}
 	deleteAndWait(t, obj)
+}
+
+// TestInterruptedCreateResumesWithANameFromTheSpec covers settings that exist once: their read needs the name, which
+// the spec alone gives, so a create that failed half-way goes on by itself at the next sync.
+func TestInterruptedCreateResumesWithANameFromTheSpec(t *testing.T) {
+	requireEnv(t)
+	cloud.widgets.resetSettings()
+	cloud.widgets.failSettingsChanges(true)
+	settings := managedObject(widgetSettingsGVK, "main", "widgets", map[string]any{"theme": "dark"}, nil)
+	create(t, settings)
+	// The create fails, then the next sync finds the settings under the name of the spec and takes them over: only
+	// the change of the theme still fails.
+	waitState(t, settings, "taken over while the API fails", func(cur *unstructured.Unstructured) bool {
+		return conditionIs(cur, condSynced, "False", "APIError") && cur.GetAnnotations()[api.AnnotationExternalName] == "main"
+	})
+	cloud.widgets.failSettingsChanges(false)
+	poke(t, settings)
+	waitSynced(t, settings)
+	if theme := cloud.widgets.settingsTheme(); theme != "dark" {
+		t.Fatalf("theme %q, want the one of the spec", theme)
+	}
+	if ann := fetch(t, settings).GetAnnotations(); ann[api.AnnotationExternalName] != "main" || ann[api.AnnotationCreatePending] != "" {
+		t.Fatalf("annotations %v, want the name recorded and no pending create", ann)
+	}
+	deleteAndWait(t, settings)
 }
 
 func TestCreatePendingWithServerAssignedID(t *testing.T) {

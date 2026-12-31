@@ -1,0 +1,39 @@
+# The settings of this fake API exist once and always, under a name that the spec gives.
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: widget-settings
+spec:
+  provider: widgets
+  crd:
+    group: test.kbridge.io
+    version: v1alpha1
+    kind: WidgetSettings
+    schema:
+      type: object
+      required: [theme]
+      properties:
+        theme:
+          type: string
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: '{"theme": steps.get.body.theme}'
+    create:
+      steps:
+        - method: PUT
+          path: /settings/main
+          body: '{"theme": spec.theme}'
+      id: '"main"'
+    update:
+      steps:
+        - method: PUT
+          path: /settings/main
+          body: '{"theme": spec.theme}'
+    delete:
+      steps:
+        - method: GET
+          path: /settings/main
