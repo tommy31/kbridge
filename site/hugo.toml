@@ -9,75 +9,97 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
   repo = "https://github.com/tommy31/kbridge"
   branch = "main"
 
-  # The sidebar lists these pages in order after the overview (README.md); file is the name of the page in docs/, without .md.
+  # The sidebar lists these pages in order after the overview (README.md), under the title of their group; file is the name of the page in docs/, without .md.
   [[params.docs]]
     file = "helm"
     title = "Installing with Helm"
-    summary = "The chart, its values, and how it handles the CRDs."
+    group = "Get started"
+    summary = "From an empty cluster to a first managed resource, then the values of the chart."
   [[params.docs]]
     file = "operating"
     title = "Operating kbridge"
+    group = "Get started"
     summary = "ProviderConfig, credentials, status conditions, drift, adoption, deletion and metrics."
   [[params.docs]]
     file = "discovery"
     title = "Discovering existing objects"
+    group = "Get started"
     summary = "Create the managed resources of objects that already exist, once or continuously."
-  [[params.docs]]
-    file = "descriptor-reference"
-    title = "Descriptor reference"
-    summary = "Every field of Provider and Resource descriptors, and the expression variables."
-  [[params.docs]]
-    file = "writing-a-provider"
-    title = "Writing a provider"
-    summary = "Describe a new API step by step, and the pitfalls to avoid."
   [[params.docs]]
     file = "cloudflare-dns"
     title = "Cloudflare DNS records"
+    group = "Providers"
     summary = "Zone, record fields, identifiers, and an Ingress followed with kro."
   [[params.docs]]
     file = "cloudflare-r2"
     title = "Cloudflare R2 buckets"
+    group = "Providers"
     summary = "Token, ProviderConfig, bucket fields, examples and the R2 API behaviour kbridge relies on."
   [[params.docs]]
     file = "cloudflare-secrets-store"
     title = "Cloudflare Secrets Store"
+    group = "Providers"
     summary = "Secrets for Workers, with the value read from a Kubernetes Secret, and a kro type that publishes one."
   [[params.docs]]
     file = "proxmox-vm"
     title = "Proxmox VE virtual machines"
+    group = "Providers"
     summary = "API token, guest fields, cloud images, cloud-init and power state on a Proxmox VE cluster."
   [[params.docs]]
     file = "unifi-dns"
     title = "UniFi DNS records"
+    group = "Providers"
     summary = "API key, site, record fields and identifiers on a UniFi gateway such as a UDM Pro."
   [[params.docs]]
     file = "unifi-network"
     title = "UniFi networks and firewall"
+    group = "Providers"
     summary = "VLANs, zones, policies and lists of a UniFi gateway, named instead of identified, and the choice of a drift policy."
   [[params.docs]]
     file = "home-assistant"
     title = "Home Assistant"
+    group = "Providers"
     summary = "Automations, scripts and scenes: the token, the fields and the limits of the editor API."
   [[params.docs]]
     file = "truenas"
     title = "TrueNAS"
+    group = "Providers"
     summary = "Datasets, NFS and SMB shares and snapshot tasks, and what deleting a dataset does."
   [[params.docs]]
     file = "sonarr"
     title = "Sonarr"
+    group = "Providers"
     summary = "Settings, indexers, download clients, profiles, custom formats and series, named instead of identified."
   [[params.docs]]
     file = "radarr"
     title = "Radarr"
+    group = "Providers"
     summary = "The same kinds for movies and their collections."
-  [[params.docs]]
-    file = "talos-cluster"
-    title = "Full cluster with UniFi and Talos"
-    summary = "A Kubernetes cluster from one kro resource: UniFi zone and VLAN, Proxmox VE guests and a Talos bootstrap Job."
   [[params.docs]]
     file = "composing-with-kro"
     title = "Composing with kro"
+    group = "Recipes"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
+  [[params.docs]]
+    file = "talos-cluster"
+    title = "Full cluster with UniFi and Talos"
+    group = "Recipes"
+    summary = "A Kubernetes cluster from one kro resource: UniFi zone and VLAN, Proxmox VE guests and a Talos bootstrap Job."
+  [[params.docs]]
+    file = "descriptor-reference"
+    title = "Descriptor reference"
+    group = "Reference"
+    summary = "Every field of Provider and Resource descriptors, and the expression variables."
+  [[params.docs]]
+    file = "contributing"
+    title = "Contributing"
+    group = "Contribute"
+    summary = "Build from source, run the checks, change the chart or the site, and release a version."
+  [[params.docs]]
+    file = "writing-a-provider"
+    title = "Writing a provider"
+    group = "Contribute"
+    summary = "Describe a new API step by step, and the pitfalls to avoid."
 
   # The first tab of each resource shows these files for its category: the Secret to create, then the ProviderConfig that names it.
   [[params.setups]]

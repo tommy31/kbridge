@@ -17,17 +17,17 @@
       and catches drift. Adding a provider needs no Go code.
     </p>
     <div class="actions">
-      <a class="btn btn-primary" href="{{ "/docs/" | relURL }}">Get started</a>
+      <a class="btn btn-primary" href="{{ "/docs/helm/" | relURL }}">Get started</a>
       <a class="btn btn-ghost" href="{{ $repo }}" rel="noopener">View on GitHub</a>
     </div>
     <div class="install">
       <div class="install-head">
-        <span>Validate the shipped providers</span>
-        <a href="{{ "/docs/#quick-start" | relURL }}">Quick start →</a>
+        <span>Install with Helm</span>
+        <a href="{{ "/docs/helm/#guided-installation" | relURL }}">Guided installation →</a>
       </div>
       <div class="install-cmd">
         <span class="prompt" aria-hidden="true">$</span>
-        <code id="install-cmd">kbridge validate --descriptors providers</code>
+        <code id="install-cmd">helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.8.0 --namespace kbridge --create-namespace</code>
         <button class="copy" type="button" data-copy="install-cmd">Copy</button>
       </div>
     </div>
@@ -337,11 +337,11 @@ static   <span class="t-ok">True</span>    <span class="t-ok">True</span>     ac
     </details>
     <details>
       <summary>How does kbridge authenticate to AWS?</summary>
-      <p>With a Secret holding access keys, IRSA, or EKS Pod Identity, optionally followed by an assumed role for cross-account access. It never falls back to the default credential chain.</p>
+      <p>With a Secret holding access keys, IRSA, or EKS Pod Identity, optionally followed by an assumed role for cross-account access. It never falls back to the default credential chain. To manage AWS itself, prefer <a href="https://aws-controllers-k8s.github.io" rel="noopener">AWS Controllers for Kubernetes (ACK)</a>, which AWS maintains.</p>
     </details>
     <details>
       <summary>Is it ready for production?</summary>
-      <p>Not yet. kbridge is in early development. The R2 bucket, DNS record and Secrets Store descriptors have run against the real Cloudflare API; the UniFi DNS record descriptor has run against a real UDM Pro for A records, and the UniFi network, zone, policy and list descriptors have run against it for create, update, drift and delete; the Proxmox VE virtual machine descriptor has run against a real Proxmox VE 9.2 node for a guest with an ISO; the S3 and Proxmox VE storage descriptors have only run against API fakes so far.</p>
+      <p>Not yet. kbridge is in early development, and we are looking for help to improve it and to add APIs. <a href="{{ "/docs/writing-a-provider/" | relURL }}">Writing a provider</a> shows how to describe a new API, and <a href="{{ "/docs/contributing/" | relURL }}">Contributing</a> how to work on kbridge itself.</p>
     </details>
   </div>
 </section>

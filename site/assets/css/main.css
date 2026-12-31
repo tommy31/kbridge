@@ -389,9 +389,10 @@ pre code { padding: 0; background: none; font-size: inherit; }
 
 /* Documentation */
 
-.docs { max-width: 1380px; display: grid; grid-template-columns: 210px minmax(0, 1fr) 210px; gap: 48px; padding-top: 40px; padding-bottom: 80px; }
+.docs { max-width: 1480px; display: grid; grid-template-columns: 220px minmax(0, 1fr) 200px; gap: 40px; padding-top: 40px; padding-bottom: 80px; }
 .docs-nav, .docs-toc { position: sticky; top: 88px; align-self: start; max-height: calc(100vh - 110px); overflow-y: auto; }
 .docs-nav-title { margin: 0 0 12px; color: var(--faint); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+.docs-nav-group { margin: 18px 0 6px; padding-left: 12px; color: var(--text); font-size: 13px; font-weight: 700; }
 .docs-nav a { display: block; padding: 7px 12px; margin: 2px 0; border-left: 2px solid var(--border); color: var(--muted); font-size: 15px; }
 .docs-nav a:hover { color: var(--text); }
 .docs-nav a[aria-current="page"] { color: var(--text); border-left-color: var(--violet-2); background: linear-gradient(90deg, rgba(139, 92, 246, 0.12), transparent); }
@@ -420,9 +421,11 @@ pre code { padding: 0; background: none; font-size: inherit; }
 .prose th, .prose td { padding: 10px 14px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
 .prose th { background: var(--surface); color: var(--text); font-weight: 600; }
 .prose td { color: #cfcde0; }
-.prose td:last-child { min-width: 280px; }
-.prose td code { overflow-wrap: anywhere; }
+.prose td:last-child { min-width: 320px; }
+.prose td:first-child { min-width: 150px; }
+.prose td code, .prose th code { white-space: nowrap; }
 .prose blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--violet); background: rgba(139, 92, 246, 0.06); border-radius: 0 8px 8px 0; }
+.prose blockquote strong { color: var(--violet-2); }
 .edit { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; }
 
 .notfound { text-align: center; }
@@ -520,7 +523,7 @@ pre code { padding: 0; background: none; font-size: inherit; }
   .flow-line { width: 2px; height: 28px; margin: 0 auto; background: repeating-linear-gradient(180deg, var(--violet-2) 0 8px, transparent 8px 14px); animation: none; }
   .docs { grid-template-columns: 1fr; gap: 24px; }
   .docs-nav { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 6px; }
-  .docs-nav-title { width: 100%; }
+  .docs-nav-title, .docs-nav-group { width: 100%; }
   .docs-nav a { border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; }
   .footer-inner { flex-direction: column; }
   /* The timeline line moves to the left and every milestone sits on its right. */
