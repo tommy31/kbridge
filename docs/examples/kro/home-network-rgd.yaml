@@ -1,0 +1,121 @@
+# This HomeNetwork API builds a whole UniFi network: one zone and one VLAN for each network, internet access where asked,
+# and the firewall policies that open traffic between two VLANs. UniFi blocks the traffic between two zones until a policy allows it.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: home-network
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: HomeNetwork
+    spec:
+      providerConfig: string | default="unifi-home" description="ProviderConfig of the UniFi gateway"
+      networks: '[]Vlan | required=true'
+      rules: '[]Rule | default=[]'
+    types:
+      Vlan:
+        name: string | required=true description="Name of the zone and of the network on the gateway"
+        vlanId: integer | required=true minimum=2 maximum=4009 description="VLAN of the network"
+        gateway: string | required=true description="IPv4 address of the gateway on the network, such as 10.10.0.1; the network is its /24"
+        dhcpStart: string | required=true description="First address the DHCP server leases"
+        dhcpStop: string | required=true description="Last address the DHCP server leases"
+        internet: boolean | default=true description="Whether the network reaches the internet"
+      Rule:
+        name: string | required=true description="Name of the policy on the gateway"
+        from: string | required=true description="Zone the traffic comes from, either a network of this graph or a zone of the gateway such as Internal"
+        to: string | required=true description="Zone the traffic goes to"
+        protocol: string | default="TCP" enum="TCP,UDP,TCP_UDP"
+        ports: '[]string | required=true description="Ports or ranges of the destination, such as 443 or 8000-8100"'
+  resources:
+    - id: zones
+      forEach:
+        - net: ${schema.spec.networks}
+      readyWhen:
+        - ${each.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Zone
+        metadata:
+          name: ${schema.metadata.name + "-" + string(net.vlanId)}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          forProvider:
+            name: ${net.name}
+    - id: networks
+      forEach:
+        - net: ${schema.spec.networks}
+      readyWhen:
+        - ${each.status.conditions.exists(c, c.type == "Ready" && c.status == "True")}
+      template:
+        apiVersion: network.unifi.kbridge.io/v1alpha1
+        kind: Network
+        metadata:
+          name: ${schema.metadata.name + "-" + string(net.vlanId)}
+          namespace: ${schema.metadata.namespace}
+          annotations:
+            # A network names its zone, so it waits until the gateway holds every zone.
+            example.kbridge.io/zones: ${string(size(zones))}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          forProvider:
+            name: ${net.name}
+            vlanId: ${net.vlanId}
+            zone: ${net.name}
+            hostIpAddress: ${net.gateway}
+            prefixLength: 24
+            dhcp:
+              mode: SERVER
+              ipAddressRange:
+                start: ${net.dhcpStart}
+                stop: ${net.dhcpStop}
+    - id: internet
+      forEach:
+        - net: ${schema.spec.networks.filter(n, n.internet)}
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Policy
+        metadata:
+          name: ${schema.metadata.name + "-" + string(net.vlanId) + "-internet"}
+          namespace: ${schema.metadata.namespace}
+          annotations:
+            # A policy names its zones, so it waits until every network is in its zone.
+            example.kbridge.io/networks: ${string(size(networks))}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          forProvider:
+            name: ${"Allow " + net.name + " to the internet"}
+            action: ALLOW
+            # The gateway refuses return traffic on a policy towards External, which it already lets back in.
+            allowReturnTraffic: false
+            ipVersion: IPV4
+            protocol: ALL
+            source:
+              zone: ${net.name}
+            destination:
+              zone: External
+    - id: rules
+      forEach:
+        - index: ${lists.range(size(schema.spec.rules))}
+      template:
+        apiVersion: firewall.unifi.kbridge.io/v1alpha1
+        kind: Policy
+        metadata:
+          name: ${schema.metadata.name + "-rule-" + string(index)}
+          namespace: ${schema.metadata.namespace}
+          annotations:
+            example.kbridge.io/networks: ${string(size(networks))}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          forProvider:
+            name: ${schema.spec.rules[index].name}
+            action: ALLOW
+            # The answers come back without a second policy in the other direction.
+            allowReturnTraffic: true
+            ipVersion: IPV4
+            protocol: ${schema.spec.rules[index].protocol}
+            source:
+              zone: ${schema.spec.rules[index].from}
+            destination:
+              zone: ${schema.spec.rules[index].to}
+              ports: ${schema.spec.rules[index].ports}

@@ -24,6 +24,20 @@ examples:
       - label: Dockerfile
         path: examples/talos-cluster/bootstrap/Dockerfile
         lang: docker
+  - id: home-network
+    title: A whole UniFi network, with firewall rules between VLANs
+    doc: unifi-network
+    text: One `HomeNetwork` lists the VLANs of a site and the traffic allowed between them. Each VLAN gets its own zone, so UniFi keeps them closed to each other, and each rule becomes a firewall policy from one zone to the ports of another. Internet access is one flag per VLAN.
+    files:
+      - label: Instance
+        path: examples/kro/home-network.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/home-network-rgd.yaml
+        lang: yaml
+      - label: RBAC
+        path: examples/kro/rbac.yaml
+        lang: yaml
   - id: ingress-dns
     title: DNS records that follow an Ingress, in place of external-dns
     doc: cloudflare-dns
