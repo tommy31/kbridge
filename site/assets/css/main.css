@@ -417,6 +417,7 @@ h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: -0.01em; }
 .subtabs-copy { margin-left: auto; }
 .panel-links { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0; }
 .badges a { color: var(--violet-2); font-weight: 600; }
+.badges code { color: var(--violet-2); font: 12.5px var(--mono); }
 .badges a:hover { text-decoration: underline; }
 .page-head { margin: 0 0 20px; }
 .page-head h1 { margin: 0; font-size: 28px; }
