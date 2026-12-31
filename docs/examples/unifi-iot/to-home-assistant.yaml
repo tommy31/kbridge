@@ -1,0 +1,21 @@
+# The devices reach Home Assistant and its MQTT broker, and nothing else of the main network.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Policy
+metadata:
+  name: iot-to-home-assistant
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Allow IoT to Home Assistant
+    action: ALLOW
+    # The answers come back without a second policy in the other direction.
+    allowReturnTraffic: true
+    ipVersion: IPV4
+    protocol: TCP
+    source:
+      zone: IoT
+    destination:
+      zone: Internal
+      addresses: [192.168.1.30]
+      ports: ["1883", "8123"]

@@ -41,6 +41,69 @@ examples:
       - label: RBAC
         path: examples/kro/rbac.yaml
         lang: yaml
+  - id: published-service
+    tags: [UniFi, kro]
+    title: A service opened to the internet, with its name on the local network
+    doc: unifi-port-forward
+    text: One `PublishedService` forwards a port of the gateway to a service and gives its public name the local address. The devices of the house then reach the service directly, and the rest of the world comes in through the forwarded port.
+    files:
+      - label: Instance
+        path: examples/kro/published-service.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/published-service-rgd.yaml
+        lang: yaml
+      - label: RBAC
+        path: examples/kro/rbac.yaml
+        lang: yaml
+  - id: iot-vlan
+    tags: [UniFi]
+    title: A VLAN for connected devices that only reach Home Assistant
+    doc: unifi-network
+    text: Cameras, plugs and speakers go in a zone of their own. UniFi keeps that zone closed, one policy lets the devices reach Home Assistant and its MQTT broker, and another lets the main network open connections to them. They get no internet access.
+    files:
+      - label: Zone
+        path: examples/unifi-iot/zone.yaml
+        lang: yaml
+      - label: Network
+        path: examples/unifi-iot/network.yaml
+        lang: yaml
+      - label: To Home Assistant
+        path: examples/unifi-iot/to-home-assistant.yaml
+        lang: yaml
+      - label: From the main network
+        path: examples/unifi-iot/from-home.yaml
+        lang: yaml
+  - id: local-names
+    tags: [UniFi, kro]
+    title: A local name for each service behind a reverse proxy
+    doc: unifi-dns
+    text: One `LocalNames` lists the services of a home. The reverse proxy gets an A record on the gateway and each service a CNAME to it, so `nas.home.arpa` and `plex.home.arpa` answer on the local network and moving the proxy changes one address.
+    files:
+      - label: Instance
+        path: examples/kro/local-names.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/local-names-rgd.yaml
+        lang: yaml
+      - label: RBAC
+        path: examples/kro/rbac.yaml
+        lang: yaml
+  - id: ingress-local-dns
+    tags: [UniFi, kro]
+    title: Local DNS records that follow an Ingress
+    doc: unifi-dns
+    text: One `IngressLocalDNS` publishes the host of an Ingress on the UniFi gateway. kro reads the Ingress without changing it, and kbridge keeps the record on its host and on the address of its load balancer.
+    files:
+      - label: Instance
+        path: examples/kro/ingress-local-dns.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/ingress-local-dns-rgd.yaml
+        lang: yaml
+      - label: RBAC
+        path: examples/kro/rbac.yaml
+        lang: yaml
   - id: ingress-dns
     tags: [Cloudflare, kro]
     title: DNS records that follow an Ingress, in place of external-dns

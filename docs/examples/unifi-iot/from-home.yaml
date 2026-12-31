@@ -1,0 +1,19 @@
+# The main network opens connections to the devices, so that a phone can cast to a speaker or reach the page of a plug.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Policy
+metadata:
+  name: home-to-iot
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: Allow Internal to IoT
+    action: ALLOW
+    # The devices answer, and still cannot open a connection of their own.
+    allowReturnTraffic: true
+    ipVersion: IPV4
+    protocol: ALL
+    source:
+      zone: Internal
+    destination:
+      zone: IoT

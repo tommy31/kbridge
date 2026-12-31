@@ -164,6 +164,99 @@ spec:
 ### With kro
 
 - [`kro/ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) and [`kro/ingress-local-dns.yaml`](examples/kro/ingress-local-dns.yaml): An `IngressLocalDNS` type that watches an existing Ingress and keeps a record on its host.
+- [`kro/local-names-rgd.yaml`](examples/kro/local-names-rgd.yaml) and [`kro/local-names.yaml`](examples/kro/local-names.yaml) : A `LocalNames` type that names the services behind one reverse proxy.
+
+## Names for the services of a home, with kro
+
+Most services of a home sit behind one reverse proxy. The `LocalNames` example gives the proxy an A record and each service a CNAME to it, so that moving the proxy changes one address.
+
+### `kro/local-names.yaml`
+
+Three services behind the proxy at `192.168.1.20`. They answer on `nas.home.arpa`, `plex.home.arpa` and `grafana.home.arpa`.
+
+```yaml
+# This instance gives three services a name of the local network, all behind the reverse proxy at 192.168.1.20.
+apiVersion: kro.run/v1alpha1
+kind: LocalNames
+metadata:
+  name: home
+  namespace: web
+spec:
+  proxy: proxy
+  address: 192.168.1.20
+  names: [nas, plex, grafana]
+```
+
+### `kro/local-names-rgd.yaml`
+
+The definition of the type.
+
+```yaml
+# This LocalNames API names the services of a home behind one reverse proxy: an A record for the proxy,
+# and a CNAME for each service. Moving the proxy then changes one address.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: local-names
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: LocalNames
+    spec:
+      domain: string | default="home.arpa" description="Domain of the local network"
+      proxy: string | required=true description="Host name of the reverse proxy, without the domain"
+      address: string | required=true description="IPv4 address of the reverse proxy"
+      names: '[]string | required=true description="Host names of the services, without the domain"'
+      providerConfig: string | default="unifi-home" description="ProviderConfig of the UniFi gateway"
+  resources:
+    - id: proxy
+      template:
+        apiVersion: dns.unifi.kbridge.io/v1alpha1
+        kind: Record
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          forProvider:
+            name: ${schema.spec.proxy + "." + schema.spec.domain}
+            type: A
+            content: ${schema.spec.address}
+            ttl: 300
+    - id: aliases
+      forEach:
+        - service: ${schema.spec.names}
+      template:
+        apiVersion: dns.unifi.kbridge.io/v1alpha1
+        kind: Record
+        metadata:
+          name: ${schema.metadata.name + "-" + service}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          forProvider:
+            name: ${service + "." + schema.spec.domain}
+            type: CNAME
+            content: ${schema.spec.proxy + "." + schema.spec.domain}
+            ttl: 300
+```
+
+```bash
+kubectl apply -f docs/examples/kro/rbac.yaml
+kubectl apply -f docs/examples/kro/local-names-rgd.yaml
+kubectl apply -f docs/examples/kro/local-names.yaml
+kubectl -n web get records.dns.unifi.kbridge.io
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `domain` | `home.arpa` | Domain of the local network. |
+| `proxy` | required | Host name of the reverse proxy, without the domain. |
+| `address` | required | IPv4 address of the reverse proxy. |
+| `names` | required | Host names of the services, without the domain. |
+| `providerConfig` | `unifi-home` | `ProviderConfig` of the gateway. |
+
+A name removed from the list deletes its record on the gateway.
 
 ## Following an Ingress with kro
 

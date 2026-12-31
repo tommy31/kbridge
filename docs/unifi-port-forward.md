@@ -85,3 +85,97 @@ kbridge reads the whole list of rules at each sync, and treats a rule that the l
 |---|---|
 | [`providerconfig-unifi-private.yaml`](examples/providerconfig-unifi-private.yaml) | The address of the private API, the API key and the site name. |
 | [`unifi-port-forward.yaml`](examples/unifi-port-forward.yaml) | Port 443 of the first WAN forwarded to a reverse proxy. |
+
+## A published service with kro
+
+A service opened to the internet needs two things on the gateway : a port forward, and a local record so that the devices of the house reach it by its public name without leaving the network. The `PublishedService` example creates both.
+
+### `kro/published-service.yaml`
+
+Port 443 of the gateway goes to a reverse proxy, and `www.example.com` resolves to the proxy on the local network.
+
+```yaml
+# This instance opens port 443 of the gateway to a reverse proxy, and gives its public name the local address of the proxy.
+apiVersion: kro.run/v1alpha1
+kind: PublishedService
+metadata:
+  name: web
+  namespace: web
+spec:
+  host: www.example.com
+  address: 192.168.1.20
+  port: "443"
+  targetPort: "8443"
+```
+
+### `kro/published-service-rgd.yaml`
+
+The definition of the type.
+
+```yaml
+# This PublishedService API opens a service of the local network to the internet: the gateway forwards a WAN port to it,
+# and a local record gives its public name the local address, so that the devices of the house reach it without leaving the network.
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: published-service
+spec:
+  schema:
+    apiVersion: v1alpha1
+    kind: PublishedService
+    spec:
+      host: string | required=true description="Public name of the service, which the local network resolves to its local address"
+      address: string | required=true description="Local IPv4 address of the service"
+      port: string | required=true description="Port that the gateway opens on its WAN"
+      targetPort: string | required=true description="Port of the service on the local network"
+      providerConfig: string | default="unifi-home" description="ProviderConfig of the UniFi gateway"
+      privateProviderConfig: string | default="unifi-home-private" description="ProviderConfig of the private API, which holds the port forwards"
+  resources:
+    - id: forward
+      template:
+        apiVersion: nat.unifi.kbridge.io/v1alpha1
+        kind: PortForward
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.privateProviderConfig}
+          forProvider:
+            name: ${schema.metadata.name}
+            protocol: tcp
+            port: ${schema.spec.port}
+            forwardIp: ${schema.spec.address}
+            forwardPort: ${schema.spec.targetPort}
+    - id: record
+      template:
+        apiVersion: dns.unifi.kbridge.io/v1alpha1
+        kind: Record
+        metadata:
+          name: ${schema.metadata.name}
+          namespace: ${schema.metadata.namespace}
+        spec:
+          providerConfigRef: ${schema.spec.providerConfig}
+          forProvider:
+            name: ${schema.spec.host}
+            type: A
+            content: ${schema.spec.address}
+            ttl: 300
+```
+
+```bash
+kubectl apply -f docs/examples/kro/rbac.yaml
+kubectl apply -f docs/examples/kro/published-service-rgd.yaml
+kubectl apply -f docs/examples/kro/published-service.yaml
+kubectl -n web get portforwards.nat.unifi.kbridge.io,records.dns.unifi.kbridge.io
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `host` | required | Public name of the service. |
+| `address` | required | Local IPv4 address of the service. |
+| `port` | required | Port that the gateway opens on its WAN, as a string. |
+| `targetPort` | required | Port of the service on the local network, as a string. |
+| `providerConfig` | `unifi-home` | `ProviderConfig` of the gateway, for the record. |
+| `privateProviderConfig` | `unifi-home-private` | `ProviderConfig` of the private API, for the port forward. |
+
+The port forward accepts any source address. To limit the sources, edit the rule in the UniFi interface : kbridge leaves that setting as it is.

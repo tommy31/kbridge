@@ -10,13 +10,13 @@ rules:
   # The chart grants only kro's own kinds: without a rule of its own, the controller of an RGD kind fails with "cache sync timeout".
   # "kubectl get crd | grep kro.run" gives the plural to use (IngressDNS gives ingressdns).
   - apiGroups: [kro.run]
-    resources: [appbuckets, staticsites, backuptargets, webstorages, ingressdns, workersecrets, ingresslocaldns, clusternodes, labnetworks]
+    resources: [appbuckets, staticsites, backuptargets, webstorages, ingressdns, workersecrets, ingresslocaldns, clusternodes, labnetworks, homenetworks, publishedservices, localnames]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [kro.run]
-    resources: [appbuckets/status, staticsites/status, backuptargets/status, webstorages/status, ingressdns/status, workersecrets/status, ingresslocaldns/status, clusternodes/status, labnetworks/status]
+    resources: [appbuckets/status, staticsites/status, backuptargets/status, webstorages/status, ingressdns/status, workersecrets/status, ingresslocaldns/status, clusternodes/status, labnetworks/status, homenetworks/status, publishedservices/status, localnames/status]
     verbs: [get, update, patch]
-  - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, secretsstore.cloudflare.kbridge.io, storage.proxmox.kbridge.io, compute.proxmox.kbridge.io, dns.unifi.kbridge.io, firewall.unifi.kbridge.io, network.unifi.kbridge.io]
-    resources: [buckets, buckets/status, records, records/status, storesecrets, storesecrets/status, storages, storages/status, virtualmachines, virtualmachines/status, trafficmatchinglists, trafficmatchinglists/status, zones, zones/status, policies, policies/status, networks, networks/status]
+  - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, secretsstore.cloudflare.kbridge.io, storage.proxmox.kbridge.io, compute.proxmox.kbridge.io, dns.unifi.kbridge.io, firewall.unifi.kbridge.io, network.unifi.kbridge.io, nat.unifi.kbridge.io]
+    resources: [buckets, buckets/status, records, records/status, storesecrets, storesecrets/status, storages, storages/status, virtualmachines, virtualmachines/status, trafficmatchinglists, trafficmatchinglists/status, zones, zones/status, policies, policies/status, networks, networks/status, portforwards, portforwards/status]
     verbs: [get, list, watch, create, update, patch, delete]
   # The TRaSH profiles: the instance kinds, the folders of the guides, then the formats and the profiles.
   - apiGroups: [kro.run]

@@ -40,6 +40,8 @@ Each shipped resource has a short graph that passes instance values into the kbr
 | Secrets Store secret | [`worker-secret-rgd.yaml`](examples/kro/worker-secret-rgd.yaml) | `secret`, `key`, `storeId`, `name`; the instance names a Kubernetes Secret, never the value | secret ID, store ID and secret name |
 | Proxmox VE storage | [`proxmox-storage-rgd.yaml`](examples/kro/proxmox-storage-rgd.yaml) | `storage`, `path` | storage name, path |
 | Proxmox VE virtual machine | [`cluster-node-rgd.yaml`](examples/kro/cluster-node-rgd.yaml) | `vmid`, `node`, `address` | MAC address, power state |
+| UniFi DNS records | [`local-names-rgd.yaml`](examples/kro/local-names-rgd.yaml) | `proxy`, `address`, `names` | none |
+| UniFi port forward and DNS record | [`published-service-rgd.yaml`](examples/kro/published-service-rgd.yaml) | `host`, `address`, `port`, `targetPort` | none |
 | UniFi DNS record | [`ingress-local-dns-rgd.yaml`](examples/kro/ingress-local-dns-rgd.yaml) | an existing Ingress : host, load balancer | record name, record ID |
 | Home Assistant script and automation | [`evening-routine-rgd.yaml`](examples/kro/evening-routine-rgd.yaml) | `routine`, `light`, `at` | script ID |
 | TrueNAS dataset, NFS share and snapshot task | [`nas-share-rgd.yaml`](examples/kro/nas-share-rgd.yaml) | `dataset`, `network` | dataset name, exported path |
