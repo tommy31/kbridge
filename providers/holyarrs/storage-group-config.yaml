@@ -1,0 +1,51 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: storage-group-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: StorageGroupConfig
+    # Whether the storage groups choose where a new title goes. Off, it goes to the first Library folder of its kind.
+    schema:
+      type: object
+      required: ["on"]
+      properties:
+        "on":
+          type: boolean
+  operations:
+    read:
+      steps:
+        # The identifier is storage-groups, the path of the call. A new resource has none yet, so kbridge creates it, which takes the switch over.
+        - name: get
+          method: GET
+          path: /{id}
+      # The answer also lists the groups themselves: only the switch is read.
+      observe: '{"on": steps.get.body.on}'
+    create:
+      steps:
+        - method: PUT
+          path: /storage-groups
+          body: '{"on": spec.on}'
+      id: '"storage-groups"'
+    update:
+      steps:
+        - method: PUT
+          path: /storage-groups
+          body: '{"on": spec.on}'
+    delete:
+      steps:
+        # The API has no call that resets the switch, so it stays as it is.
+        - method: GET
+          path: /storage-groups
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /storage-groups
+    items: '[{"settings": "storage-groups"}]'
+    id: '"storage-groups"'
+    forProvider: observed
+    name: '"storage-groups"'

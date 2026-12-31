@@ -1,0 +1,160 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: outside-list
+spec:
+  resource: holyarrs/outside-list
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: POST, path: /api/v1/outside-lists, body: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "library_folder_id": 3, "sync_every_hours": 12}}
+          respond: {status: 201, body: {"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}}
+      want: {"id": "Watchlist"}
+
+    - name: create reports a name that is already used
+      operation: create
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: POST, path: /api/v1/outside-lists}
+          respond: {status: 409, body: {"error": "another Outside list has that name"}}
+      want: {"error": "another Outside list has that name"}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "Watchlist"
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 2, "name": "Another one", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}, {"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+      want:
+        observed: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "enabled": true, "libraryFolder": "/media/movies", "pickRules": "", "keepUpToDate": true, "searchOnAdd": false, "makeRequests": false, "releaseGate": "", "syncEveryHours": 12}
+
+    - name: read a missing object
+      operation: read
+      id: "Watchlist"
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": []}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+      want: {"absent": true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": []}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: POST, path: /api/v1/outside-lists, body: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "library_folder_id": 3, "sync_every_hours": 12}}
+          respond: {status: 201, body: {"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}}
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+      want: {"id": "Watchlist"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: "Watchlist"
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 24}
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: PUT, path: /api/v1/outside-lists/1, body: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "enabled": true, "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "make_requests": false, "release_gate": "", "sync_every_hours": 24}}
+          respond: {status: 200, body: {"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 24, "last_result": "", "last_error": ""}}
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 24, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+      want: {"changed": ["syncEveryHours"]}
+
+    - name: sync sends nothing when the object matches
+      operation: sync
+      id: "Watchlist"
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+      want:
+        observed: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "enabled": true, "libraryFolder": "/media/movies", "pickRules": "", "keepUpToDate": true, "searchOnAdd": false, "makeRequests": false, "releaseGate": "", "syncEveryHours": 12}
+
+    - name: delete
+      operation: delete
+      id: "Watchlist"
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: DELETE, path: /api/v1/outside-lists/1}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "Watchlist"
+      spec: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "libraryFolder": "/media/movies", "syncEveryHours": 12}
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": []}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/outside-lists}
+          respond: {status: 200, body: {"outside_lists": [{"id": 1, "name": "Watchlist", "kind": "mdblist_list", "title_kind": "movie", "ref": "someone/watchlist", "library_folder_id": 3, "pick_rules_id": null, "keep_up_to_date": true, "search_on_add": false, "release_gate": "", "make_requests": false, "seasons": "", "new_seasons": "", "four_k": "", "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "enabled": true, "sync_every_hours": 12, "last_result": "", "last_error": ""}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+      want:
+        discovered:
+          - id: "Watchlist"
+            name: "Watchlist"
+            forProvider: {"name": "Watchlist", "kind": "mdblist_list", "ref": "someone/watchlist", "enabled": true, "libraryFolder": "/media/movies", "pickRules": "", "keepUpToDate": true, "searchOnAdd": false, "makeRequests": false, "releaseGate": "", "syncEveryHours": 12}

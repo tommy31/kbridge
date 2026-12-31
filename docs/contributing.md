@@ -26,6 +26,7 @@ holyarrs/default-track-config        DefaultTrackConfig.config.holyarrs.kbridge.
 holyarrs/downloader                  Downloader.integration.holyarrs.kbridge.io/v1alpha1
 holyarrs/downloader-config           DownloaderConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/file-config                 FileConfig.config.holyarrs.kbridge.io/v1alpha1
+holyarrs/followed-group              FollowedGroup.integration.holyarrs.kbridge.io/v1alpha1
 holyarrs/health-config               HealthConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/import-folder-config        ImportFolderConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/ip-check-config             IPCheckConfig.config.holyarrs.kbridge.io/v1alpha1
@@ -35,6 +36,8 @@ holyarrs/metadata-config             MetadataConfig.config.holyarrs.kbridge.io/v
 holyarrs/music-config                MusicConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/naming-config               NamingConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/old-app-api-config          OldAppAPIConfig.config.holyarrs.kbridge.io/v1alpha1
+holyarrs/outside-list                OutsideList.integration.holyarrs.kbridge.io/v1alpha1
+holyarrs/own-trait                   OwnTrait.profile.holyarrs.kbridge.io/v1alpha1
 holyarrs/pick-rules                  PickRuleSet.profile.holyarrs.kbridge.io/v1alpha1
 holyarrs/plex-artwork-config         PlexArtworkConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/plex-label-config           PlexLabelConfig.config.holyarrs.kbridge.io/v1alpha1
@@ -46,6 +49,8 @@ holyarrs/show-config                 ShowConfig.config.holyarrs.kbridge.io/v1alp
 holyarrs/side-file-config            SideFileConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/sign-in-config              SignInConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/source                      Source.integration.holyarrs.kbridge.io/v1alpha1
+holyarrs/storage-group               StorageGroup.library.holyarrs.kbridge.io/v1alpha1
+holyarrs/storage-group-config        StorageGroupConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/subtitle-config             SubtitleConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/subtitle-site               SubtitleSite.integration.holyarrs.kbridge.io/v1alpha1
 holyarrs/subtitle-translator-config  SubtitleTranslatorConfig.config.holyarrs.kbridge.io/v1alpha1
@@ -117,7 +122,7 @@ unifi/firewall-policy                Policy.firewall.unifi.kbridge.io/v1alpha1
 unifi/firewall-zone                  Zone.firewall.unifi.kbridge.io/v1alpha1
 unifi/network                        Network.network.unifi.kbridge.io/v1alpha1
 unifi/traffic-matching-list          TrafficMatchingList.firewall.unifi.kbridge.io/v1alpha1
-103 resource(s) valid
+108 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file :

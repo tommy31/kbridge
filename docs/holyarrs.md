@@ -121,7 +121,11 @@ Four API groups hold the kinds : `library`, `integration`, `profile` and `config
 | `SubtitleSite` | [`subtitle-site.yaml`](../providers/holyarrs/subtitle-site.yaml) | A site that HolyArrs asks for subtitles. |
 | `Alert` | [`alert.yaml`](../providers/holyarrs/alert.yaml) | A message sent at chosen moments : Discord, email, webhook, Telegram, ntfy, Gotify or Pushover. |
 | `PickRuleSet` | [`pick-rules.yaml`](../providers/holyarrs/pick-rules.yaml) | Quality Rules, which the API calls Pick rules. See [Quality Rules](#quality-rules). |
-| `NamingConfig` and 28 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
+| `OwnTrait` | [`own-trait.yaml`](../providers/holyarrs/own-trait.yaml) | A trait of your own, which the Quality Rules give points to, demand or refuse. See [Other objects](#other-objects). |
+| `OutsideList` | [`outside-list.yaml`](../providers/holyarrs/outside-list.yaml) | A list of TMDB, Trakt or MDBList whose titles HolyArrs adds, or asks for, by itself. |
+| `FollowedGroup` | [`followed-group.yaml`](../providers/holyarrs/followed-group.yaml) | A release group whose new releases HolyArrs lists, and downloads at once when asked to. |
+| `StorageGroup` | [`storage-group.yaml`](../providers/holyarrs/storage-group.yaml) | Library folders among which HolyArrs chooses where a new title goes. |
+| `NamingConfig` and 29 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
 | `Schedule` | [`schedule.yaml`](../providers/holyarrs/schedule.yaml) | One task that the application runs at an interval. See [Schedules](#schedules). |
 
 The schema of each kind is in its descriptor, and `kubectl explain` shows it once the CRDs are installed.
@@ -190,6 +194,39 @@ A `PickRuleSet` holds `name`, `kinds` and `body`, the rules themselves under the
 - **Afterwards a part left out keeps its value**, and a part given replaces the whole part : `steps` lists every quality.
 - The Quality Rules that HolyArrs ships, such as `Standard` and `4K`, are left out of a discovery. A resource can still name one, and then manages it.
 
+## Other objects
+
+`OwnTrait`, `OutsideList`, `FollowedGroup` and `StorageGroup` are identified by their name, as the integrations are, and the name cannot change.
+
+| Kind | Fields |
+|---|---|
+| `OwnTrait` | `match`, `terms` |
+| `OutsideList` | `kind`, `ref`, `enabled`, `libraryFolder`, `pickRules`, `keepUpToDate`, `searchOnAdd`, `makeRequests`, `releaseGate`, `syncEveryHours` |
+| `FollowedGroup` | `autoDownload` |
+| `StorageGroup` | `enabled`, `libraryFolders`, `strategy`, `priority`, `minFreeSpace` |
+
+```yaml
+# The name identifies the trait and cannot change: the Quality Rules name it own:<number>.
+apiVersion: profile.holyarrs.kbridge.io/v1alpha1
+kind: OwnTrait
+metadata:
+  name: french-dub
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: French dub
+    match: name
+    terms: [TRUEFRENCH, '/\bVFF\b/']
+```
+
+- **A reference holds a path or a name** : `libraryFolder` and `libraryFolders` hold paths of Library folders, and `pickRules` the name of Quality Rules.
+- **An Outside list adds titles to the Library**, or requests with `makeRequests`. It is the one kind of this provider that does : turn it off with `enabled: false` to keep the list and stop it.
+- **A storage group holds only folders that HolyArrs writes to** : it refuses a look-only folder. `StorageGroupConfig` turns the groups on.
+- A Trakt list needs the client id of Trakt, and a private MDBList list its key : `MetadataConfig` holds both.
+
+Not managed : the choices of seasons and of 4K of an Outside list, and the order of the storage groups, which their `priority` gives.
+
 ## Library folders
 
 | Field | Required | Mutable | Description |
@@ -240,6 +277,7 @@ Keep one resource of each kind for each `ProviderConfig` : two would overwrite e
 | `WeTrakrConfig` | `wetrakr` | [`wetrakr-config.yaml`](../providers/holyarrs/wetrakr-config.yaml) | The WeTrakr application that people link their account with. |
 | `OldAppAPIConfig` | `old-app-api` | [`old-app-api-config.yaml`](../providers/holyarrs/old-app-api-config.yaml) | Whether the application answers the API of Sonarr, Radarr and Lidarr, for the tools that only speak it. |
 | `SignInConfig` | `settings` | [`sign-in-config.yaml`](../providers/holyarrs/sign-in-config.yaml) | The shortest password, the second factor of the admins and who may sign in with a media server. Read at `/api/v1/auth/settings`. |
+| `StorageGroupConfig` | `storage-groups` | [`storage-group-config.yaml`](../providers/holyarrs/storage-group-config.yaml) | Whether the storage groups choose where a new title goes. Read at `/api/v1/storage-groups`. |
 | `BackupConfig` | `backups` | [`backup-config.yaml`](../providers/holyarrs/backup-config.yaml) | How often the application backs itself up and how many backups it keeps. Read at `/api/v1/backups`. |
 
 A field is the one of the API with its name in camel case, and `kubectl explain` lists them. `GET /api/v1/settings/<block>` shows the values of an instance.
@@ -370,7 +408,7 @@ spec:
 
 ### Settings not managed
 
-The single sign-on, the URL base and the hands-off switch have no kind : the API refuses an API key for the first, and the other two change how kbridge reaches the application.
+The parts of the application (movies, shows, music, subtitles, requests, sources) are turned on and off by a call that asks for a confirmation, and have no kind. The single sign-on, the URL base and the hands-off switch have none either : the API refuses an API key for the first, and the other two change how kbridge reaches the application.
 
 ## Schedules
 

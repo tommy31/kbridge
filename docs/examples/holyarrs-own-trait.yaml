@@ -1,0 +1,12 @@
+# The name identifies the trait and cannot change: the Quality Rules name it own:<number>.
+apiVersion: profile.holyarrs.kbridge.io/v1alpha1
+kind: OwnTrait
+metadata:
+  name: french-dub
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: French dub
+    match: name
+    terms: [TRUEFRENCH, '/\bVFF\b/']

@@ -1,0 +1,112 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: own-trait
+spec:
+  resource: holyarrs/own-trait
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: POST, path: /api/v1/own-traits, body: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}}
+          respond: {status: 201, body: {"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}}
+      want: {"id": "French dub"}
+
+    - name: create reports a name that is already used
+      operation: create
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: POST, path: /api/v1/own-traits}
+          respond: {status: 409, body: {"error": "Another of your traits already has this name."}}
+      want: {"error": "Another of your traits already has this name."}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "French dub"
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 4, "key": "own:3", "name": "Another one", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}, {"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+      want:
+        observed: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+
+    - name: read a missing object
+      operation: read
+      id: "French dub"
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": []}}
+      want: {"absent": true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": []}}
+        - expect: {method: POST, path: /api/v1/own-traits, body: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}}
+          respond: {status: 201, body: {"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}}
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+      want: {"id": "French dub"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: "French dub"
+      spec: {"name": "French dub", "match": "group", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+        - expect: {method: PUT, path: /api/v1/own-traits/3, body: {"name": "French dub", "match": "group", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}}
+          respond: {status: 200, body: {"id": 3, "key": "own:3", "name": "French dub", "match": "group", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}}
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "group", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+      want: {"changed": ["match"]}
+
+    - name: sync sends nothing when the object matches
+      operation: sync
+      id: "French dub"
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+      want:
+        observed: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+
+    - name: delete
+      operation: delete
+      id: "French dub"
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+        - expect: {method: DELETE, path: /api/v1/own-traits/3}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "French dub"
+      spec: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": []}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+        - expect: {method: GET, path: /api/v1/own-traits}
+          respond: {status: 200, body: {"own_traits": [{"id": 3, "key": "own:3", "name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}]}}
+      want:
+        discovered:
+          - id: "French dub"
+            name: "French dub"
+            forProvider: {"name": "French dub", "match": "name", "terms": ["TRUEFRENCH", "/\\bVFF\\b/"]}

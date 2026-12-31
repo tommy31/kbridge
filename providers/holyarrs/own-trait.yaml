@@ -1,0 +1,75 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: own-trait
+spec:
+  provider: holyarrs
+  crd:
+    group: profile.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: OwnTrait
+    # A trait of your own, which the Quality Rules give points to, demand or refuse under the name own:<number>.
+    # The API renames a trait with a call of its own, which the Quality Rules follow: a resource keeps its name.
+    immutable: [name]
+    schema:
+      type: object
+      required: [name, match, terms]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        # name: a term anywhere in the name of the release. group: the release group is one of the terms. size: one term.
+        match:
+          type: string
+          enum: [name, group, size]
+        # Plain words, in any case, or /pattern/ for a regular expression.
+        terms:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: {type: string, minLength: 1, maxLength: 255}
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.own_traits.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /own-traits
+      # The API has no call that reads one object.
+      observe: >-
+        steps.list.body.own_traits.filter(o, o.name == spec.name).map(o, dyn({"name": o.name, "match": o.match, "terms": o.terms}))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /own-traits
+          body: >-
+            {"name": spec.name, "match": spec.match, "terms": spec.terms}
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /own-traits
+        - method: PUT
+          path: /own-traits/{object}
+          body: >-
+            {"name": spec.name, "match": spec.match, "terms": spec.terms}
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /own-traits
+        - method: DELETE
+          path: /own-traits/{object}
+          when: steps.list.body.own_traits.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /own-traits
+    items: 'steps.list.body.own_traits.map(o, {"name": o.name})'
+    forProvider: observed

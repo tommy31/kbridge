@@ -1,0 +1,68 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: followed-group
+spec:
+  provider: holyarrs
+  crd:
+    group: integration.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: FollowedGroup
+    # A release group whose new releases the application lists, and downloads at once when asked to.
+    # The API does not rename a followed group.
+    immutable: [name]
+    schema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        # Whether each new release of the group goes to a Downloader at once.
+        autoDownload:
+          type: boolean
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /followed-groups
+      # The API has no call that reads one object.
+      observe: >-
+        steps.list.body.filter(o, o.name == spec.name).map(o, dyn({"name": o.name, "autoDownload": o.auto_download}))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /followed-groups
+          body: >-
+            {"name": spec.name, ?"auto_download": spec.?autoDownload}
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /followed-groups
+        - method: PUT
+          path: /followed-groups/{object}
+          body: >-
+            {"auto_download": spec.autoDownload}
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /followed-groups
+        - method: DELETE
+          path: /followed-groups/{object}
+          when: steps.list.body.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /followed-groups
+    items: 'steps.list.body.map(o, {"name": o.name})'
+    forProvider: observed
