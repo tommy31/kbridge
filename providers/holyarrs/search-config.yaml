@@ -1,0 +1,135 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: search-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: SearchConfig
+    # The searches for missing and better releases, and what an import refuses.
+    # Each field is the one of the API with its name in camel case.
+    schema:
+      type: object
+      properties:
+        feedCheckMinutes:
+          type: integer
+          minimum: 0
+        missingSearchCount:
+          type: integer
+          minimum: 0
+        missingSearchBetter:
+          type: boolean
+        tryNextDownloader:
+          type: boolean
+        missingSearchShows:
+          type: boolean
+        seasonPackUpgrade:
+          type: string
+          enum: ["all", "any"]
+        seasonPackPrefer:
+          type: string
+          enum: [rank, always]
+        multiSeasonPacks:
+          type: boolean
+        missingSearchMusic:
+          type: boolean
+        musicDiscographyPacks:
+          type: boolean
+        albumTrackTolerance:
+          type: integer
+          minimum: 0
+        albumExtraFiles:
+          type: integer
+          minimum: 0
+        artistSearchCap:
+          type: integer
+          minimum: 0
+        refuseEarlyReleases:
+          type: boolean
+        earlyReleaseGraceHours:
+          type: integer
+          minimum: 0
+        refuseTinyReleases:
+          type: boolean
+        turnDownWrongAudio:
+          type: boolean
+        nameShowsAudio:
+          type: boolean
+        importMinVideoMb:
+          type: integer
+          minimum: 0
+        importMinTrackKb:
+          type: integer
+          minimum: 0
+        importSizeFloors:
+          type: boolean
+        holdUnknownReleases:
+          type: boolean
+        episodeDefaultMinutes:
+          type: integer
+          minimum: 0
+        minimumAgeMinutes:
+          type: integer
+          minimum: 0
+        retentionDays:
+          type: integer
+          minimum: 0
+        maximumSizeMb:
+          type: integer
+          minimum: 0
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /settings/search
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "feed_check_minutes", "missing_search_count", "missing_search_better", "try_next_downloader",
+            "missing_search_shows", "season_pack_upgrade", "season_pack_prefer", "multi_season_packs",
+            "missing_search_music", "music_discography_packs", "album_track_tolerance", "album_extra_files",
+            "artist_search_cap", "refuse_early_releases", "early_release_grace_hours", "refuse_tiny_releases",
+            "turn_down_wrong_audio", "name_shows_audio", "import_min_video_mb", "import_min_track_kb",
+            "import_size_floors", "hold_unknown_releases", "episode_default_minutes", "minimum_age_minutes",
+            "retention_days", "maximum_size_mb"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/search
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/search
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"search"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/search
+        - method: PUT
+          path: /settings/search
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/search
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/search
+    items: '[{"settings": "search"}]'
+    id: '"search"'
+    forProvider: observed
+    name: '"search"'

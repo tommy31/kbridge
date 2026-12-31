@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: side-file-config
+spec:
+  resource: holyarrs/side-file-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"on": true, "types": ["srt"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: &current {"on": false, "types": ["srt"]}}
+        - expect: {method: PUT, path: /api/v1/settings/side-files, body: {"on": true, "types": ["srt"]}}
+          respond: {status: 200, body: &applied {"on": true, "types": ["srt"]}}
+      want: {id: side-files}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: side-files
+      spec: {"on": true, "types": ["srt"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"on": false, "types": ["srt"]}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: side-files
+      spec: {"on": true, "types": ["srt"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: {"on": false, "types": ["srt"], "added_later": true}}
+      want:
+        observed: {"on": false, "types": ["srt"]}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: side-files
+      spec: {"on": true, "types": ["srt"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/side-files, body: {"on": true, "types": ["srt"]}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["on"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: side-files
+      spec: {"on": true, "types": ["srt"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"on": true, "types": ["srt"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: side-files
+      spec: {"on": true, "types": ["srt"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: side-files
+      spec: {"on": true, "types": ["srt"]}
+      changed: ["on"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/side-files}
+          respond: {status: 400, body: {"error": "list 1 to 10 file types, such as srt or ass, each 1 to 8 letters or digits"}}
+      want: {error: "list 1 to 10 file types, such as srt or ass, each 1 to 8 let"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: side-files
+            name: side-files
+            forProvider: {"on": false, "types": ["srt"]}

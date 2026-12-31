@@ -1,0 +1,66 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: plex-artwork-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: PlexArtworkConfig
+    # Which way the artwork goes between the application and Plex.
+    # Each field is the one of the API with its name in camel case.
+    schema:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: ["off", from_plex, to_plex]
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /settings/plex-artwork
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "mode"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/plex-artwork
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/plex-artwork
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"plex-artwork"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/plex-artwork
+        - method: PUT
+          path: /settings/plex-artwork
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/plex-artwork
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/plex-artwork
+    items: '[{"settings": "plex-artwork"}]'
+    id: '"plex-artwork"'
+    forProvider: observed
+    name: '"plex-artwork"'

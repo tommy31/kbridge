@@ -1,0 +1,81 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: show-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: ShowConfig
+    # Which seasons of a show are followed, and where its details come from.
+    # Each field is the one of the API with its name in camel case.
+    schema:
+      type: object
+      properties:
+        seasonChoice:
+          type: string
+          enum: ["all", future, latest, pilot, "none"]
+        newSeasons:
+          type: string
+          enum: ["all", "none"]
+        episodeOrder:
+          type: string
+          enum: [aired, daily, absolute]
+        detailsSource:
+          type: string
+          enum: [tmdb, tvmaze, tvdb]
+        keepSpecials:
+          type: boolean
+        episodeWaitMinutes:
+          type: integer
+          minimum: 0
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /settings/shows
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "season_choice", "new_seasons", "episode_order", "details_source", "keep_specials",
+            "episode_wait_minutes"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/shows
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/shows
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"shows"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/shows
+        - method: PUT
+          path: /settings/shows
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/shows
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/shows
+    items: '[{"settings": "shows"}]'
+    id: '"shows"'
+    forProvider: observed
+    name: '"shows"'

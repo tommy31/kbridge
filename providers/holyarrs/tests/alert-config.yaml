@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: alert-config
+spec:
+  resource: holyarrs/alert-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"packAlerts": "each", "eachLimit": 25}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: &current {"pack_alerts": "one", "each_limit": 25}}
+        - expect: {method: PUT, path: /api/v1/settings/alerts, body: {"pack_alerts": "each", "each_limit": 25}}
+          respond: {status: 200, body: &applied {"pack_alerts": "each", "each_limit": 25}}
+      want: {id: alerts}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: alerts
+      spec: {"packAlerts": "each", "eachLimit": 25}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"packAlerts": "one", "eachLimit": 25}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: alerts
+      spec: {"packAlerts": "each", "eachLimit": 25}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: {"pack_alerts": "one", "each_limit": 25, "added_later": true}}
+      want:
+        observed: {"packAlerts": "one", "eachLimit": 25}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: alerts
+      spec: {"packAlerts": "each", "eachLimit": 25}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/alerts, body: {"pack_alerts": "each", "each_limit": 25}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["packAlerts"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: alerts
+      spec: {"packAlerts": "each", "eachLimit": 25}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"packAlerts": "each", "eachLimit": 25}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: alerts
+      spec: {"packAlerts": "each", "eachLimit": 25}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: alerts
+      spec: {"packAlerts": "each", "eachLimit": 25}
+      changed: ["packAlerts"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/alerts}
+          respond: {status: 400, body: {"error": "pack_alerts must be one or each"}}
+      want: {error: "pack_alerts must be one or each"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/alerts}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: alerts
+            name: alerts
+            forProvider: {"packAlerts": "one", "eachLimit": 25}

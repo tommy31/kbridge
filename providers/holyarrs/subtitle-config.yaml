@@ -1,0 +1,112 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: subtitle-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: SubtitleConfig
+    # The languages, the searches and the timing of the subtitles.
+    # Each field is the one of the API with its name in camel case.
+    # Not managed: show_languages, clean.
+    schema:
+      type: object
+      properties:
+        languages:
+          type: array
+          maxItems: 64
+          items: {type: string, minLength: 1, maxLength: 64}
+        searchMovies:
+          type: boolean
+        searchShows:
+          type: boolean
+        passMarkMovie:
+          type: integer
+          minimum: 0
+        passMarkEpisode:
+          type: integer
+          minimum: 0
+        useBuiltIn:
+          type: boolean
+        ignorePictureTracks:
+          type: boolean
+        hiSuffix:
+          type: string
+          enum: [hi, cc, sdh]
+        searchHours:
+          type: integer
+          minimum: 0
+        better:
+          type: boolean
+        betterHours:
+          type: integer
+          minimum: 0
+        betterDays:
+          type: integer
+          minimum: 0
+        batch:
+          type: integer
+          minimum: 0
+        adaptive:
+          type: boolean
+        syncFromFps:
+          type: number
+          minimum: 0
+        syncStepMs:
+          type: integer
+          minimum: 0
+        syncToFps:
+          type: number
+          minimum: 0
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /settings/subtitles
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "languages", "search_movies", "search_shows", "pass_mark_movie", "pass_mark_episode", "use_built_in",
+            "ignore_picture_tracks", "hi_suffix", "search_hours", "better", "better_hours", "better_days", "batch",
+            "adaptive", "sync_from_fps", "sync_step_ms", "sync_to_fps"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/subtitles
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/subtitles
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"subtitles"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/subtitles
+        - method: PUT
+          path: /settings/subtitles
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/subtitles
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/subtitles
+    items: '[{"settings": "subtitles"}]'
+    id: '"subtitles"'
+    forProvider: observed
+    name: '"subtitles"'

@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: ui-config
+spec:
+  resource: holyarrs/ui-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: &current {"autoplay_trailers": true, "signin_library_art": false, "discreet_signin": false, "artwork_cache_gb": 5, "history_routine_days": 30, "history_other_days": 0, "count_install": true, "log_level": "info"}}
+        - expect: {method: PUT, path: /api/v1/settings/ui, body: {"autoplay_trailers": false, "signin_library_art": false, "discreet_signin": false, "artwork_cache_gb": 5, "history_routine_days": 30, "history_other_days": 0, "count_install": true, "log_level": "info"}}
+          respond: {status: 200, body: &applied {"autoplay_trailers": false, "signin_library_art": false, "discreet_signin": false, "artwork_cache_gb": 5, "history_routine_days": 30, "history_other_days": 0, "count_install": true, "log_level": "info"}}
+      want: {id: ui}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: ui
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"autoplayTrailers": true, "signinLibraryArt": false, "discreetSignin": false, "artworkCacheGb": 5, "historyRoutineDays": 30, "historyOtherDays": 0, "countInstall": true, "logLevel": "info"}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: ui
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: {"autoplay_trailers": true, "signin_library_art": false, "discreet_signin": false, "artwork_cache_gb": 5, "history_routine_days": 30, "history_other_days": 0, "count_install": true, "log_level": "info", "added_later": true}}
+      want:
+        observed: {"autoplayTrailers": true, "signinLibraryArt": false, "discreetSignin": false, "artworkCacheGb": 5, "historyRoutineDays": 30, "historyOtherDays": 0, "countInstall": true, "logLevel": "info"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: ui
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/ui, body: {"autoplay_trailers": false, "signin_library_art": false, "discreet_signin": false, "artwork_cache_gb": 5, "history_routine_days": 30, "history_other_days": 0, "count_install": true, "log_level": "info"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["autoplayTrailers"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: ui
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"autoplayTrailers": false, "signinLibraryArt": false, "discreetSignin": false, "artworkCacheGb": 5, "historyRoutineDays": 30, "historyOtherDays": 0, "countInstall": true, "logLevel": "info"}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: ui
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: ui
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      changed: ["autoplayTrailers"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/ui}
+          respond: {status: 400, body: {"error": "artwork_cache_gb is 1, 2, 5, 10 or 20"}}
+      want: {error: "artwork_cache_gb is 1, 2, 5, 10 or 20"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: ui
+            name: ui
+            forProvider: {"autoplayTrailers": true, "signinLibraryArt": false, "discreetSignin": false, "artworkCacheGb": 5, "historyRoutineDays": 30, "historyOtherDays": 0, "countInstall": true, "logLevel": "info"}

@@ -1,0 +1,93 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: music-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: MusicConfig
+    # Which albums of an artist are followed, and where their details come from.
+    # Each field is the one of the API with its name in camel case.
+    schema:
+      type: object
+      properties:
+        albumChoice:
+          type: string
+          enum: ["all", future, missing, latest, first, "none"]
+        newAlbums:
+          type: string
+          enum: ["all", new, "none"]
+        albumTypes:
+          type: array
+          maxItems: 64
+          items: {type: string, enum: [album, ep, single, broadcast, other]}
+        secondaryTypes:
+          type: array
+          maxItems: 64
+          items: {type: string, enum: [studio, compilation, soundtrack, spokenword, interview, audiobook, "audio drama", live, remix, dj-mix, "mixtape/street", demo, "field recording"]}
+        releaseStatuses:
+          type: array
+          maxItems: 64
+          items: {type: string, enum: [official, promotion, bootleg, pseudo-release]}
+        pressingRule:
+          type: string
+          enum: [common, most_tracks, earliest]
+        musicbrainzUrl:
+          type: string
+          maxLength: 2048
+        cacheHours:
+          type: integer
+          minimum: 0
+        musicbrainzAllowLocalNetwork:
+          type: boolean
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /settings/music
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "album_choice", "new_albums", "album_types", "secondary_types", "release_statuses", "pressing_rule",
+            "musicbrainz_url", "cache_hours", "musicbrainz_allow_local_network"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/music
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/music
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"music"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/music
+        - method: PUT
+          path: /settings/music
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/music
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/music
+    items: '[{"settings": "music"}]'
+    id: '"music"'
+    forProvider: observed
+    name: '"music"'

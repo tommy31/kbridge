@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: show-config
+spec:
+  resource: holyarrs/show-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: &current {"season_choice": "all", "new_seasons": "all", "episode_order": "aired", "details_source": "tmdb", "keep_specials": false, "episode_wait_minutes": 0}}
+        - expect: {method: PUT, path: /api/v1/settings/shows, body: {"season_choice": "all", "new_seasons": "all", "episode_order": "aired", "details_source": "tmdb", "keep_specials": true, "episode_wait_minutes": 0}}
+          respond: {status: 200, body: &applied {"season_choice": "all", "new_seasons": "all", "episode_order": "aired", "details_source": "tmdb", "keep_specials": true, "episode_wait_minutes": 0}}
+      want: {id: shows}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: shows
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"seasonChoice": "all", "newSeasons": "all", "episodeOrder": "aired", "detailsSource": "tmdb", "keepSpecials": false, "episodeWaitMinutes": 0}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: shows
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: {"season_choice": "all", "new_seasons": "all", "episode_order": "aired", "details_source": "tmdb", "keep_specials": false, "episode_wait_minutes": 0, "added_later": true}}
+      want:
+        observed: {"seasonChoice": "all", "newSeasons": "all", "episodeOrder": "aired", "detailsSource": "tmdb", "keepSpecials": false, "episodeWaitMinutes": 0}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: shows
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/shows, body: {"season_choice": "all", "new_seasons": "all", "episode_order": "aired", "details_source": "tmdb", "keep_specials": true, "episode_wait_minutes": 0}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["keepSpecials"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: shows
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"seasonChoice": "all", "newSeasons": "all", "episodeOrder": "aired", "detailsSource": "tmdb", "keepSpecials": true, "episodeWaitMinutes": 0}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: shows
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: shows
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      changed: ["keepSpecials"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/shows}
+          respond: {status: 400, body: {"error": "seasons must be all, future, latest, pilot or none"}}
+      want: {error: "seasons must be all, future, latest, pilot or none"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: shows
+            name: shows
+            forProvider: {"seasonChoice": "all", "newSeasons": "all", "episodeOrder": "aired", "detailsSource": "tmdb", "keepSpecials": false, "episodeWaitMinutes": 0}

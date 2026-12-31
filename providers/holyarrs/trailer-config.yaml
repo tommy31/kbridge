@@ -1,0 +1,73 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: trailer-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: TrailerConfig
+    # The trailers of the Explore page.
+    # Each field is the one of the API with its name in camel case.
+    schema:
+      type: object
+      properties:
+        movies:
+          type: boolean
+        shows:
+          type: boolean
+        quality:
+          type: integer
+          enum: [720, 1080, 2160]
+        language:
+          type: string
+          pattern: '^([a-z]{2})?$'
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /settings/trailers
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "movies", "shows", "quality", "language"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/trailers
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/trailers
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"trailers"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/trailers
+        - method: PUT
+          path: /settings/trailers
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/trailers
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/trailers
+    items: '[{"settings": "trailers"}]'
+    id: '"trailers"'
+    forProvider: observed
+    name: '"trailers"'

@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: default-track-config
+spec:
+  resource: holyarrs/default-track-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"enabled": true, "audio": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: &current {"enabled": false, "audio": [], "subtitles": []}}
+        - expect: {method: PUT, path: /api/v1/settings/default-tracks, body: {"enabled": true, "audio": [], "subtitles": []}}
+          respond: {status: 200, body: &applied {"enabled": true, "audio": [], "subtitles": []}}
+      want: {id: default-tracks}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: default-tracks
+      spec: {"enabled": true, "audio": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"enabled": false, "audio": [], "subtitles": []}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: default-tracks
+      spec: {"enabled": true, "audio": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: {"enabled": false, "audio": [], "subtitles": [], "added_later": true}}
+      want:
+        observed: {"enabled": false, "audio": [], "subtitles": []}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: default-tracks
+      spec: {"enabled": true, "audio": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/default-tracks, body: {"enabled": true, "audio": [], "subtitles": []}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["enabled"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: default-tracks
+      spec: {"enabled": true, "audio": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"enabled": true, "audio": [], "subtitles": []}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: default-tracks
+      spec: {"enabled": true, "audio": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: default-tracks
+      spec: {"enabled": true, "audio": []}
+      changed: ["enabled"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/default-tracks}
+          respond: {status: 400, body: {"error": "pick at least one language"}}
+      want: {error: "pick at least one language"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: default-tracks
+            name: default-tracks
+            forProvider: {"enabled": false, "audio": [], "subtitles": []}

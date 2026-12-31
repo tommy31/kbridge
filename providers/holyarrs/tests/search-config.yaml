@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: search-config
+spec:
+  resource: holyarrs/search-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: &current {"feed_check_minutes": 15, "missing_search_count": 20, "missing_search_better": false, "try_next_downloader": true, "missing_search_shows": true, "season_pack_upgrade": "all", "season_pack_prefer": "rank", "multi_season_packs": false, "missing_search_music": true, "music_discography_packs": false, "album_track_tolerance": 0, "album_extra_files": 0, "artist_search_cap": 200, "refuse_early_releases": true, "early_release_grace_hours": 24, "refuse_tiny_releases": true, "turn_down_wrong_audio": false, "name_shows_audio": false, "import_min_video_mb": 0, "import_min_track_kb": 0, "import_size_floors": true, "hold_unknown_releases": false, "episode_default_minutes": 20, "minimum_age_minutes": 0, "retention_days": 0, "maximum_size_mb": 0}}
+        - expect: {method: PUT, path: /api/v1/settings/search, body: {"feed_check_minutes": 15, "missing_search_count": 20, "missing_search_better": true, "try_next_downloader": true, "missing_search_shows": true, "season_pack_upgrade": "all", "season_pack_prefer": "rank", "multi_season_packs": false, "missing_search_music": true, "music_discography_packs": false, "album_track_tolerance": 0, "album_extra_files": 0, "artist_search_cap": 200, "refuse_early_releases": true, "early_release_grace_hours": 24, "refuse_tiny_releases": true, "turn_down_wrong_audio": false, "name_shows_audio": false, "import_min_video_mb": 0, "import_min_track_kb": 0, "import_size_floors": true, "hold_unknown_releases": false, "episode_default_minutes": 20, "minimum_age_minutes": 0, "retention_days": 0, "maximum_size_mb": 0}}
+          respond: {status: 200, body: &applied {"feed_check_minutes": 15, "missing_search_count": 20, "missing_search_better": true, "try_next_downloader": true, "missing_search_shows": true, "season_pack_upgrade": "all", "season_pack_prefer": "rank", "multi_season_packs": false, "missing_search_music": true, "music_discography_packs": false, "album_track_tolerance": 0, "album_extra_files": 0, "artist_search_cap": 200, "refuse_early_releases": true, "early_release_grace_hours": 24, "refuse_tiny_releases": true, "turn_down_wrong_audio": false, "name_shows_audio": false, "import_min_video_mb": 0, "import_min_track_kb": 0, "import_size_floors": true, "hold_unknown_releases": false, "episode_default_minutes": 20, "minimum_age_minutes": 0, "retention_days": 0, "maximum_size_mb": 0}}
+      want: {id: search}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: search
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"feedCheckMinutes": 15, "missingSearchCount": 20, "missingSearchBetter": false, "tryNextDownloader": true, "missingSearchShows": true, "seasonPackUpgrade": "all", "seasonPackPrefer": "rank", "multiSeasonPacks": false, "missingSearchMusic": true, "musicDiscographyPacks": false, "albumTrackTolerance": 0, "albumExtraFiles": 0, "artistSearchCap": 200, "refuseEarlyReleases": true, "earlyReleaseGraceHours": 24, "refuseTinyReleases": true, "turnDownWrongAudio": false, "nameShowsAudio": false, "importMinVideoMb": 0, "importMinTrackKb": 0, "importSizeFloors": true, "holdUnknownReleases": false, "episodeDefaultMinutes": 20, "minimumAgeMinutes": 0, "retentionDays": 0, "maximumSizeMb": 0}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: search
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: {"feed_check_minutes": 15, "missing_search_count": 20, "missing_search_better": false, "try_next_downloader": true, "missing_search_shows": true, "season_pack_upgrade": "all", "season_pack_prefer": "rank", "multi_season_packs": false, "missing_search_music": true, "music_discography_packs": false, "album_track_tolerance": 0, "album_extra_files": 0, "artist_search_cap": 200, "refuse_early_releases": true, "early_release_grace_hours": 24, "refuse_tiny_releases": true, "turn_down_wrong_audio": false, "name_shows_audio": false, "import_min_video_mb": 0, "import_min_track_kb": 0, "import_size_floors": true, "hold_unknown_releases": false, "episode_default_minutes": 20, "minimum_age_minutes": 0, "retention_days": 0, "maximum_size_mb": 0, "added_later": true}}
+      want:
+        observed: {"feedCheckMinutes": 15, "missingSearchCount": 20, "missingSearchBetter": false, "tryNextDownloader": true, "missingSearchShows": true, "seasonPackUpgrade": "all", "seasonPackPrefer": "rank", "multiSeasonPacks": false, "missingSearchMusic": true, "musicDiscographyPacks": false, "albumTrackTolerance": 0, "albumExtraFiles": 0, "artistSearchCap": 200, "refuseEarlyReleases": true, "earlyReleaseGraceHours": 24, "refuseTinyReleases": true, "turnDownWrongAudio": false, "nameShowsAudio": false, "importMinVideoMb": 0, "importMinTrackKb": 0, "importSizeFloors": true, "holdUnknownReleases": false, "episodeDefaultMinutes": 20, "minimumAgeMinutes": 0, "retentionDays": 0, "maximumSizeMb": 0}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: search
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/search, body: {"feed_check_minutes": 15, "missing_search_count": 20, "missing_search_better": true, "try_next_downloader": true, "missing_search_shows": true, "season_pack_upgrade": "all", "season_pack_prefer": "rank", "multi_season_packs": false, "missing_search_music": true, "music_discography_packs": false, "album_track_tolerance": 0, "album_extra_files": 0, "artist_search_cap": 200, "refuse_early_releases": true, "early_release_grace_hours": 24, "refuse_tiny_releases": true, "turn_down_wrong_audio": false, "name_shows_audio": false, "import_min_video_mb": 0, "import_min_track_kb": 0, "import_size_floors": true, "hold_unknown_releases": false, "episode_default_minutes": 20, "minimum_age_minutes": 0, "retention_days": 0, "maximum_size_mb": 0}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["missingSearchBetter"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: search
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"feedCheckMinutes": 15, "missingSearchCount": 20, "missingSearchBetter": true, "tryNextDownloader": true, "missingSearchShows": true, "seasonPackUpgrade": "all", "seasonPackPrefer": "rank", "multiSeasonPacks": false, "missingSearchMusic": true, "musicDiscographyPacks": false, "albumTrackTolerance": 0, "albumExtraFiles": 0, "artistSearchCap": 200, "refuseEarlyReleases": true, "earlyReleaseGraceHours": 24, "refuseTinyReleases": true, "turnDownWrongAudio": false, "nameShowsAudio": false, "importMinVideoMb": 0, "importMinTrackKb": 0, "importSizeFloors": true, "holdUnknownReleases": false, "episodeDefaultMinutes": 20, "minimumAgeMinutes": 0, "retentionDays": 0, "maximumSizeMb": 0}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: search
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: search
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      changed: ["missingSearchBetter"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/search}
+          respond: {status: 400, body: {"error": "season_pack_upgrade is all or any"}}
+      want: {error: "season_pack_upgrade is all or any"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: search
+            name: search
+            forProvider: {"feedCheckMinutes": 15, "missingSearchCount": 20, "missingSearchBetter": false, "tryNextDownloader": true, "missingSearchShows": true, "seasonPackUpgrade": "all", "seasonPackPrefer": "rank", "multiSeasonPacks": false, "missingSearchMusic": true, "musicDiscographyPacks": false, "albumTrackTolerance": 0, "albumExtraFiles": 0, "artistSearchCap": 200, "refuseEarlyReleases": true, "earlyReleaseGraceHours": 24, "refuseTinyReleases": true, "turnDownWrongAudio": false, "nameShowsAudio": false, "importMinVideoMb": 0, "importMinTrackKb": 0, "importSizeFloors": true, "holdUnknownReleases": false, "episodeDefaultMinutes": 20, "minimumAgeMinutes": 0, "retentionDays": 0, "maximumSizeMb": 0}

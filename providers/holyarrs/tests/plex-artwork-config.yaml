@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: plex-artwork-config
+spec:
+  resource: holyarrs/plex-artwork-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"mode": "from_plex"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: &current {"mode": "off"}}
+        - expect: {method: PUT, path: /api/v1/settings/plex-artwork, body: {"mode": "from_plex"}}
+          respond: {status: 200, body: &applied {"mode": "from_plex"}}
+      want: {id: plex-artwork}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: plex-artwork
+      spec: {"mode": "from_plex"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"mode": "off"}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: plex-artwork
+      spec: {"mode": "from_plex"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: {"mode": "off", "added_later": true}}
+      want:
+        observed: {"mode": "off"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: plex-artwork
+      spec: {"mode": "from_plex"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/plex-artwork, body: {"mode": "from_plex"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["mode"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: plex-artwork
+      spec: {"mode": "from_plex"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"mode": "from_plex"}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: plex-artwork
+      spec: {"mode": "from_plex"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: plex-artwork
+      spec: {"mode": "from_plex"}
+      changed: ["mode"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/plex-artwork}
+          respond: {status: 400, body: {"error": "send {\"mode\": \"off\"}, \"from_plex\" or \"to_plex\""}}
+      want: {error: "send {\"mode\": \"off\"}, \"from_plex\" or \"to_plex\""}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/plex-artwork}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: plex-artwork
+            name: plex-artwork
+            forProvider: {"mode": "off"}

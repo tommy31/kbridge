@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: theme-config
+spec:
+  resource: holyarrs/theme-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: &current {"id": "holyarrs", "mode": "system", "accent": "", "colour_blind": false}}
+        - expect: {method: PUT, path: /api/v1/settings/theme, body: {"id": "holyarrs", "mode": "system", "accent": "", "colour_blind": true}}
+          respond: {status: 200, body: &applied {"id": "holyarrs", "mode": "system", "accent": "", "colour_blind": true}}
+      want: {id: theme}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: theme
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"id": "holyarrs", "mode": "system", "accent": "", "colourBlind": false}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: theme
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: {"id": "holyarrs", "mode": "system", "accent": "", "colour_blind": false, "added_later": true}}
+      want:
+        observed: {"id": "holyarrs", "mode": "system", "accent": "", "colourBlind": false}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: theme
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/theme, body: {"id": "holyarrs", "mode": "system", "accent": "", "colour_blind": true}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["colourBlind"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: theme
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"id": "holyarrs", "mode": "system", "accent": "", "colourBlind": true}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: theme
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: theme
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      changed: ["colourBlind"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/theme}
+          respond: {status: 400, body: {"error": "pick one of the built-in themes"}}
+      want: {error: "pick one of the built-in themes"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: theme
+            name: theme
+            forProvider: {"id": "holyarrs", "mode": "system", "accent": "", "colourBlind": false}

@@ -161,7 +161,7 @@ The credentials need the right to list the objects, in addition to what the reso
 | Every `sonarr` and `radarr` resource | The settings that the API never returns, such as the API key of an indexer : reference a Secret before the first change. | None. |
 | `sonarr/series`, `radarr/movie` | The options of the creation, and the monitoring of each season. | None. |
 | `holyarrs/library-folder` | Nothing. | None. |
-| `holyarrs/naming-config` | Nothing : the one resource holds every setting. | None. |
+| Every `holyarrs` `*-config` resource | The fields that its descriptor lists as not managed. | None. |
 | `holyarrs/downloader`, `holyarrs/source`, `holyarrs/media-server`, `holyarrs/subtitle-site`, `holyarrs/alert` | The credentials, which the API never returns : reference a Secret before the first change. | None. |
 | `holyarrs/pick-rules` | The Quality Rules that HolyArrs ships. | None. |
 | Every `unifi` resource | Objects that UniFi defines itself; objects after the first 200. | None. |

@@ -1,0 +1,96 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: file-config
+spec:
+  resource: holyarrs/file-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: &current {"holding_days": 7, "delete_at_once": false, "min_free_mb": 100, "skip_free_space_check": false, "unkeep_deleted_movies": false, "unkeep_deleted_episodes": false, "look_again_deleted_movies": false, "look_again_deleted_episodes": false, "unkeep_deleted_tracks": false, "look_again_deleted_tracks": true, "id_files": "off"}}
+        - expect: {method: PUT, path: /api/v1/settings/files, body: {"holding_days": 7, "delete_at_once": true, "min_free_mb": 100, "skip_free_space_check": false, "unkeep_deleted_movies": false, "unkeep_deleted_episodes": false, "look_again_deleted_movies": false, "look_again_deleted_episodes": false, "unkeep_deleted_tracks": false, "look_again_deleted_tracks": true, "id_files": "off"}}
+          respond: {status: 200, body: &applied {"holding_days": 7, "delete_at_once": true, "min_free_mb": 100, "skip_free_space_check": false, "unkeep_deleted_movies": false, "unkeep_deleted_episodes": false, "look_again_deleted_movies": false, "look_again_deleted_episodes": false, "unkeep_deleted_tracks": false, "look_again_deleted_tracks": true, "id_files": "off"}}
+      want: {id: files}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: files
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"holdingDays": 7, "deleteAtOnce": false, "minFreeMb": 100, "skipFreeSpaceCheck": false, "unkeepDeletedMovies": false, "unkeepDeletedEpisodes": false, "lookAgainDeletedMovies": false, "lookAgainDeletedEpisodes": false, "unkeepDeletedTracks": false, "lookAgainDeletedTracks": true, "idFiles": "off"}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: files
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: {"holding_days": 7, "delete_at_once": false, "min_free_mb": 100, "skip_free_space_check": false, "unkeep_deleted_movies": false, "unkeep_deleted_episodes": false, "look_again_deleted_movies": false, "look_again_deleted_episodes": false, "unkeep_deleted_tracks": false, "look_again_deleted_tracks": true, "id_files": "off", "added_later": true}}
+      want:
+        observed: {"holdingDays": 7, "deleteAtOnce": false, "minFreeMb": 100, "skipFreeSpaceCheck": false, "unkeepDeletedMovies": false, "unkeepDeletedEpisodes": false, "lookAgainDeletedMovies": false, "lookAgainDeletedEpisodes": false, "unkeepDeletedTracks": false, "lookAgainDeletedTracks": true, "idFiles": "off"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: files
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/files, body: {"holding_days": 7, "delete_at_once": true, "min_free_mb": 100, "skip_free_space_check": false, "unkeep_deleted_movies": false, "unkeep_deleted_episodes": false, "look_again_deleted_movies": false, "look_again_deleted_episodes": false, "unkeep_deleted_tracks": false, "look_again_deleted_tracks": true, "id_files": "off"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["deleteAtOnce"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: files
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"holdingDays": 7, "deleteAtOnce": true, "minFreeMb": 100, "skipFreeSpaceCheck": false, "unkeepDeletedMovies": false, "unkeepDeletedEpisodes": false, "lookAgainDeletedMovies": false, "lookAgainDeletedEpisodes": false, "unkeepDeletedTracks": false, "lookAgainDeletedTracks": true, "idFiles": "off"}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: files
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: files
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      changed: ["deleteAtOnce"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/files}
+          respond: {status: 400, body: {"error": "id_files must be off, plex, nfo or both"}}
+      want: {error: "id_files must be off, plex, nfo or both"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: files
+            name: files
+            forProvider: {"holdingDays": 7, "deleteAtOnce": false, "minFreeMb": 100, "skipFreeSpaceCheck": false, "unkeepDeletedMovies": false, "unkeepDeletedEpisodes": false, "lookAgainDeletedMovies": false, "lookAgainDeletedEpisodes": false, "unkeepDeletedTracks": false, "lookAgainDeletedTracks": true, "idFiles": "off"}

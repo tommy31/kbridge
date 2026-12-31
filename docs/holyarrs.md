@@ -121,7 +121,7 @@ Four API groups hold the kinds : `library`, `integration`, `profile` and `config
 | `SubtitleSite` | [`subtitle-site.yaml`](../providers/holyarrs/subtitle-site.yaml) | A site that HolyArrs asks for subtitles. |
 | `Alert` | [`alert.yaml`](../providers/holyarrs/alert.yaml) | A message sent at chosen moments : Discord, email, webhook, Telegram, ntfy, Gotify or Pushover. |
 | `PickRuleSet` | [`pick-rules.yaml`](../providers/holyarrs/pick-rules.yaml) | Quality Rules, which the API calls Pick rules. See [Quality Rules](#quality-rules). |
-| `NamingConfig` | [`naming-config.yaml`](../providers/holyarrs/naming-config.yaml) | The naming of movies, shows and music. See [Settings that exist once](#settings-that-exist-once). |
+| `NamingConfig` and 17 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
 
 The schema of each kind is in its descriptor, and `kubectl explain` shows it once the CRDs are installed.
 
@@ -203,9 +203,60 @@ Deleting the resource removes the folder from the settings and leaves its files.
 
 ## Settings that exist once
 
-`NamingConfig` describes settings that HolyArrs always has. The first sync takes them over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are : the API has no call that resets them.
+Each `*Config` kind describes one block of settings that HolyArrs always has, read and written at `/api/v1/settings/<block>`. The first sync takes the block over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are : the API has no call that resets them.
 
-Keep one resource of the kind for each `ProviderConfig` : two would overwrite each other.
+Keep one resource of each kind for each `ProviderConfig` : two would overwrite each other.
+
+| Kind | Block | Descriptor | Settings |
+|---|---|---|---|
+| `NamingConfig` | `naming` | [`naming-config.yaml`](../providers/holyarrs/naming-config.yaml) | The naming of movies, shows and music. |
+| `AlertConfig` | `alerts` | [`alert-config.yaml`](../providers/holyarrs/alert-config.yaml) | How the Alerts group their messages. |
+| `DefaultTrackConfig` | `default-tracks` | [`default-track-config.yaml`](../providers/holyarrs/default-track-config.yaml) | The audio and subtitle tracks that a file plays by default. |
+| `DownloaderConfig` | `downloaders` | [`downloader-config.yaml`](../providers/holyarrs/downloader-config.yaml) | What the application does with stalled, failed and finished downloads. |
+| `FileConfig` | `files` | [`file-config.yaml`](../providers/holyarrs/file-config.yaml) | The holding folder, the free space and what a deleted file means. |
+| `HealthConfig` | `health` | [`health-config.yaml`](../providers/holyarrs/health-config.yaml) | The health checks and the check for a new version. |
+| `MusicConfig` | `music` | [`music-config.yaml`](../providers/holyarrs/music-config.yaml) | Which albums of an artist are followed, and where their details come from. |
+| `PlexArtworkConfig` | `plex-artwork` | [`plex-artwork-config.yaml`](../providers/holyarrs/plex-artwork-config.yaml) | Which way the artwork goes between the application and Plex. |
+| `PlexLabelConfig` | `plex-labels` | [`plex-label-config.yaml`](../providers/holyarrs/plex-label-config.yaml) | The label that Plex gets for the titles of the application. |
+| `ReleaseGateConfig` | `release-gate` | [`release-gate-config.yaml`](../providers/holyarrs/release-gate-config.yaml) | From which moment of its release a movie is searched. |
+| `SearchConfig` | `search` | [`search-config.yaml`](../providers/holyarrs/search-config.yaml) | The searches for missing and better releases, and what an import refuses. |
+| `ShowConfig` | `shows` | [`show-config.yaml`](../providers/holyarrs/show-config.yaml) | Which seasons of a show are followed, and where its details come from. |
+| `SideFileConfig` | `side-files` | [`side-file-config.yaml`](../providers/holyarrs/side-file-config.yaml) | The files kept next to a video, such as subtitles. |
+| `SubtitleConfig` | `subtitles` | [`subtitle-config.yaml`](../providers/holyarrs/subtitle-config.yaml) | The languages, the searches and the timing of the subtitles. |
+| `TrailerConfig` | `trailers` | [`trailer-config.yaml`](../providers/holyarrs/trailer-config.yaml) | The trailers of the Explore page. |
+| `UIConfig` | `ui` | [`ui-config.yaml`](../providers/holyarrs/ui-config.yaml) | The interface, the artwork cache, the history and the log level. |
+| `WatchHistoryConfig` | `watch-history` | [`watch-history-config.yaml`](../providers/holyarrs/watch-history-config.yaml) | Whether the application reads what was watched on the media servers. |
+| `ThemeConfig` | `theme` | [`theme-config.yaml`](../providers/holyarrs/theme-config.yaml) | The theme that everyone gets unless they chose their own. |
+
+A field is the one of the API with its name in camel case, and `kubectl explain` lists them. `GET /api/v1/settings/<block>` shows the values of an instance.
+
+```yaml
+# These settings exist once: the first sync takes them over, and the fields left out keep their value.
+# Deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: SearchConfig
+metadata:
+  name: search
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    feedCheckMinutes: 15
+    missingSearchShows: true
+    seasonPackPrefer: rank
+    refuseEarlyReleases: true
+    minimumAgeMinutes: 30
+```
+
+HolyArrs refuses some settings without the others : a release gate without its delay, the side files without their types. kbridge therefore sends the whole block at each write, with the values that the application holds for the fields that the spec lacks.
+
+Some fields of a block are left out, because the API ignores a change of them or because they hold a structure of their own :
+
+- `DownloaderConfig` : `fail_dangerous`, `remove_delete_files`, `remove_turn_down`, `remove_search_again`, `downloads_sync`.
+- `HealthConfig` : `update_check_default`.
+- `SubtitleConfig` : `show_languages`, `clean`.
+
+### Naming
 
 ```yaml
 # These settings exist once: the first sync takes them over, and the fields left out keep their value.
@@ -225,7 +276,7 @@ spec:
     episodePattern: "{title} - {episode} - {episode_title} {quality}"
 ```
 
-The fields follow the three parts of **Settings > Naming** :
+The fields of `NamingConfig` follow the three parts of **Settings > Naming** :
 
 - Movies : `renameOnImport`, `filePattern`, `folderPattern`, `colon`, `illegal`, `groupByGenre`, `groupByLetter`, `letterKeepArticles`, `titleLanguage`, `adoptScanLimit`.
 - Shows : `showRenameOnImport`, `showFolderPattern`, `showColon`, `showIllegal`, `showGroupByLetter`, `seasonFolders`, `seasonFolderPattern`, `specialsFolder`, `episodePattern`, `dailyPattern`, `animePattern`, `multiEpisodeStyle`, `airDateStyle`, `absoluteDigits`.
@@ -233,11 +284,15 @@ The fields follow the three parts of **Settings > Naming** :
 
 `GET /api/v1/settings/naming` lists, under `words`, the words that a pattern can hold.
 
+### Settings not managed yet
+
+The requests (`asks`), the defaults of a new title (`title-defaults`), the import folders, the metadata keys, the proxy, the keys of Trakt, SIMKL and MDBList, the translator of subtitles, the Old-app API, the sign-in settings, the backups and the schedules have no kind yet : they hold credentials, or name other objects by their number.
+
 ## API behaviour to expect
 
 - The API reads the objects of a kind as a list only, so each sync of an object reads all of them. Only Quality Rules have a call that reads one.
 - The numbers are assigned again : a Downloader deleted and created again can get the number of the one before.
 - A change that leaves out `enabled` turns an Alert on, and one that leaves out `name` gives a subtitle site the name of its kind.
-- A `PUT` of the settings keeps the fields that it leaves out, and ignores a field that it does not know.
+- A `PUT` of the settings ignores a field that it does not know. The naming keeps the fields that a `PUT` leaves out, but other blocks refuse a field without the rest of the block.
 - An error is one sentence in plain words, which the condition of the resource repeats : `the folder does not exist`, or `colon must be smart, dash, space_dash, space_dash_space or remove`.
 - The OpenAPI file of the instance, `/api/v1/openapi.json`, lists fewer naming settings than the API returns. The descriptor follows the API.
