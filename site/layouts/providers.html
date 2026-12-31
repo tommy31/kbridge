@@ -79,6 +79,9 @@
     {{ range $p := site.Params.providers }}
     {{- $setup := index (where site.Params.setups "category" $p.category) 0 }}
     {{- $crd := (transform.Unmarshal (resources.Get $p.descriptor)).spec.crd }}
+    {{- /* The chart installs a provider by its name, or one resource by provider/resource. */}}
+    {{- $key := strings.TrimSuffix ".yaml" (strings.TrimPrefix "providers/" $p.descriptor) }}
+    {{- $provider := index (split $key "/") 0 }}
     <div class="selector-panel" role="tabpanel" data-panel="{{ $p.id }}" hidden>
       <header class="panel-head">
         <div>
@@ -92,21 +95,20 @@
         </p>
       </header>
       <ul class="badges">
+        <li title="Value of providers in the Helm chart"><span>Included in</span><code>{{ $provider }}</code> or <code>{{ $key }}</code></li>
         <li><span>Authentication</span>{{ $p.auth }}</li>
         <li><span>Encoding</span>{{ $p.encoding }}</li>
       </ul>
       {{ with $p.calls }}<p class="panel-lead">{{ . }}</p>{{ end }}
       <div class="subtabs" data-tabs>
         <div class="subtabs-bar" role="tablist">
-          <button type="button" role="tab" data-tab="{{ $p.id }}-descriptor" aria-selected="true">Descriptor</button>
-          <button type="button" role="tab" data-tab="{{ $p.id }}-resource" aria-selected="false">Custom resource</button>
+          <button type="button" role="tab" data-tab="{{ $p.id }}-resource" aria-selected="true">Custom resource</button>
           {{ if $p.kro }}<button type="button" role="tab" data-tab="{{ $p.id }}-kro" aria-selected="false">With kro</button>{{ end }}
+          <button type="button" role="tab" data-tab="{{ $p.id }}-descriptor" aria-selected="false">Descriptor</button>
           <button class="copy subtabs-copy" type="button" data-copy-visible>Copy</button>
         </div>
-        <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-descriptor">
-          {{ transform.Highlight (resources.Get $p.descriptor).Content "yaml" }}
-        </div>
-        <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-resource" hidden>
+        {{- /* The custom resource comes first: it is what a user of the provider writes. */}}
+        <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-resource">
           {{ transform.Highlight (resources.Get $p.example).Content "yaml" }}
         </div>
         {{ with $p.kro }}
@@ -114,6 +116,9 @@
           {{ transform.Highlight (resources.Get .).Content "yaml" }}
         </div>
         {{ end }}
+        <div class="pane-code tall" role="tabpanel" data-panel="{{ $p.id }}-descriptor" hidden>
+          {{ transform.Highlight (resources.Get $p.descriptor).Content "yaml" }}
+        </div>
       </div>
     </div>
     {{ end }}
