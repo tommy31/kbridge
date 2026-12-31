@@ -120,6 +120,24 @@ examples:
       - label: Movie
         path: examples/radarr-setup/movies.yaml
         lang: yaml
+  - id: radarr-chart
+    tags: [Radarr]
+    title: The same Radarr setup as a Helm chart
+    doc: radarr
+    text: The Radarr setup above as a chart, installed and upgraded as one release. `values.yaml` holds what differs from one instance to another, and the secrets stay in Kubernetes Secrets that the chart only names.
+    files:
+      - label: Values
+        path: examples/radarr-chart/values.yaml
+        lang: yaml
+      - label: ProviderConfig
+        path: examples/radarr-chart/templates/providerconfig.yaml
+        lang: yaml
+      - label: Settings
+        path: examples/radarr-chart/templates/settings.yaml
+        lang: yaml
+      - label: Downloads
+        path: examples/radarr-chart/templates/integrations.yaml
+        lang: yaml
   - id: radarr-trash
     tags: [Radarr, GitHub, kro]
     title: TRaSH Guides profiles in Radarr, in place of Configarr

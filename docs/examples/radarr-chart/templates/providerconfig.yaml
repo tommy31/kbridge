@@ -1,0 +1,16 @@
+# The instance to manage. Only the namespace of this release may use it.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: {{ .Values.providerConfig.name }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  provider: radarr
+  allowedNamespaces: [{{ .Release.Namespace }}]
+  endpoint: {{ .Values.providerConfig.endpoint }}
+  insecureSkipTLSVerify: {{ .Values.providerConfig.insecureSkipTLSVerify }}
+  credentials:
+    source: Secret
+    secretRef:
+      name: {{ .Values.providerConfig.secretName }}

@@ -1,0 +1,25 @@
+# The instance that the resources manage. Its endpoint is HTTPS, followed by /api/v3.
+providerConfig:
+  name: radarr
+  endpoint: https://radarr.example.internal/api/v3
+  # Keep this false unless the certificate of Radarr is not signed by a trusted authority.
+  insecureSkipTLSVerify: false
+  # The API key lives in this Secret of the controller namespace, under the key "value".
+  secretName: radarr-api-key
+  secretNamespace: kbridge
+
+# The folder that holds the movies, as Radarr sees it.
+rootFolder: /data/movies
+
+downloadClient:
+  host: qbittorrent.example.internal
+  port: 8080
+  username: radarr
+  movieCategory: movies
+  # The password lives in this Secret of the release namespace, under the key "password".
+  passwordSecret: qbittorrent
+
+indexer:
+  baseUrl: https://prowlarr.example.internal/1/
+  # The API key lives in this Secret of the release namespace, under the key "apiKey".
+  apiKeySecret: indexer

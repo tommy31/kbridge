@@ -1,0 +1,9 @@
+apiVersion: v2
+name: radarr-config
+description: The kbridge resources of a Radarr instance, packaged as a chart
+type: application
+version: 0.1.0
+
+keywords:
+  - radarr
+  - kbridge

@@ -239,6 +239,20 @@ The order of the files does not matter. A resource that names an object Radarr d
 
 For quality profiles and custom formats that follow the TRaSH Guides, replace `profiles.yaml` with [TRaSH Guides profiles](trash-guides.md). For an instance that is already configured, [discovery](discovery.md) writes these resources from what it holds.
 
+## A chart of the setup
+
+[`examples/radarr-chart`](examples/radarr-chart/) holds the same kinds as a Helm chart, so that the setup is installed and upgraded as one release. The templates hold the resources, and `values.yaml` holds what differs from one instance to another : the address of Radarr, the folder of the movies, and the hosts of the download client and of the indexer. The chart holds no secret. It reads the Secrets that [`secrets.sh`](examples/radarr-setup/secrets.sh) creates under the names of its values.
+
+Run the script once, then render the chart to check the manifests, and install it with your values :
+
+```bash
+bash docs/examples/radarr-setup/secrets.sh
+helm template radarr-config docs/examples/radarr-chart --namespace media
+helm upgrade --install radarr-config docs/examples/radarr-chart --namespace media --values my-values.yaml
+```
+
+The release namespace is the one that the `ProviderConfig` allows, and the one where the other resources are created, so `media` must be the namespace of the movies. `my-values.yaml` only needs the values to change, since the defaults of `values.yaml` apply to the rest. As with the files above, the quality profile waits until Radarr holds its custom format.
+
 ## Not managed
 
 Commands such as a search or a backup, the queue, the history, the blocklist, and the user name and password of the web interface.
