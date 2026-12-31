@@ -3,10 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
-
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
@@ -85,116 +82,6 @@ func (r *Reconciler) resumeCreate(ctx context.Context, p *pass) error {
 	}
 	r.normalEvent(p.m.obj, "Adopted", "Adopt", fmt.Sprintf("adopted external object %s, which an interrupted create left", id))
 	return nil
-}
-
-// adoptExisting takes over the one external object that the adopt annotation identifies, and leaves the pass as if
-// the resource had always named it. Without such an object, the pass goes on and creates one.
-func (r *Reconciler) adoptExisting(ctx context.Context, p *pass) error {
-	id, err := r.findExisting(ctx, p)
-	if err != nil || id == "" {
-		return err
-	}
-	if err := r.annotate(ctx, p.m, map[string]*string{api.AnnotationExternalName: &id, api.AnnotationCreatePending: nil}); err != nil {
-		return fmt.Errorf("record external name %q: %w", id, err)
-	}
-	r.normalEvent(p.m.obj, "Adopted", "Adopt", fmt.Sprintf("adopted external object %s, which %s identifies", id, api.AnnotationAdopt))
-	p.call.Vars.ID = id
-	p.obs, err = r.engine.Read(ctx, p.call)
-	return err
-}
-
-// findExisting returns the identifier of the only external object whose identity fields equal those of the spec,
-// or "" when there is none. It refuses a guess: several such objects, or one that another resource manages, is an error.
-func (r *Reconciler) findExisting(ctx context.Context, p *pass) (string, error) {
-	fields, _ := p.m.adoptFields()
-	switch {
-	case len(fields) == 0:
-		return "", permanent(reasonAdoption, "%s names no field of spec.forProvider", api.AnnotationAdopt)
-	case r.resource.Spec.Discovery == nil:
-		return "", permanent(reasonAdoption, "%s cannot list its external objects, so %s cannot find one; set %s to the identifier",
-			r.resource.Key(), api.AnnotationAdopt, api.AnnotationExternalName)
-	}
-	for _, f := range fields {
-		if _, set := p.call.Vars.Spec[f]; !set {
-			return "", permanent(reasonAdoption, "%s names %q, which spec.forProvider does not set", api.AnnotationAdopt, f)
-		}
-	}
-	taken, err := r.managedElsewhere(ctx, p.m, fields)
-	if err != nil {
-		return "", err
-	}
-	listed, err := r.engine.List(ctx, p.call)
-	if err != nil {
-		return "", fmt.Errorf("listing the objects to adopt: %w", err)
-	}
-	var ids []string
-	for _, l := range listed {
-		if l.Err != nil {
-			// An object that cannot be listed may be the one to adopt: creating another could duplicate it.
-			return "", fmt.Errorf("listing the objects to adopt: %w", l.Err)
-		}
-		// An object that another resource manages is not up for adoption, and reading it would cost one call for each.
-		if taken[l.ID] {
-			continue
-		}
-		d, keep := r.engine.Describe(ctx, p.call, l)
-		switch {
-		case !keep:
-			continue
-		case d.Err != nil:
-			// An object that cannot be read may be the one to adopt: creating another could duplicate it.
-			return "", fmt.Errorf("listing the objects to adopt: %w", d.Err)
-		}
-		if sameFields(d.ForProvider, p.call.Vars.Spec, fields) {
-			ids = append(ids, d.ID)
-		}
-	}
-	switch len(ids) {
-	case 0:
-		return "", nil
-	case 1:
-		return ids[0], nil
-	}
-	return "", permanent(reasonAdoption, "%d external objects have the same %s (%s); set %s to the identifier of one",
-		len(ids), strings.Join(fields, ", "), strings.Join(ids, ", "), api.AnnotationExternalName)
-}
-
-// sameFields reports whether two forProvider maps agree on every listed field.
-func sameFields(a, b map[string]any, fields []string) bool {
-	for _, f := range fields {
-		if x, ok := a[f]; !ok || !engine.Equal(x, b[f]) {
-			return false
-		}
-	}
-	return true
-}
-
-// managedElsewhere returns the external objects that the other resources of the same ProviderConfig manage.
-// It refuses the adoption when one of them manages an object with the same identity fields as this resource.
-func (r *Reconciler) managedElsewhere(ctx context.Context, m managed, fields []string) (map[string]bool, error) {
-	list := &unstructured.UnstructuredList{}
-	list.SetGroupVersionKind(r.gvk.GroupVersion().WithKind(r.gvk.Kind + "List"))
-	if err := r.listManaged(ctx, list); err != nil {
-		return nil, fmt.Errorf("listing the resources that manage the objects to adopt: %w", err)
-	}
-	spec, err := m.forProvider()
-	if err != nil {
-		return nil, err
-	}
-	taken := map[string]bool{}
-	for i := range list.Items {
-		other := managed{obj: &list.Items[i]}
-		id := other.externalName()
-		if other.key() == m.key() || id == "" || other.providerConfigRef() != m.providerConfigRef() {
-			continue
-		}
-		// A spec that cannot be read identifies nothing, so it cannot claim the same object.
-		if theirs, err := other.forProvider(); err == nil && sameFields(theirs, spec, fields) {
-			return nil, permanent(reasonAdoption, "external object %s is already managed by %s", id, other.key())
-		}
-		taken[id] = true
-	}
-	return taken, nil
 }
 
 // notVisible reports an object that exists but that the API does not show.

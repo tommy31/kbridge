@@ -35,6 +35,8 @@ type Reconciler struct {
 	providers *providerconfig.Resolver
 	events    eventRecorder
 	drift     *driftTracker
+	// adoptions remembers the external objects that the adoption lookups of this kind read.
+	adoptions adoptionIndex
 }
 
 // permanentError is a failure that retrying soon cannot fix.

@@ -660,6 +660,9 @@ type fakeDNS struct {
 	next    int
 	// creates counts the create requests, so that a test can tell an adoption from a create.
 	creates int
+	// reads counts the requests for one record, and failing lists the records whose reads fail.
+	reads   int
+	failing map[string]bool
 }
 
 // ServeHTTP routes /client/v4/zones/<zone>/dns_records requests.
@@ -681,6 +684,13 @@ func (f *fakeDNS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, prefix), "/")
 	rec := f.records[id]
+	if r.Method == http.MethodGet && id != "" {
+		f.reads++
+		if f.failing[id] {
+			cfError(w, http.StatusInternalServerError, 1000, "temporarily unavailable")
+			return
+		}
+	}
 	switch {
 	case r.Method == http.MethodPost && id == "":
 		f.creates++
@@ -762,6 +772,23 @@ func (f *fakeDNS) createCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.creates
+}
+
+// readCount returns the number of requests for one record.
+func (f *fakeDNS) readCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reads
+}
+
+// failReads makes the reads of one record fail, or succeed again.
+func (f *fakeDNS) failReads(id string, fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failing == nil {
+		f.failing = map[string]bool{}
+	}
+	f.failing[id] = fail
 }
 
 // record returns a copy of a record.

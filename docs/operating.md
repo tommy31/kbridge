@@ -243,7 +243,7 @@ While the resource has no external name, kbridge lists the objects of the provid
 
 The annotation is a permission to take over an object that something else made, and with `deletionPolicy: Delete` to delete it with the resource. Name fields that tell the object apart from every other one.
 
-It needs a descriptor with a `discovery` section, which every shipped descriptor has except `cloudflare/secrets-store-secret`; without one, the resource reports `AdoptionError`. Each sync of a resource that has no external name yet lists the objects of its kind and reads them, so the annotation costs API calls until the object is adopted or created, and none afterwards.
+It needs a descriptor with a `discovery` section, which every shipped descriptor has except `cloudflare/secrets-store-secret`; without one, the resource reports `AdoptionError`. Each sync of a resource that has no external name yet lists the objects of its kind and reads each object that it has not read in the last five minutes, so the annotation costs API calls until the object is adopted or created, and none afterwards. An unmanaged object whose identifying fields change in the provider can take up to five minutes to be recognised.
 
 ## Interrupted creates
 
