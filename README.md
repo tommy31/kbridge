@@ -51,11 +51,11 @@ helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.
 
 ## Documentation
 
-- Get started : [Helm installation](docs/helm.md), [operating kbridge](docs/operating.md), [discovering existing objects](docs/discovery.md).
+- Get started : [Helm installation](docs/helm.md), [operating kbridge](docs/operating.md), [discovering existing objects](docs/discovery.md), [writing a provider](docs/writing-a-provider.md).
 - Providers : [Cloudflare DNS](docs/cloudflare-dns.md), [R2](docs/cloudflare-r2.md) and [Secrets Store](docs/cloudflare-secrets-store.md), [Proxmox VE](docs/proxmox-vm.md), [UniFi DNS](docs/unifi-dns.md), [port forwards](docs/unifi-port-forward.md) and [networks](docs/unifi-network.md), [Home Assistant](docs/home-assistant.md), [TrueNAS](docs/truenas.md), [Sonarr](docs/sonarr.md), [Radarr](docs/radarr.md), [HolyArrs](docs/holyarrs.md), [GitHub](docs/github.md).
 - Recipes : [composing with kro](docs/composing-with-kro.md), [TRaSH Guides profiles](docs/trash-guides.md), [a full cluster with UniFi and Talos](docs/talos-cluster.md).
 - Reference : [descriptors](docs/descriptor-reference.md), [commands](docs/commands.md).
-- Contribute : [contributing](docs/contributing.md), [writing a provider](docs/writing-a-provider.md).
+- Contribute : [contributing](docs/contributing.md).
 
 ## License
 
