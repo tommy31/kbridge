@@ -20,29 +20,54 @@ env:
   WRANGLER_VERSION: 4.177.0
 
 jobs:
+  # The job always runs, because the branch protection requires it; its steps depend on the paths that the change touches.
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      site: ${{ steps.changes.outputs.site }}
     steps:
+      # The whole history is needed to compare a push with the commit before it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # A pull request is compared with the branch it merges into, a push with the commit before it.
+      # A tag, or a push without a known commit before it, checks everything.
+      - id: changes
+        name: Changed paths
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            printf 'code=true\nsite=true\n' | tee -a "$GITHUB_OUTPUT"
+          else
+            git diff --name-only "$BASE" HEAD | sh .github/changes.sh | tee -a "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.changes.outputs.code == 'true'
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.changes.outputs.site == 'true'
         with:
           node-version: 22
       # make fmt rewrites files: a diff afterwards means unformatted code was committed.
       - name: Formatting
+        if: steps.changes.outputs.code == 'true'
         run: make fmt && git diff --exit-code
       # A stale deploy/generated.yaml, or a stale copy of it in the chart, fails the tests.
-      - name: Checks
-        run: make vet lint cover test-worker test-release-notes test-chart
+      - name: Code checks
+        if: steps.changes.outputs.code == 'true'
+        run: make vet lint cover test-release-notes test-changes test-chart
+      # The site is built as a deploy builds it, so that a broken page fails here and not on main.
+      - name: Site checks
+        if: steps.changes.outputs.site == 'true'
+        run: make test-worker && sh site/build.sh
 
-  # Every push on main deploys the site to the main environment; pull requests and other branches deploy nothing.
+  # A push on main deploys the site to the main environment when it changes what the site shows; pull requests and other branches deploy nothing.
   site-main:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check.outputs.site == 'true'
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 10
