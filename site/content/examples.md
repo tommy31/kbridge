@@ -108,6 +108,21 @@ examples:
       - label: ProviderConfigs
         path: examples/radarr-copy/providerconfigs.yaml
         lang: yaml
+  - id: sonarr-copy
+    tags: [Sonarr]
+    title: The configuration of a Sonarr, copied to another
+    doc: sonarr
+    text: Discovery reads every object of a Sonarr and writes one resource for each. A short rewrite points them to a second instance, which receives the same root folders, naming, quality definitions, profiles, custom formats and metadata consumers. In a test on an empty Sonarr, 149 resources were in place after about 11 minutes. The first instance is only read.
+    files:
+      - label: Commands
+        path: examples/sonarr-copy/copy.sh
+        lang: bash
+      - label: Rewrite
+        path: examples/sonarr-copy/copy.yq
+        lang: yaml
+      - label: ProviderConfigs
+        path: examples/sonarr-copy/providerconfigs.yaml
+        lang: yaml
   - id: radarr-trash
     tags: [Radarr, GitHub, kro]
     title: TRaSH Guides profiles in Radarr, in place of Configarr

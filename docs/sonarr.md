@@ -206,6 +206,54 @@ A `Series` names its series by `tvdbId`, the TheTVDB identifier, and Sonarr read
 
 The status shows the title and the path under `atProvider`.
 
+## Copying the configuration of an instance
+
+[Discovery](discovery.md) writes a resource for every object of a Sonarr. Run against one instance and applied to another, it copies the configuration : root folders, naming, media management, quality definitions, profiles, custom formats, delay profiles, metadata consumers, import lists and their exclusions.
+
+Create a `ProviderConfig` for each instance. The source allows only a namespace kept for the copy, so that no resource can write to it :
+
+```yaml
+# The Sonarr to copy from. No resource may use it: discovery only reads it, into a namespace kept for that.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: sonarr-source
+spec:
+  provider: sonarr
+  allowedNamespaces: [sonarr-copy]
+  endpoint: https://sonarr-old.example.internal/api/v3
+  credentials:
+    source: Secret
+    secretRef:
+      name: sonarr-source-api-key
+```
+
+Then read the source, rewrite the resources for the target and apply them. [`copy.sh`](examples/sonarr-copy/copy.sh) holds the three commands and [`copy.yq`](examples/sonarr-copy/copy.yq) the rewrite :
+
+```bash
+kbridge discover --descriptors providers --namespace kbridge \
+  --provider-config sonarr-source --target-namespace sonarr-copy > discovered.yaml
+yq --from-file docs/examples/sonarr-copy/copy.yq discovered.yaml > sonarr.yaml
+kubectl apply -f sonarr.yaml
+```
+
+The rewrite does four things :
+
+- It leaves out download clients, indexers and notifications, whose secrets the API never returns, and the library (series). Write the first three by hand with a `<setting>SecretRef`, and add the series you want.
+- It points every resource to the target `ProviderConfig` and namespace, and removes `driftPolicy: Alert` and `deletionPolicy: Orphan`, so that the target follows the defaults.
+- It removes the identifiers of the source, which mean nothing in the target. Settings that exist once keep theirs.
+- It adds `kbridge.io/adopt` to the quality profiles and the delay profiles : a new Sonarr already has a profile named `Any` and a delay profile without tags, and the resources take them over instead of failing on a second one.
+
+In a test on an empty Sonarr, the 149 resources of a copy, 103 of them custom formats, were applied at once with 4 integrations written by hand. Everything but the 7 quality profiles was synced in under 3 minutes, and the profiles after about 11 minutes : Sonarr refuses a quality profile whose custom formats do not exist yet, and kbridge creates it again at the next sync, 10 minutes later by default.
+
+What the copy does not do :
+
+- A new Sonarr has its own profiles : `SD`, `HD-720p`, `HD-1080p`, `Ultra-HD` and `HD - 720p/1080p`. They stay : kbridge removes only what a resource manages.
+- Two custom formats whose names differ only by punctuation, such as `DD` and `DD+`, get the same resource name. Discovery reports the second one : write its resource under another name.
+- Sonarr refuses to delete a quality profile that a series or an import list uses. The resource reports the error and kbridge tries again at the next sync.
+
+For quality profiles and custom formats that follow the TRaSH Guides, leave them out of the copy and use [TRaSH Guides profiles](trash-guides.md), which keeps them up to date.
+
 ## Not managed
 
 The monitoring of each season and episode, commands such as a search or a backup, the queue, the history, the blocklist, and the user name and password of the web interface.
