@@ -14,3 +14,18 @@ spec:
     source: Secret
     secretRef:
       name: {{ .Values.providerConfig.secretName }}
+---
+# Where the TRaSH Guides are read. The release has its own, so that two charts never share one.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: {{ .Values.providerConfig.name }}-github
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  provider: github
+  allowedNamespaces: [{{ .Release.Namespace }}]
+  credentials:
+    source: Secret
+    secretRef:
+      name: {{ .Values.trash.githubSecretName }}

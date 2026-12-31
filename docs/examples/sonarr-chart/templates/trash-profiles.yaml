@@ -1,0 +1,19 @@
+# The quality profiles of the TRaSH Guides, with the custom formats they score. kbridge reads the guides from GitHub,
+# kro turns them into resources, and a change of the guides reaches Sonarr without a new release.
+apiVersion: kro.run/v1alpha1
+kind: SonarrTrashProfiles
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfig: {{ .Values.providerConfig.name }}
+  github: {{ .Values.providerConfig.name }}-github
+  ref: {{ .Values.trash.ref }}
+  templateUrls:
+    {{- toYaml .Values.trash.templateUrls | nindent 4 }}
+  {{- with .Values.trash.qualityProfiles }}
+  qualityProfiles:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}

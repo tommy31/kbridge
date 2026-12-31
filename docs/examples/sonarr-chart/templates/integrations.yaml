@@ -1,0 +1,51 @@
+# Sonarr tests a download client and an indexer when it saves them: each must answer when this release is applied.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: DownloadClient
+metadata:
+  name: qbittorrent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    name: qBittorrent
+    implementation: QBittorrent
+    configContract: QBittorrentSettings
+    enabled: true
+    priority: 1
+    removeCompletedDownloads: true
+    removeFailedDownloads: true
+    settings:
+      host: {{ .Values.downloadClient.host }}
+      port: {{ .Values.downloadClient.port }}
+      useSsl: false
+      tvCategory: {{ .Values.downloadClient.tvCategory }}
+---
+# The indexer is the Torznab feed that Prowlarr serves for one of its indexers.
+# Its key is read from a Secret of this namespace, which the secrets script creates with kbridge.io/allow-export.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: Indexer
+metadata:
+  name: prowlarr
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    name: Prowlarr
+    implementation: Torznab
+    configContract: TorznabSettings
+    enableRss: true
+    enableAutomaticSearch: true
+    enableInteractiveSearch: true
+    priority: 25
+    settings:
+      baseUrl: {{ .Values.indexer.baseUrl }}
+      apiPath: /api
+      categories: [5000]
+      minimumSeeders: 1
+    apiKeySecretRef:
+      name: {{ .Values.indexer.apiKeySecret }}
+      key: prowlarr-api-key

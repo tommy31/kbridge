@@ -139,6 +139,45 @@ To install another profile of the guides, add its address to `templateUrls`. [TR
 
 The five quality profiles that Sonarr ships stay beside the one of the example.
 
+## A chart of the setup
+
+[`examples/sonarr-chart`](examples/sonarr-chart/) is a Helm chart that installs every kbridge resource of a Sonarr as one release. `values.yaml` holds what differs from one instance to another, and the templates hold the rest :
+
+| Template | Holds |
+|---|---|
+| [`providerconfig.yaml`](examples/sonarr-chart/templates/providerconfig.yaml) | The `ProviderConfig` of Sonarr, and one of GitHub for the guides. |
+| [`settings.yaml`](examples/sonarr-chart/templates/settings.yaml) | The settings of Sonarr. |
+| [`library.yaml`](examples/sonarr-chart/templates/library.yaml) | One `RootFolder` for each folder of `rootFolders`. |
+| [`integrations.yaml`](examples/sonarr-chart/templates/integrations.yaml) | qBittorrent, and an indexer through Prowlarr. |
+| [`delay-profile.yaml`](examples/sonarr-chart/templates/delay-profile.yaml) | The `DelayProfile` that Sonarr ships, taken over. |
+| [`trash-profiles.yaml`](examples/sonarr-chart/templates/trash-profiles.yaml) | A `SonarrTrashProfiles` that installs the profiles of `trash.templateUrls`, with the custom formats they score. |
+| [`dns.yaml`](examples/sonarr-chart/templates/dns.yaml) | An `IngressLocalDNS` that keeps a record of the UniFi gateway on the host of the Ingress of Sonarr. |
+
+The last two are [kro](composing-with-kro.md) types. kbridge reads the [TRaSH Guides](trash-guides.md) from GitHub and kro turns them into custom formats and quality profiles, so a change of the guides reaches Sonarr without a new release. For the name, kro reads the Ingress and kbridge writes the [record](unifi-dns.md#following-an-ingress-with-kro), which follows a new host or a new address.
+
+The chart needs kro in the cluster, and the `sonarr`, `github` and `unifi` providers in kbridge. Install the two types once :
+
+```bash
+kubectl apply -f docs/examples/kro/rbac.yaml
+kubectl apply -f docs/examples/kro/sonarr-trash-profiles-rgd.yaml
+kubectl apply -f docs/examples/kro/ingress-local-dns-rgd.yaml
+```
+
+The chart holds no secret. It names the Secrets that [`secrets.sh`](examples/sonarr-setup/secrets.sh) creates :
+
+```bash
+sh docs/examples/sonarr-setup/secrets.sh
+helm template sonarr-config docs/examples/sonarr-chart --namespace media
+helm upgrade --install sonarr-config docs/examples/sonarr-chart --namespace media --values my-values.yaml
+kubectl -n media get sonarrtrashprofiles,ingresslocaldns,qualityprofiles.profile.sonarr.kbridge.io
+```
+
+`helm template` shows the manifests before anything is installed. `my-values.yaml` only needs the values to change, since the defaults of `values.yaml` apply to the rest.
+
+The release namespace is the one that both `ProviderConfig` allow and the one of every resource, so install the chart where the Ingress of Sonarr is.
+
+Set `dns.enabled` to `false` on a cluster without a UniFi gateway. The record uses the `unifi-home` `ProviderConfig`, which must allow the namespace of the release.
+
 ## Prerequisites
 
 - A recent Sonarr with the API v3.

@@ -1,0 +1,20 @@
+# An empty Sonarr ships one delay profile, without tags. The annotation takes it over instead of creating a second.
+apiVersion: profile.sonarr.kbridge.io/v1alpha1
+kind: DelayProfile
+metadata:
+  name: default
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+  annotations:
+    kbridge.io/adopt: tags
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    enableTorrent: true
+    enableUsenet: false
+    preferredProtocol: torrent
+    torrentDelay: 0
+    usenetDelay: 0
+    bypassIfHighestQuality: true
+    tags: []

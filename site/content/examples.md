@@ -121,13 +121,19 @@ examples:
         path: examples/radarr-setup/movies.yaml
         lang: yaml
   - id: radarr-chart
-    tags: [Radarr]
-    title: The same Radarr setup as a Helm chart
+    tags: [Radarr, GitHub, UniFi, kro]
+    title: A Helm chart for every resource of a Radarr, with TRaSH profiles and its DNS name
     doc: radarr
-    text: The Radarr setup above as a chart, installed and upgraded as one release. `values.yaml` holds what differs from one instance to another, and the secrets stay in Kubernetes Secrets that the chart only names.
+    text: One release installs the settings of a Radarr, its folders, qBittorrent and an indexer as kbridge resources. Two kro types do the rest. `RadarrTrashProfiles` keeps the quality profiles on the TRaSH Guides, and `IngressLocalDNS` keeps a record of the UniFi gateway on the host of its Ingress.
     files:
       - label: Values
         path: examples/radarr-chart/values.yaml
+        lang: yaml
+      - label: TRaSH profiles
+        path: examples/radarr-chart/templates/trash-profiles.yaml
+        lang: yaml
+      - label: DNS
+        path: examples/radarr-chart/templates/dns.yaml
         lang: yaml
       - label: ProviderConfig
         path: examples/radarr-chart/templates/providerconfig.yaml
@@ -135,7 +141,10 @@ examples:
       - label: Settings
         path: examples/radarr-chart/templates/settings.yaml
         lang: yaml
-      - label: Downloads
+      - label: Library
+        path: examples/radarr-chart/templates/library.yaml
+        lang: yaml
+      - label: Integrations
         path: examples/radarr-chart/templates/integrations.yaml
         lang: yaml
   - id: sonarr-setup
@@ -171,6 +180,36 @@ examples:
       - label: Secrets
         path: examples/sonarr-setup/secrets.sh
         lang: bash
+  - id: sonarr-chart
+    tags: [Sonarr, GitHub, UniFi, kro]
+    title: A Helm chart for every resource of a Sonarr, with TRaSH profiles and its DNS name
+    doc: sonarr
+    text: One release installs the settings of a Sonarr, its folders, qBittorrent and an indexer as kbridge resources. Two kro types do the rest. `SonarrTrashProfiles` keeps the quality profiles on the TRaSH Guides, and `IngressLocalDNS` keeps a record of the UniFi gateway on the host of its Ingress.
+    files:
+      - label: Values
+        path: examples/sonarr-chart/values.yaml
+        lang: yaml
+      - label: TRaSH profiles
+        path: examples/sonarr-chart/templates/trash-profiles.yaml
+        lang: yaml
+      - label: DNS
+        path: examples/sonarr-chart/templates/dns.yaml
+        lang: yaml
+      - label: ProviderConfig
+        path: examples/sonarr-chart/templates/providerconfig.yaml
+        lang: yaml
+      - label: Settings
+        path: examples/sonarr-chart/templates/settings.yaml
+        lang: yaml
+      - label: Library
+        path: examples/sonarr-chart/templates/library.yaml
+        lang: yaml
+      - label: Integrations
+        path: examples/sonarr-chart/templates/integrations.yaml
+        lang: yaml
+      - label: Delay profile
+        path: examples/sonarr-chart/templates/delay-profile.yaml
+        lang: yaml
   - id: radarr-trash
     tags: [Radarr, GitHub, kro]
     title: TRaSH Guides profiles in Radarr, in place of Configarr

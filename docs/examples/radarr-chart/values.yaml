@@ -6,10 +6,10 @@ providerConfig:
   insecureSkipTLSVerify: false
   # The API key lives in this Secret of the controller namespace, under the key "value".
   secretName: radarr-api-key
-  secretNamespace: kbridge
 
-# The folder that holds the movies, as Radarr sees it.
-rootFolder: /data/movies
+# The folders that hold the movies, as Radarr sees them.
+rootFolders:
+  - /data/movies
 
 downloadClient:
   host: qbittorrent.example.internal
@@ -23,3 +23,21 @@ indexer:
   baseUrl: https://prowlarr.example.internal/1/
   # The API key lives in this Secret of the release namespace, under the key "apiKey".
   apiKeySecret: indexer
+
+# The quality profiles come from the TRaSH Guides, through the RadarrTrashProfiles type of kro.
+trash:
+  # The token that reads the guides lives in this Secret of the controller namespace, under the key "token".
+  githubSecretName: github-token
+  # Branch, tag or commit of the guides.
+  ref: master
+  # One address for each profile to install. The custom formats that a profile scores come with it.
+  templateUrls:
+    - https://raw.githubusercontent.com/TRaSH-Guides/Guides/refs/heads/master/docs/json/radarr/quality-profiles/hd-bluray-web.json
+  # Values that replace those of the guides, by the name of the profile.
+  qualityProfiles: []
+
+# The local DNS record of Radarr follows its Ingress, through the IngressLocalDNS type of kro.
+dns:
+  enabled: true
+  # Name of the Ingress of Radarr, in the release namespace.
+  ingress: radarr

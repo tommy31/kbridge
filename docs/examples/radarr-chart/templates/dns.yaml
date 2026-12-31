@@ -1,0 +1,13 @@
+{{- if .Values.dns.enabled }}
+# The name of Radarr on the local network. kro reads the Ingress without changing it,
+# and the record follows its host and the address of its load balancer.
+apiVersion: kro.run/v1alpha1
+kind: IngressLocalDNS
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  ingress: {{ .Values.dns.ingress }}
+{{- end }}
