@@ -9,7 +9,7 @@ ENVTEST_K8S_VERSION   := 1.37.0
 GOLANGCI_LINT         := $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 ENVTEST               := $(GO) run sigs.k8s.io/controller-runtime/tools/setup-envtest@$(ENVTEST_VERSION)
 
-.PHONY: build fmt vet lint test test-docs cover check manifests test-worker test-release-notes test-changes test-chart
+.PHONY: build fmt vet lint test test-docs cover bench check manifests test-worker test-release-notes test-changes test-chart
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="-s -w" -o $(BIN) ./cmd/kbridge
@@ -35,6 +35,10 @@ test-docs:
 
 cover: test
 	@$(GO) tool cover -func=coverage.out | awk -v min=$(COVER_MIN) '/^total:/ { sub("%", "", $$3); if ($$3 + 0 < min) { printf "coverage %s%% is below %s%%\n", $$3, min; exit 1 } printf "coverage %s%%\n", $$3 }'
+
+# The benchmarks of the internal packages. They are not part of check, and the test targets never run them.
+bench:
+	$(GO) test -run '^$$' -bench . -benchmem ./internal/...
 
 # This target regenerates the CRDs and RBAC of the shipped providers, for the kustomize manifests and for the Helm chart.
 manifests:

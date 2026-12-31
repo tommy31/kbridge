@@ -79,7 +79,10 @@ func (s *Sender) Collectors() []prometheus.Collector {
 // Send waits for the rate limit of r.Key, then builds and sends the request under r.Timeout and returns the body.
 // A build error is returned as it is, and a transport failure is recorded with the code "error".
 func (s *Sender) Send(ctx context.Context, r Request) (Reply, error) {
-	if err := s.limiter(r.Key, r.Limit).Wait(ctx); err != nil {
+	waitStart := time.Now()
+	err := s.limiter(r.Key, r.Limit).Wait(ctx)
+	s.metrics.observeWait(r.Provider, time.Since(waitStart))
+	if err != nil {
 		return Reply{}, fmt.Errorf("rate limit: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.Timeout)

@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -199,6 +201,7 @@ type runOptions struct {
 	kubeconfig  string
 	metricsAddr string
 	healthAddr  string
+	pprofAddr   string
 	leaderElect bool
 	workers     int
 	level       slog.Level
@@ -225,6 +228,7 @@ func parseRunFlags(args []string, stderr io.Writer) (runOptions, loader, error) 
 	fs.StringVar(&o.kubeconfig, "kubeconfig", "", "kubeconfig file; empty uses the in-cluster service account")
 	fs.StringVar(&o.metricsAddr, "metrics-addr", ":8080", `metrics listen address; "0" disables it`)
 	fs.StringVar(&o.healthAddr, "health-addr", ":8081", `health probe listen address; "0" disables it`)
+	fs.StringVar(&o.pprofAddr, "pprof-addr", "", "pprof listen address on the loopback interface, such as 127.0.0.1:6060; empty disables it")
 	fs.BoolVar(&o.leaderElect, "leader-elect", true, "elect a leader so that only one replica reconciles")
 	fs.IntVar(&o.workers, "workers", 4, "concurrent reconciles per resource kind")
 	fs.TextVar(&o.level, "log-level", slog.LevelInfo, "log level: debug, info, warn or error")
@@ -237,8 +241,30 @@ func parseRunFlags(args []string, stderr io.Writer) (runOptions, loader, error) 
 	if o.workers < 1 {
 		return o, nil, errors.New("--workers must be at least 1")
 	}
+	if err := validatePprofAddr(o.pprofAddr); err != nil {
+		return o, nil, err
+	}
 	o.selection = selectionArgs(fs)
 	return o, load, nil
+}
+
+// validatePprofAddr accepts an empty address, which disables pprof, or a loopback host with a port from 1 to 65535.
+func validatePprofAddr(addr string) error {
+	if addr == "" {
+		return nil
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("--pprof-addr %q must be host:port, such as 127.0.0.1:6060: %w", addr, err)
+	}
+	ip := net.ParseIP(host)
+	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return fmt.Errorf("--pprof-addr %q must be a loopback address, because pprof exposes process internals", addr)
+	}
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		return fmt.Errorf("--pprof-addr %q has a port that is not between 1 and 65535", addr)
+	}
+	return nil
 }
 
 // setupLogging writes JSON logs on stderr for the process and controller-runtime.
@@ -491,6 +517,7 @@ func newManager(cfg *rest.Config, scheme *runtime.Scheme, o runOptions) (ctrl.Ma
 		Scheme:                        scheme,
 		Metrics:                       metricsserver.Options{BindAddress: o.metricsAddr},
 		HealthProbeBindAddress:        o.healthAddr,
+		PprofBindAddress:              o.pprofAddr,
 		LeaderElection:                o.leaderElect,
 		LeaderElectionID:              "kbridge",
 		LeaderElectionNamespace:       o.namespace,

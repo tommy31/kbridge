@@ -280,6 +280,7 @@ The metrics endpoint (`--metrics-addr`, port 8080, service `kbridge-metrics`) ex
 | `kbridge_resources_drifted` | gauge | `group`, `kind` | Resources whose external object currently differs from the spec and is left so : `Alert` drift, immutable drift, external deletion under `Alert`. |
 | `kbridge_api_requests_total` | counter | `provider`, `method`, `code` | Provider API requests; `code` is the HTTP status, or `error` when no response arrived. |
 | `kbridge_api_request_duration_seconds` | histogram | `provider` | Provider API latency. |
+| `kbridge_api_rate_limit_wait_seconds` | histogram | `provider` | Time a provider API request waited for its rate limit token, from 1 ms to about 2 minutes. Long waits mean the requests of a ProviderConfig queue behind its rate limit. |
 
 Alert on `kbridge_resources_drifted > 0` and on `increase(kbridge_drift_detected_total[1h]) > 0`.
 

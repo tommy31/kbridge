@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
@@ -206,7 +207,59 @@ func TestTransports(t *testing.T) {
 }
 
 func TestCollectors(t *testing.T) {
-	if n := len(New(http.DefaultTransport, http.DefaultTransport).Collectors()); n != 2 {
-		t.Fatalf("Collectors() returned %d collectors, want 2", n)
+	if n := len(New(http.DefaultTransport, http.DefaultTransport).Collectors()); n != 3 {
+		t.Fatalf("Collectors() returned %d collectors, want 3", n)
+	}
+}
+
+// waitSamples returns the number of observations of the rate limit wait histogram for provider, as gathered by a registry.
+func waitSamples(t *testing.T, s *Sender, provider string) uint64 {
+	t.Helper()
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(s.Collectors()...)
+	families, err := reg.Gather()
+	if err != nil {
+		t.Fatalf("Gather() error = %v", err)
+	}
+	for _, f := range families {
+		if f.GetName() != "kbridge_api_rate_limit_wait_seconds" {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			if len(m.GetLabel()) == 1 && m.GetLabel()[0].GetValue() == provider {
+				return m.GetHistogram().GetSampleCount()
+			}
+		}
+	}
+	return 0
+}
+
+func TestRateLimitWaitIsRecordedPerProvider(t *testing.T) {
+	url := serve(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
+	s := New(http.DefaultTransport, http.DefaultTransport)
+	r := request(url)
+	r.Limit = Limit{RPS: 100, Burst: 1}
+	for range 2 {
+		if _, err := s.Send(context.Background(), r); err != nil {
+			t.Fatalf("Send() error = %v", err)
+		}
+	}
+	if n := waitSamples(t, s, "acme"); n != 2 {
+		t.Fatalf("wait samples for acme = %d, want 2 (one per Send)", n)
+	}
+	if n := waitSamples(t, s, "other"); n != 0 {
+		t.Fatalf("wait samples for another provider = %d, want 0", n)
+	}
+}
+
+func TestRateLimitWaitIsRecordedOnCancellation(t *testing.T) {
+	s := New(http.DefaultTransport, http.DefaultTransport)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Send(ctx, request("http://127.0.0.1:1")); err == nil {
+		t.Fatal("Send() with a cancelled context succeeded")
+	}
+	if n := waitSamples(t, s, "acme"); n != 1 {
+		t.Fatalf("wait samples after a cancelled wait = %d, want 1", n)
 	}
 }
