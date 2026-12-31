@@ -3,6 +3,10 @@
     <a class="brand" href="{{ "/" | relURL }}">
       <img src="{{ "kbridge.svg" | relURL }}" alt="kbridge" width="112" height="32">
     </a>
+    <span class="channel" data-channel aria-label="Version of the site">
+      <a href="{{ site.Params.live }}{{ .RelPermalink }}" data-host="{{ (urls.Parse site.Params.live).Host }}" title="Latest release">live</a>
+      <a href="{{ site.Params.next }}{{ .RelPermalink }}" data-host="{{ (urls.Parse site.Params.next).Host }}" title="Built from main, not released yet">next</a>
+    </span>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" data-nav-toggle>
       <span class="sr-only">Menu</span>
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
