@@ -25,7 +25,7 @@ spec:
         - expect: {method: GET, path: /api/v3/config/host/1}
           respond: {status: 200, body: *current}
       want:
-        observed: {"instanceName": "Sonarr", "applicationUrl": "", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": "", "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}
+        observed: {"instanceName": "Sonarr", "applicationUrl": "", "authenticationMethod": "forms", "authenticationRequired": "enabled", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": "", "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}
 
     - name: sync applies the fields that differ
       operation: sync
@@ -65,6 +65,18 @@ spec:
           respond: {status: 400, body: [{propertyName: InstanceName, errorMessage: "Must contain Sonarr", severity: error}]}
       want: {error: "InstanceName: Must contain Sonarr"}
 
+    - name: update sends who must sign in to the web interface
+      operation: update
+      id: "1"
+      spec: {"authenticationRequired": "disabledForLocalAddresses", "allowedHosts": "sonarr.example.internal", "trustedNetworks": "10.42.0.0/16"}
+      changed: ["allowedHosts", "authenticationRequired", "trustedNetworks"]
+      calls:
+        - expect: {method: GET, path: /api/v3/config/host/1}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v3/config/host/1, body: {"id": 1, "bindAddress": "*", "port": 8989, "urlBase": "", "enableSsl": false, "authenticationMethod": "forms", "authenticationRequired": "disabledForLocalAddresses", "allowedHosts": "sonarr.example.internal", "trustedNetworks": "10.42.0.0/16", "username": "admin", "password": "********", "passwordConfirmation": "", "apiKey": "0123456789abcdef0123456789abcdef", "instanceName": "Sonarr", "applicationUrl": "", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": null, "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyPassword": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}}
+          respond: {status: 202, body: {id: 1}}
+      want: {}
+
     - name: discover
       operation: discover
       calls:
@@ -76,4 +88,4 @@ spec:
         discovered:
           - id: "1"
             name: host-config
-            forProvider: {"instanceName": "Sonarr", "applicationUrl": "", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": "", "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}
+            forProvider: {"instanceName": "Sonarr", "applicationUrl": "", "authenticationMethod": "forms", "authenticationRequired": "enabled", "analyticsEnabled": true, "logLevel": "info", "logSizeLimit": 1, "backupFolder": "Backups", "backupInterval": 7, "backupRetention": 28, "updateAutomatically": false, "updateMechanism": "docker", "updateScriptPath": "", "branch": "main", "certificateValidation": "enabled", "proxyEnabled": false, "proxyType": "http", "proxyHostname": "", "proxyPort": 8080, "proxyUsername": "", "proxyBypassFilter": "", "proxyBypassLocalAddresses": true}
