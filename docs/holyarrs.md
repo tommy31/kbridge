@@ -98,6 +98,31 @@ movies   True    True     /media/movies   30s
 kubectl -n web describe libraryfolders.library.holyarrs.kbridge.io movies
 ```
 
+## A whole setup
+
+[`examples/holyarrs-setup/`](examples/holyarrs-setup) holds the setup of a real instance, cut down to two of each object : an empty HolyArrs reaches it without its web interface.
+
+| File | Content |
+|---|---|
+| [`secrets.sh`](examples/holyarrs-setup/secrets.sh) | The Secret of the API key, and the Secret of the keys that the resources send |
+| [`providerconfig.yaml`](examples/holyarrs-setup/providerconfig.yaml) | Where the API is |
+| [`quality-rules.yaml`](examples/holyarrs-setup/quality-rules.yaml) | Two `PickRuleSet` scored by a TRaSH Guides profile, one for movies and one for shows |
+| [`library-folders.yaml`](examples/holyarrs-setup/library-folders.yaml) | Two `LibraryFolder`, each with its default Quality Rules |
+| [`integrations.yaml`](examples/holyarrs-setup/integrations.yaml) | qBittorrent, an indexer through Prowlarr, and Plex with a path pair for each folder |
+| [`settings.yaml`](examples/holyarrs-setup/settings.yaml) | Naming, the defaults of a new title, and what happens to a finished download |
+| [`imports.yaml`](examples/holyarrs-setup/imports.yaml) | The titles of Radarr and of Sonarr, taken over once |
+
+```bash
+kubectl create namespace media
+sh docs/examples/holyarrs-setup/secrets.sh
+kubectl apply -f docs/examples/holyarrs-setup/providerconfig.yaml
+kubectl apply -f docs/examples/holyarrs-setup/quality-rules.yaml -f docs/examples/holyarrs-setup/library-folders.yaml \
+  -f docs/examples/holyarrs-setup/integrations.yaml -f docs/examples/holyarrs-setup/settings.yaml
+kubectl -n media get pickrulesets,libraryfolders,downloaders,sources,mediaservers
+```
+
+The resources can be applied together : one whose dependency is missing fails, then recovers alone. Apply `imports.yaml` once the folders and the Quality Rules are `Ready`, since an import that ran before them is not made again.
+
 ## Prerequisites
 
 - HolyArrs 1.4 with an owner account. A new installation has none : create it in the browser, or at start with `HOLYARRS_OWNER_NAME` and `HOLYARRS_OWNER_PASSWORD_FILE`.

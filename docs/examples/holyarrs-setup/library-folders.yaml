@@ -1,0 +1,28 @@
+# A folder is named by its path. defaultPickRules names Quality Rules, so both come in the same commit.
+apiVersion: library.holyarrs.kbridge.io/v1alpha1
+kind: LibraryFolder
+metadata:
+  name: movies
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    defaultPickRules: '[French MULTi.VF] HD Remux (1080p)'
+    kind: movie
+    label: Movies
+    lookOnly: false
+    path: /movies
+---
+apiVersion: library.holyarrs.kbridge.io/v1alpha1
+kind: LibraryFolder
+metadata:
+  name: tvshows
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    defaultPickRules: '[French MULTi.VF] HD Bluray + WEB (1080p)'
+    kind: show
+    label: TV shows
+    lookOnly: false
+    path: /tvshows

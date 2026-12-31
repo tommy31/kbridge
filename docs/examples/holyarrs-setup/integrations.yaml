@@ -1,0 +1,63 @@
+# The download client, an indexer served by Prowlarr, and Plex, which sees the files under /data. The keys come
+# from the Secret media-keys, which secrets.sh creates.
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: Downloader
+metadata:
+  name: qbittorrent
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    allowLocalNetwork: true
+    category: holyarrs
+    kind: qbittorrent
+    name: qBittorrent
+    priority: 1
+    url: http://qbittorrent.media.svc.cluster.local:8080
+---
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: Source
+metadata:
+  name: tracker-one
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    allowLocalNetwork: true
+    apiKeySecretRef:
+      key: prowlarr-api-key
+      name: media-keys
+    format: torznab
+    kinds:
+      - movie
+      - tv
+    minSeeders: 1
+    name: Tracker one (Prowlarr)
+    priority: 25
+    protocol: torrent
+    url: http://prowlarr.media.svc.cluster.local:9696/2/
+---
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: MediaServer
+metadata:
+  name: plex
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    allowLocalNetwork: true
+    enabled: true
+    extraPathMappings:
+      - pathFrom: /tvshows
+        pathTo: /data/tvshows
+    kind: plex
+    name: Plex
+    onDelete: true
+    onImport: true
+    onRename: true
+    pathFrom: /movies
+    pathTo: /data/movies
+    tokenSecretRef:
+      name: media-keys
+      key: plex-token
+    url: http://plex.media.svc.cluster.local:32400
