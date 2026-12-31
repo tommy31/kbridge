@@ -1,0 +1,44 @@
+# The creation needs every part of the rules: copy them from GET /api/v1/pick-rules/{id} of rules made in the application.
+apiVersion: profile.holyarrs.kbridge.io/v1alpha1
+kind: PickRuleSet
+metadata:
+  name: house-rules
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: House rules
+    kinds: [movie, show]
+    body:
+      steps:
+        - {quality: cam, allowed: false}
+        - {quality: telesync, allowed: false}
+        - {quality: sd_tv, allowed: false}
+        - {quality: sd_dvd, allowed: false}
+        - {quality: 720p_tv, allowed: true}
+        - {quality: 720p_web, allowed: true}
+        - {quality: 720p_bluray, allowed: true}
+        - {quality: 1080p_tv, allowed: true}
+        - {quality: 1080p_web, allowed: true}
+        - {quality: 1080p_bluray, allowed: true}
+        - {quality: 1080p_remux, allowed: false}
+        - {quality: 2160p_web, allowed: false}
+        - {quality: 2160p_bluray, allowed: false}
+        - {quality: 2160p_remux, allowed: false}
+      good_enough_at: 1080p_web
+      traits:
+        - {trait: hevc, points: 10}
+        - {trait: ddp_audio, points: 5}
+        - {trait: web_dl, points: 5}
+        - {trait: upscaled, points: -50}
+        - {trait: dubbed_only, points: -30}
+      must_have: []
+      never: [sample, executable, password_protected, disc_image, hardcoded_subs, "3d", cam, telesync]
+      min_points: 0
+      size_limits:
+        "*": {min: 8947848, max: 107374182, per_minute: true}
+      protocol: {prefer: either, wait_minutes_torrent: 0, wait_minutes_usenet: 0, skip_wait_at_good_enough: false}
+      language: {wanted: [], original_ok: true}
+      order: quality_then_points
+      upgrade_min_points: 10
+      proper_policy: {mode: take_any}

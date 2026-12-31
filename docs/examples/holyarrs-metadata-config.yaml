@@ -1,0 +1,18 @@
+# Each key comes from the Secret metadata-keys, in the namespace of the resource.
+# The Secret must carry the annotation kbridge.io/allow-export: "true".
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: MetadataConfig
+metadata:
+  name: metadata
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    mode: own
+    extras: [streaming]
+    tmdbTokenSecretRef:
+      name: metadata-keys
+      key: tmdb-token
+    traktKeySecretRef:
+      name: metadata-keys
+      key: trakt-client-id

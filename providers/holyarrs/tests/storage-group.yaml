@@ -1,0 +1,146 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: storage-group
+spec:
+  resource: holyarrs/storage-group
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: POST, path: /api/v1/storage-groups, body: {"name": "Movies", "library_folder_ids": [3, 5], "enabled": true, "strategy": "most_free", "priority": 10, "min_free_space": 0}}
+          respond: {status: 201, body: {"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}}
+      want: {"id": "Movies"}
+
+    - name: create reports a name that is already used
+      operation: create
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: POST, path: /api/v1/storage-groups}
+          respond: {status: 409, body: {"error": "another storage group has that name"}}
+      want: {"error": "another storage group has that name"}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "Movies"
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 2, "name": "Another one", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}, {"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+      want:
+        observed: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+
+    - name: read a missing object
+      operation: read
+      id: "Movies"
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+      want: {"absent": true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: POST, path: /api/v1/storage-groups, body: {"name": "Movies", "library_folder_ids": [3, 5], "enabled": true, "strategy": "most_free", "priority": 10, "min_free_space": 0}}
+          respond: {status: 201, body: {"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}}
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+      want: {"id": "Movies"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: "Movies"
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "round_robin", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: PUT, path: /api/v1/storage-groups/1, body: {"library_folder_ids": [3, 5], "enabled": true, "strategy": "round_robin", "priority": 10, "min_free_space": 0}}
+          respond: {status: 200, body: {"id": 1, "name": "Movies", "priority": 10, "strategy": "round_robin", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}}
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "round_robin", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+      want: {"changed": ["strategy"]}
+
+    - name: sync sends nothing when the object matches
+      operation: sync
+      id: "Movies"
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+      want:
+        observed: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+
+    - name: delete
+      operation: delete
+      id: "Movies"
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: DELETE, path: /api/v1/storage-groups/1}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "Movies"
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: {"on": false, "storage_groups": [{"id": 1, "name": "Movies", "priority": 10, "strategy": "most_free", "min_free_space": 0, "enabled": true, "library_folder_ids": [3, 5], "last_picked": {}, "updated_at": "2026-12-31T13:46:50.682795763Z"}], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+      want:
+        discovered:
+          - id: "Movies"
+            name: "Movies"
+            forProvider: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+
+    - name: create reports a look-only folder
+      operation: create
+      spec: {"name": "Movies", "enabled": true, "libraryFolders": ["/media/movies", "/media/movies-2"], "strategy": "most_free", "priority": 10, "minFreeSpace": 0}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies"}, {"id": 5, "path": "/media/movies-2", "kind": "movie", "label": "Movies 2"}]}}
+        - expect: {method: POST, path: /api/v1/storage-groups}
+          respond: {status: 400, body: {"error": "a storage group holds only Library folders HolyArrs writes to"}}
+      want: {"error": "a storage group holds only Library folders HolyArrs writes to"}

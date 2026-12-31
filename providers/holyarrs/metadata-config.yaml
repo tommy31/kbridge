@@ -1,0 +1,123 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: metadata-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: MetadataConfig
+    # Where the details of the titles come from: the service of HolyArrs, your own keys, or nothing.
+    # It also holds the keys of Trakt and Simkl, which the Outside lists, the reviews and the watch history use.
+    # The MDBList key is the one that the Outside lists use too.
+    schema:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [full, own, "off"]
+        # Only the mode own reads them.
+        extras:
+          type: array
+          maxItems: 4
+          items: {type: string, enum: [streaming, charts, wiki, anime]}
+  # One reference for each key that the mode own uses. The API tells only whether a key is set, and an empty value removes it.
+  # traktKeySecretRef: The client id of the Trakt application. traktSecretSecretRef: The client secret of an older one, which Sign in with Trakt needs.
+  # traktTokenSecretRef: The Trakt VIP access token. simklKeySecretRef: The client id of the Simkl application.
+  # The API has no call that removes the Trakt client id nor the Trakt token: a new value replaces them.
+  secretRefs: [tmdbTokenSecretRef, tvdbKeySecretRef, tvdbPinSecretRef, mdblistKeySecretRef, fanartKeySecretRef, omdbKeySecretRef, traktKeySecretRef, traktSecretSecretRef, traktTokenSecretRef, simklKeySecretRef]
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: '{"mode": steps.get.body.mode, "extras": steps.get.body.extras}'
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        # A part left out keeps its value. The API refuses a mode that the Docker settings of the application fix.
+        - method: PUT
+          path: /settings/metadata
+          body: >-
+            {
+              ?"mode": spec.?mode,
+              ?"extras": spec.?extras,
+              "keys": {
+                ?"tmdb_token": secrets.?tmdbTokenSecretRef,
+                ?"tvdb_key": secrets.?tvdbKeySecretRef,
+                ?"tvdb_pin": secrets.?tvdbPinSecretRef,
+                ?"mdblist_key": secrets.?mdblistKeySecretRef,
+                ?"fanart_key": secrets.?fanartKeySecretRef,
+                ?"omdb_key": secrets.?omdbKeySecretRef
+              }
+            }
+        # Each key of Trakt and Simkl has its own call, sent when the resource references its Secret.
+        - method: PUT
+          path: /settings/trakt-key
+          when: has(secrets.traktKeySecretRef)
+          body: '{"key": secrets.traktKeySecretRef}'
+        - method: PUT
+          path: /settings/trakt-secret
+          when: has(secrets.traktSecretSecretRef)
+          body: '{"secret": secrets.traktSecretSecretRef}'
+        - method: PUT
+          path: /settings/trakt-token
+          when: has(secrets.traktTokenSecretRef)
+          body: '{"token": secrets.traktTokenSecretRef}'
+        - method: PUT
+          path: /settings/simkl-key
+          when: has(secrets.simklKeySecretRef)
+          body: '{"key": secrets.simklKeySecretRef}'
+      id: '"metadata"'
+    update:
+      steps:
+        # A part left out keeps its value. The API refuses a mode that the Docker settings of the application fix.
+        - method: PUT
+          path: /settings/metadata
+          body: >-
+            {
+              ?"mode": spec.?mode,
+              ?"extras": spec.?extras,
+              "keys": {
+                ?"tmdb_token": secrets.?tmdbTokenSecretRef,
+                ?"tvdb_key": secrets.?tvdbKeySecretRef,
+                ?"tvdb_pin": secrets.?tvdbPinSecretRef,
+                ?"mdblist_key": secrets.?mdblistKeySecretRef,
+                ?"fanart_key": secrets.?fanartKeySecretRef,
+                ?"omdb_key": secrets.?omdbKeySecretRef
+              }
+            }
+        # Each key of Trakt and Simkl has its own call, sent when the resource references its Secret.
+        - method: PUT
+          path: /settings/trakt-key
+          when: has(secrets.traktKeySecretRef)
+          body: '{"key": secrets.traktKeySecretRef}'
+        - method: PUT
+          path: /settings/trakt-secret
+          when: has(secrets.traktSecretSecretRef)
+          body: '{"secret": secrets.traktSecretSecretRef}'
+        - method: PUT
+          path: /settings/trakt-token
+          when: has(secrets.traktTokenSecretRef)
+          body: '{"token": secrets.traktTokenSecretRef}'
+        - method: PUT
+          path: /settings/simkl-key
+          when: has(secrets.simklKeySecretRef)
+          body: '{"key": secrets.simklKeySecretRef}'
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/metadata
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/metadata
+    items: '[{"settings": "metadata"}]'
+    id: '"metadata"'
+    forProvider: observed
+    name: '"metadata"'

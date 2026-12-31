@@ -70,7 +70,7 @@ spec:
 
 ### Self-hosted APIs
 
-The Proxmox VE, UniFi, Home Assistant, TrueNAS, Sonarr and Radarr providers talk to your own installation, so their address is not known in advance. Their descriptors set `selfHosted`, and `spec.endpoint` of the `ProviderConfig` gives the base URL : `https://<node>:8006/api2/json` for Proxmox VE, with any node of the cluster. Requests then go only to the host of that endpoint.
+The Proxmox VE, UniFi, Home Assistant, TrueNAS, Sonarr, Radarr and HolyArrs providers talk to your own installation, so their address is not known in advance. Their descriptors set `selfHosted`, and `spec.endpoint` of the `ProviderConfig` gives the base URL : `https://<node>:8006/api2/json` for Proxmox VE, with any node of the cluster. Requests then go only to the host of that endpoint.
 
 kbridge trusts the system certificate authorities only, so it refuses the self-signed certificate that Proxmox VE and a new UniFi gateway install by default. Either :
 
@@ -249,11 +249,12 @@ kbridge sets the `kbridge.io/external-create-pending` annotation (a timestamp) b
 
 - If the descriptor can read the object from spec fields, as for S3 and R2, kbridge finds the object and records its identifier.
 - If the resource carries the [`kbridge.io/adopt`](#adopting-by-fields) annotation, kbridge looks the object up by these fields: it takes over the one it finds, and creates the object again when there is none.
+- Otherwise, if the read needs the identifier and the spec alone gives it, as for settings that exist once under a fixed name, kbridge reads the object under that name : it takes it over when it is there, and creates it again otherwise.
 - Otherwise, if the read needs the identifier assigned by the provider, kbridge cannot tell whether the create succeeded. It stops with reason `CreatePending` rather than risk a duplicate. Check the provider. Then either set `kbridge.io/external-name` to the created object and remove the pending annotation, or remove only the pending annotation to create the object again.
 
 A create that the provider refuses is not an interrupted one. When the provider answers the first request of the create with a client error that it does not ask to retry, such as `400` or `409`, nothing was created : the reason is `CreateRejected`, and kbridge sends the create again at the next sync, or as soon as the spec changes. The pending annotation stays on the resource until a create succeeds; no manual step is needed.
 
-A server error, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending`.
+A server error, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending` when only the provider knows its identifier.
 
 Deleting a resource follows the same rule :
 

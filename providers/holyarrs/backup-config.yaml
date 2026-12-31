@@ -1,0 +1,52 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: backup-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: BackupConfig
+    # How often the application backs itself up and how many backups it keeps. A backup does not hold the master key.
+    schema:
+      type: object
+      required: [preset]
+      properties:
+        preset:
+          type: string
+          enum: [balanced, light, careful, "off"]
+  operations:
+    read:
+      steps:
+        # The identifier is backups, the path of the call. A new resource has none yet, so kbridge creates it, which takes the setting over.
+        - name: get
+          method: GET
+          path: /{id}
+      # The answer also lists the backups themselves: only the setting is read.
+      observe: '{"preset": steps.get.body.preset}'
+    create:
+      steps:
+        - method: PUT
+          path: /backups/settings
+          body: '{"preset": spec.preset}'
+      id: '"backups"'
+    update:
+      steps:
+        - method: PUT
+          path: /backups/settings
+          body: '{"preset": spec.preset}'
+    delete:
+      steps:
+        # The API has no call that resets this setting, so it stays as it is.
+        - method: GET
+          path: /backups
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /backups
+    items: '[{"settings": "backups"}]'
+    id: '"backups"'
+    forProvider: observed
+    name: '"backups"'

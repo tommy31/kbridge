@@ -1,0 +1,138 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: downloader
+spec:
+  provider: holyarrs
+  crd:
+    group: integration.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: Downloader
+    # The application does not test a Downloader when it saves it: its state shows in the application.
+    immutable: [name, kind]
+    schema:
+      type: object
+      required: [name, kind, url]
+      properties:
+        # Unique among the objects of this kind. The name identifies the object, so a new name is a new object.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        # The API does not change the kind of a Downloader.
+        kind:
+          type: string
+          enum: [qbittorrent, sabnzbd, transmission, nzbget, deluge, rtorrent, aria2]
+        url:
+          type: string
+          maxLength: 2048
+          pattern: '^https?://'
+        username:
+          type: string
+          maxLength: 255
+        category:
+          type: string
+          maxLength: 255
+        # 1 is used first; equal priorities take turns.
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 100
+        # A path as the Downloader sees it, and the same place as the application sees it.
+        pathMap:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            required: [theirs, ours]
+            properties:
+              theirs: {type: string, minLength: 1, maxLength: 4096}
+              ours: {type: string, minLength: 1, maxLength: 4096}
+        # Lets the application reach a Downloader on this machine or on the local network.
+        allowLocalNetwork:
+          type: boolean
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 80}
+  # Each one sets the field of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  # secretSecretRef: The SABnzbd API key, the aria2 RPC secret, or the password of the other kinds. The API never returns it.
+  secretRefs: [secretSecretRef]
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.downloaders.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /downloaders
+      # The API has no call that reads one object. A list reads in the order of the spec, then the items that the spec lacks.
+      observe: >-
+        steps.list.body.downloaders.filter(o, o.name == spec.name).map(o, dyn({
+          "name": o.name,
+          "kind": o.kind,
+          "url": o.url,
+          "username": o.username,
+          "category": o.category,
+          "priority": o.priority,
+          "pathMap": o.path_map,
+          "allowLocalNetwork": o.allow_local_network,
+          "tags": spec.?tags.orValue([]).filter(i, i in o.tags) + o.tags.filter(i, !(i in spec.?tags.orValue([])))
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /downloaders
+          body: >-
+            {
+              "name": spec.name,
+              "kind": spec.kind,
+              "url": spec.url,
+              ?"username": spec.?username,
+              ?"secret": secrets.?secretSecretRef,
+              ?"category": spec.?category,
+              ?"priority": spec.?priority,
+              ?"path_map": spec.?pathMap,
+              ?"allow_local_network": spec.?allowLocalNetwork,
+              ?"tags": spec.?tags
+            }
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /downloaders
+        # The API resets some fields that a change leaves out, so a field that the spec does not hold is sent back as it is.
+        - method: PUT
+          path: /downloaders/{object}
+          body: >-
+            steps.list.body.downloaders.filter(o, o.name == spec.name).map(o, dyn({
+              "name": spec.name,
+              "url": spec.?url.orValue(o.url),
+              "username": spec.?username.orValue(o.username),
+              ?"secret": secrets.?secretSecretRef,
+              "category": spec.?category.orValue(o.category),
+              "priority": spec.?priority.orValue(o.priority),
+              "path_map": spec.?pathMap.orValue(o.path_map),
+              "allow_local_network": spec.?allowLocalNetwork.orValue(o.allow_local_network),
+              "tags": spec.?tags.orValue(o.tags)
+            }))[0]
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /downloaders
+        - method: DELETE
+          path: /downloaders/{object}
+          when: steps.list.body.downloaders.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /downloaders
+    items: 'steps.list.body.downloaders.map(o, {"name": o.name})'
+    # An empty text and an empty list are left out: they are what the API gives to a field that was never set.
+    forProvider: 'observed.transformMapEntry(k, v, v == "" || v == [] ? {} : {k: v})'

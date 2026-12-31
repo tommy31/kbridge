@@ -1,0 +1,112 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: subtitle-site
+spec:
+  resource: holyarrs/subtitle-site
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: POST, path: /api/v1/subtitle-sites, body: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}}
+          respond: {status: 201, body: {"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}}
+      want: {id: "Podnapisi"}
+
+    - name: create reports a name that is taken
+      operation: create
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: POST, path: /api/v1/subtitle-sites}
+          respond: {status: 400, body: {error: "a subtitle site with that name exists"}}
+      want: {error: "a subtitle site with that name exists"}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "Podnapisi"
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 4, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Another one", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}, {"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+      want:
+        observed: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "url": "https://www.podnapisi.net", "priority": 40, "machineMade": false, "allowLocalNetwork": false}
+
+    - name: read a missing object
+      operation: read
+      id: "Podnapisi"
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": []}}
+      want: {absent: true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": []}}
+        - expect: {method: POST, path: /api/v1/subtitle-sites, body: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}}
+          respond: {status: 201, body: {"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}}
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+      want: {id: "Podnapisi"}
+
+    - name: sync sends back the fields that the spec does not hold
+      operation: sync
+      id: "Podnapisi"
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 10}
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+        - expect: {method: PUT, path: /api/v1/subtitle-sites/3, body: {"name": "Podnapisi", "enabled": true, "url": "https://www.podnapisi.net", "priority": 10, "machine_made": false, "allow_local_network": false}}
+          respond: {status: 200, body: {"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 10, "machine_made": false, "has_account": false}}
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 10, "machine_made": false, "has_account": false}]}}
+      want: {changed: [priority]}
+
+    - name: delete
+      operation: delete
+      id: "Podnapisi"
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+        - expect: {method: DELETE, path: /api/v1/subtitle-sites/3}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete an object that went away between the two calls
+      operation: delete
+      id: "Podnapisi"
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+        - expect: {method: DELETE, path: /api/v1/subtitle-sites/3}
+          respond: {status: 404, body: {error: "not found"}}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "Podnapisi"
+      spec: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "priority": 40}
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": []}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+        - expect: {method: GET, path: /api/v1/subtitle-sites}
+          respond: {status: 200, body: {"sites": [{"ID": 3, "CreatedAt": "2026-12-31T12:04:07.63222022Z", "CreatedBy": {"kind": "user", "id": 1}, "UpdatedAt": "2026-12-31T12:04:07.63222022Z", "UpdatedBy": {"kind": "user", "id": 1}, "name": "Podnapisi", "kind": "podnapisi", "url": "https://www.podnapisi.net", "state": "enabled", "pause_reason": null, "paused_until": null, "failures": 0, "limits": {"gap_ms": 1000, "per_window": 60, "window_seconds": 3600, "downloads_per_day": 0}, "downloads_today": 0, "downloads_reset_at": null, "allow_local_network": false, "priority": 40, "machine_made": false, "has_account": false}]}}
+      want:
+        discovered:
+          - id: "Podnapisi"
+            forProvider: {"name": "Podnapisi", "kind": "podnapisi", "enabled": true, "url": "https://www.podnapisi.net", "priority": 40, "machineMade": false, "allowLocalNetwork": false}

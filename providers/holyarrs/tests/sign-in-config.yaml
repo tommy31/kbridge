@@ -1,0 +1,88 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: sign-in-config
+spec:
+  resource: holyarrs/sign-in-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create sends the settings of the spec and each media server whole
+      operation: create
+      spec: {"minPasswordLength": 12, "plex": {"join": "everyone"}}
+      calls:
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: PUT, path: /api/v1/auth/settings, body: {"min_password_length": 12, "plex": {"on": true, "join": "everyone", "allow": ""}}}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 12, "owner_reset_link": true, "plex": {"on": true, "join": "everyone", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+      want: {"id": "settings"}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"minPasswordLength": 12, "plex": {"join": "everyone"}}
+      calls:
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: PUT, path: /api/v1/auth/settings, body: {"min_password_length": 12, "plex": {"on": true, "join": "everyone", "allow": ""}}}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 12, "owner_reset_link": true, "plex": {"on": true, "join": "everyone", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 12, "owner_reset_link": true, "plex": {"on": true, "join": "everyone", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+      want: {"id": "settings"}
+
+    - name: read gives the fields of the spec for a media server that it holds
+      operation: read
+      id: settings
+      spec: {"minPasswordLength": 12, "plex": {"join": "everyone"}}
+      calls:
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+      want:
+        observed: {"minPasswordLength": 8, "requireTwoFactorAdmins": false, "ownerResetLink": true, "plex": {"join": "nobody"}, "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "emby": {"on": false, "join": "nobody", "allow": ""}}
+
+    - name: sync changes the fields that differ
+      operation: sync
+      id: settings
+      spec: {"minPasswordLength": 12, "plex": {"join": "everyone"}}
+      calls:
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: PUT, path: /api/v1/auth/settings, body: {"min_password_length": 12, "plex": {"on": true, "join": "everyone", "allow": ""}}}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 12, "owner_reset_link": true, "plex": {"on": true, "join": "everyone", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 12, "owner_reset_link": true, "plex": {"on": true, "join": "everyone", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+      want: {"changed": ["minPasswordLength", "plex"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: settings
+      spec: {"minPasswordLength": 12, "plex": {"join": "everyone"}}
+      calls:
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 12, "owner_reset_link": true, "plex": {"on": true, "join": "everyone", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+      want: {}
+
+    - name: a refused length reports the sentence of the API
+      operation: update
+      id: settings
+      spec: {"minPasswordLength": 4}
+      changed: ["minPasswordLength"]
+      calls:
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: PUT, path: /api/v1/auth/settings}
+          respond: {status: 400, body: {"error": "the shortest password allowed must be 4 to 64 characters"}}
+      want: {"error": "the shortest password allowed must be 4 to 64 characters"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+        - expect: {method: GET, path: /api/v1/auth/settings}
+          respond: {status: 200, body: {"allowed_hosts": [], "cgnat_range": "100.64.0.0/10", "emby": {"on": false, "join": "nobody", "allow": ""}, "gateway_networks": [], "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "local_networks": [], "local_person": 0, "local_skip_off": "", "media_sign_in": ["plex"], "min_password_length": 8, "owner_reset_link": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "proxy_untrusted": true, "require_two_factor_admins": false, "silo": {"on": false, "join": "nobody", "allow": ""}, "skip_login_local_network": false, "trusted_proxies": []}}
+      want:
+        discovered:
+          - id: settings
+            name: settings
+            forProvider: {"minPasswordLength": 8, "requireTwoFactorAdmins": false, "ownerResetLink": true, "plex": {"on": true, "join": "nobody", "allow": ""}, "jellyfin": {"on": false, "join": "nobody", "allow": ""}, "emby": {"on": false, "join": "nobody", "allow": ""}}

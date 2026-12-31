@@ -1,0 +1,112 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: followed-group
+spec:
+  resource: holyarrs/followed-group
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: POST, path: /api/v1/followed-groups, body: {"name": "FraMeSToR", "auto_download": false}}
+          respond: {status: 201, body: {"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}}
+      want: {"id": "FraMeSToR"}
+
+    - name: create reports a name that is already used
+      operation: create
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: POST, path: /api/v1/followed-groups}
+          respond: {status: 409, body: {"error": "this release group is already followed"}}
+      want: {"error": "this release group is already followed"}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "FraMeSToR"
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 3, "name": "Another one", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}, {"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+      want:
+        observed: {"name": "FraMeSToR", "autoDownload": false}
+
+    - name: read a missing object
+      operation: read
+      id: "FraMeSToR"
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: []}
+      want: {"absent": true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: []}
+        - expect: {method: POST, path: /api/v1/followed-groups, body: {"name": "FraMeSToR", "auto_download": false}}
+          respond: {status: 201, body: {"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}}
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+      want: {"id": "FraMeSToR"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: "FraMeSToR"
+      spec: {"name": "FraMeSToR", "autoDownload": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+        - expect: {method: PUT, path: /api/v1/followed-groups/2, body: {"auto_download": true}}
+          respond: {status: 200, body: {"id": 2, "name": "FraMeSToR", "auto_download": true, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}}
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": true, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+      want: {"changed": ["autoDownload"]}
+
+    - name: sync sends nothing when the object matches
+      operation: sync
+      id: "FraMeSToR"
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+      want:
+        observed: {"name": "FraMeSToR", "autoDownload": false}
+
+    - name: delete
+      operation: delete
+      id: "FraMeSToR"
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+        - expect: {method: DELETE, path: /api/v1/followed-groups/2}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "FraMeSToR"
+      spec: {"name": "FraMeSToR", "autoDownload": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: []}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+        - expect: {method: GET, path: /api/v1/followed-groups}
+          respond: {status: 200, body: [{"id": 2, "name": "FraMeSToR", "auto_download": false, "releases": 0, "created_at": "2026-12-31T13:44:59.387382462Z"}]}
+      want:
+        discovered:
+          - id: "FraMeSToR"
+            name: "FraMeSToR"
+            forProvider: {"name": "FraMeSToR", "autoDownload": false}

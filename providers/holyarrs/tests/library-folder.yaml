@@ -1,0 +1,239 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: library-folder
+spec:
+  resource: holyarrs/library-folder
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {path: /media/movies, kind: movie, label: Movies}
+      calls:
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: &rules {pick_rules: [{id: 1, name: Standard, preset: true}, {id: 2, name: 4K, preset: true}]}}
+        - expect: {method: POST, path: /api/v1/library-folders, body: {path: /media/movies, kind: movie, label: Movies}}
+          respond: {status: 201, body: &folder {id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: null, free_space: 81150803968, health: ok, health_reason: "", health_checked_at: "2026-12-31T11:48:21.835756312Z", copies_expected: false, new_title_tags: [], only_tagged_sources: false, new_title_audio: [], look_only: false, flat: false, process_recipe: {}, storage_group: ""}}
+      want: {id: /media/movies}
+
+    - name: create without a label sends none
+      operation: create
+      spec: {path: /media/movies, kind: movie}
+      calls:
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: POST, path: /api/v1/library-folders, body: {path: /media/movies, kind: movie}}
+          respond: {status: 201, body: *folder}
+      want: {id: /media/movies}
+
+    - name: create reports a folder that does not exist
+      operation: create
+      spec: {path: /media/movies, kind: movie}
+      calls:
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: POST, path: /api/v1/library-folders}
+          respond: {status: 400, body: {error: the folder does not exist}}
+      want: {error: the folder does not exist}
+
+    - name: create reports a path that is already a Library folder
+      operation: create
+      spec: {path: /media/movies, kind: movie}
+      calls:
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: POST, path: /api/v1/library-folders}
+          respond: {status: 409, body: {error: "that folder, or one inside or around it, is already a Library folder"}}
+      want: {error: is already a Library folder}
+
+    - name: read finds the folder by its path
+      operation: read
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie, label: Movies}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: &folders {library_folders: [{id: 2, path: /media/shows, kind: show, label: Shows, default_pick_rules_id: null, look_only: false}, *folder]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {path: /media/movies, kind: movie, label: Movies, lookOnly: false, defaultPickRules: ""}
+
+    - name: read a missing folder
+      operation: read
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {library_folders: []}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {absent: true}
+
+    - name: sync creates a missing folder
+      operation: sync
+      spec: {path: /media/movies, kind: movie, label: Movies}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {library_folders: []}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: POST, path: /api/v1/library-folders, body: {path: /media/movies, kind: movie, label: Movies}}
+          respond: {status: 201, body: *folder}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {id: /media/movies}
+
+    - name: sync changes the label with the number of the folder
+      operation: sync
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie, label: Films}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/library-folders/3, body: {label: Films}}
+          respond: {status: 200, body: {id: 3, path: /media/movies, kind: movie, label: Films, default_pick_rules_id: null, look_only: false}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {library_folders: [{id: 3, path: /media/movies, kind: movie, label: Films, default_pick_rules_id: null, look_only: false}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {changed: [label]}
+
+    - name: delete
+      operation: delete
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: DELETE, path: /api/v1/library-folders/3}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete a missing folder sends nothing
+      operation: delete
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {library_folders: []}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: &unlabelled {library_folders: [{id: 2, path: /media/shows, kind: show, label: "", default_pick_rules_id: null, look_only: false}, *folder]}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *unlabelled}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *unlabelled}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        discovered:
+          - id: /media/shows
+            name: media-shows
+            forProvider: {path: /media/shows, kind: show}
+          - id: /media/movies
+            name: media-movies
+            forProvider: {path: /media/movies, kind: movie, label: Movies}
+
+    - name: create with Pick rules sends their number
+      operation: create
+      spec: {path: /media/movies, kind: movie, defaultPickRules: 4K}
+      calls:
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: POST, path: /api/v1/library-folders, body: {path: /media/movies, kind: movie, default_pick_rules_id: 2}}
+          respond: {status: 201, body: {id: 3, path: /media/movies, kind: movie, label: "", default_pick_rules_id: 2, look_only: false}}
+      want: {id: /media/movies}
+
+    - name: read gives the name of the Pick rules
+      operation: read
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: &ruled {library_folders: [{id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: 2, look_only: false}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {path: /media/movies, kind: movie, label: Movies, lookOnly: false, defaultPickRules: 4K}
+
+    - name: sync changes the Pick rules and sends the label back
+      operation: sync
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie, defaultPickRules: Standard}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *ruled}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *ruled}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/library-folders/3, body: {label: Movies, default_pick_rules_id: 1}}
+          respond: {status: 200, body: {id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: 1, look_only: false}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {library_folders: [{id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: 1, look_only: false}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {changed: [defaultPickRules]}
+
+    - name: an empty name clears the Pick rules
+      operation: update
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie, defaultPickRules: ""}
+      changed: [defaultPickRules]
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *ruled}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/library-folders/3, body: {label: Movies, default_pick_rules_id: 0}}
+          respond: {status: 200, body: {id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: null, look_only: false}}
+      want: {}
+
+    - name: create a folder that another application manages
+      operation: create
+      spec: {path: /media/movies, kind: movie, lookOnly: true}
+      calls:
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: POST, path: /api/v1/library-folders, body: {path: /media/movies, kind: movie, look_only: true}}
+          respond: {status: 201, body: {id: 3, path: /media/movies, kind: movie, label: "", default_pick_rules_id: null, look_only: true}}
+      want: {id: /media/movies}
+
+    - name: sync lets the application manage the folder again
+      operation: sync
+      id: /media/movies
+      spec: {path: /media/movies, kind: movie, lookOnly: false}
+      calls:
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: &looked {library_folders: [{id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: null, look_only: true}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *looked}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/library-folders/3, body: {label: Movies, look_only: false}}
+          respond: {status: 200, body: {id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: null, look_only: false}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: {library_folders: [{id: 3, path: /media/movies, kind: movie, label: Movies, default_pick_rules_id: null, look_only: false}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {changed: [lookOnly]}

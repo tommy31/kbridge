@@ -1,0 +1,17 @@
+# The groups that other resources manage are left out. The Secret holds the API key of Radarr and
+# carries the annotation kbridge.io/allow-export: "true".
+apiVersion: migrate.holyarrs.kbridge.io/v1alpha1
+kind: Import
+metadata:
+  name: radarr
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    kind: radarr
+    url: http://radarr.web.svc.cluster.local:7878
+    allowLocalNetwork: true
+    apiKeySecretRef:
+      name: old-apps
+      key: radarr-api-key
+    skip: [pick_rules, sources, downloaders, naming]

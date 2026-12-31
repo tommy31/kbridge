@@ -1,0 +1,14 @@
+# The endpoint is the HTTPS address of HolyArrs followed by /api/v1.
+# The API key comes from the Secret kbridge/holyarrs-api-key (key value), which secrets.sh creates.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: holyarrs
+spec:
+  provider: holyarrs
+  allowedNamespaces: [media]
+  endpoint: https://holyarrs.example.internal/api/v1
+  credentials:
+    source: Secret
+    secretRef:
+      name: holyarrs-api-key

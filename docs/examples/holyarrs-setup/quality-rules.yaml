@@ -1,0 +1,173 @@
+# Each set takes its points from the TRaSH Guides profile that trash names: HolyArrs makes one trait for each
+# scored entry of the profile. The steps say which qualities are allowed, and good_enough_at where upgrades stop.
+apiVersion: profile.holyarrs.kbridge.io/v1alpha1
+kind: PickRuleSet
+metadata:
+  name: french-multi-vf-hd-bluray-web-1080p
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    body:
+      good_enough_at: 1080p_bluray
+      language:
+        original_ok: false
+        wanted:
+          - fr
+      min_points: 0
+      must_have: []
+      never:
+        - sample
+        - executable
+        - password_protected
+        - disc_image
+        - hardcoded_subs
+        - 3d
+        - cam
+        - telesync
+      order: quality_then_points
+      proper_policy:
+        mode: take_any
+      protocol:
+        prefer: either
+        skip_wait_at_good_enough: false
+        wait_minutes_torrent: 0
+        wait_minutes_usenet: 0
+      size_limits:
+        '*':
+          max: 107374182
+          min: 8947848
+          per_minute: true
+      steps:
+        - allowed: false
+          quality: cam
+        - allowed: false
+          quality: telesync
+        - allowed: false
+          quality: sd_tv
+        - allowed: false
+          quality: sd_dvd
+        - allowed: false
+          quality: 720p_tv
+        - allowed: true
+          quality: 720p_web
+        - allowed: true
+          quality: 720p_bluray
+        - allowed: false
+          quality: 1080p_tv
+        - allowed: true
+          quality: 1080p_web
+        - allowed: true
+          quality: 1080p_bluray
+        - allowed: false
+          quality: 1080p_remux
+        - allowed: false
+          quality: 2160p_web
+        - allowed: false
+          quality: 2160p_bluray
+        - allowed: false
+          quality: 2160p_remux
+      traits:
+        - points: 10
+          trait: hevc
+        - points: 5
+          trait: ddp_audio
+        - points: 5
+          trait: web_dl
+        - points: -50
+          trait: upscaled
+        - points: -30
+          trait: dubbed_only
+      upgrade_min_points: 10
+    kinds:
+      - show
+    name: '[French MULTi.VF] HD Bluray + WEB (1080p)'
+    trash:
+      app: sonarr
+      profileId: 58e8dc75731040612dd6f4ac0676bfd7
+---
+apiVersion: profile.holyarrs.kbridge.io/v1alpha1
+kind: PickRuleSet
+metadata:
+  name: french-multi-vf-hd-remux-1080p
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    body:
+      good_enough_at: 1080p_remux
+      language:
+        original_ok: false
+        wanted:
+          - fr
+      min_points: 0
+      must_have: []
+      never:
+        - sample
+        - executable
+        - password_protected
+        - disc_image
+        - hardcoded_subs
+        - 3d
+        - cam
+        - telesync
+      order: quality_then_points
+      proper_policy:
+        mode: take_any
+      protocol:
+        prefer: either
+        skip_wait_at_good_enough: false
+        wait_minutes_torrent: 0
+        wait_minutes_usenet: 0
+      size_limits:
+        '*':
+          max: 107374182
+          min: 8947848
+          per_minute: true
+      steps:
+        - allowed: false
+          quality: cam
+        - allowed: false
+          quality: telesync
+        - allowed: false
+          quality: sd_tv
+        - allowed: false
+          quality: sd_dvd
+        - allowed: false
+          quality: 720p_tv
+        - allowed: false
+          quality: 720p_web
+        - allowed: false
+          quality: 720p_bluray
+        - allowed: false
+          quality: 1080p_tv
+        - allowed: true
+          quality: 1080p_web
+        - allowed: true
+          quality: 1080p_bluray
+        - allowed: true
+          quality: 1080p_remux
+        - allowed: false
+          quality: 2160p_web
+        - allowed: false
+          quality: 2160p_bluray
+        - allowed: false
+          quality: 2160p_remux
+      traits:
+        - points: 10
+          trait: hevc
+        - points: 5
+          trait: ddp_audio
+        - points: 5
+          trait: web_dl
+        - points: -50
+          trait: upscaled
+        - points: -30
+          trait: dubbed_only
+      upgrade_min_points: 10
+    kinds:
+      - movie
+    name: '[French MULTi.VF] HD Remux (1080p)'
+    trash:
+      app: radarr
+      profileId: 6b93fe45f357e9a94228e5d4658e9bb5

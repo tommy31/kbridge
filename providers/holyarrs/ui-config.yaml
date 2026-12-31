@@ -1,0 +1,85 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: ui-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: UIConfig
+    # The interface, the artwork cache, the history and the log level.
+    # Each field is the one of the API with its name in camel case.
+    schema:
+      type: object
+      properties:
+        autoplayTrailers:
+          type: boolean
+        signinLibraryArt:
+          type: boolean
+        discreetSignin:
+          type: boolean
+        artworkCacheGb:
+          type: integer
+          enum: [1, 2, 5, 10, 20]
+        historyRoutineDays:
+          type: integer
+          minimum: 0
+        historyOtherDays:
+          type: integer
+          minimum: 0
+        countInstall:
+          type: boolean
+        logLevel:
+          type: string
+          enum: [error, warn, info, verbose]
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "autoplay_trailers", "signin_library_art", "discreet_signin", "artwork_cache_gb", "history_routine_days",
+            "history_other_days", "count_install", "log_level"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/ui
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/ui
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"ui"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/ui
+        - method: PUT
+          path: /settings/ui
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/ui
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/ui
+    items: '[{"settings": "ui"}]'
+    id: '"ui"'
+    forProvider: observed
+    name: '"ui"'

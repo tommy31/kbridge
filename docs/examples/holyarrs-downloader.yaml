@@ -1,0 +1,19 @@
+# The password comes from the key password of the Secret qbittorrent, in the namespace of the resource.
+# The Secret must carry the annotation kbridge.io/allow-export: "true".
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: Downloader
+metadata:
+  name: qbittorrent
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: qBittorrent
+    kind: qbittorrent
+    url: http://qbittorrent.example.internal:8080
+    username: admin
+    secretSecretRef:
+      name: qbittorrent
+      key: password
+    category: holyarrs
+    allowLocalNetwork: true

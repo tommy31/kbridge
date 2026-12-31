@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: trailer-config
+spec:
+  resource: holyarrs/trailer-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: &current {"movies": false, "shows": false, "quality": 1080, "language": ""}}
+        - expect: {method: PUT, path: /api/v1/settings/trailers, body: {"movies": true, "shows": false, "quality": 1080, "language": ""}}
+          respond: {status: 200, body: &applied {"movies": true, "shows": false, "quality": 1080, "language": ""}}
+      want: {id: trailers}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/trailers, body: {"movies": true, "shows": false, "quality": 1080, "language": ""}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *applied}
+      want: {id: trailers}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: trailers
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"movies": false, "shows": false, "quality": 1080, "language": ""}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: trailers
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: {"movies": false, "shows": false, "quality": 1080, "language": "", "added_later": true}}
+      want:
+        observed: {"movies": false, "shows": false, "quality": 1080, "language": ""}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: trailers
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/trailers, body: {"movies": true, "shows": false, "quality": 1080, "language": ""}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["movies"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: trailers
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"movies": true, "shows": false, "quality": 1080, "language": ""}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: trailers
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: trailers
+      spec: {"movies": true, "shows": false}
+      changed: ["movies"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/trailers}
+          respond: {status: 400, body: {"error": "quality must be 720, 1080 or 2160, language two letters or empty"}}
+      want: {error: "quality must be 720, 1080 or 2160, language two letters or e"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: trailers
+            name: trailers
+            forProvider: {"movies": false, "shows": false, "quality": 1080, "language": ""}

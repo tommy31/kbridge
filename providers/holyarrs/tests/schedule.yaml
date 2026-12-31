@@ -1,0 +1,106 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: schedule
+spec:
+  resource: holyarrs/schedule
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: sync of a new resource takes the task over without a read
+      operation: sync
+      spec: {"kind": "feed_check", "everySeconds": 1800, "enabled": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+        - expect: {method: PUT, path: /api/v1/schedules/feed_check, body: {"every_s": 1800}}
+          respond: {status: 200, body: {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 1800, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}}
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 1800, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+      want: {id: feed_check}
+
+    - name: create sends the switch when it differs
+      operation: create
+      spec: {"kind": "refresh_titles", "enabled": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+        - expect: {method: PUT, path: /api/v1/schedules/refresh_titles, body: {"every_s": 86400, "enabled": false}}
+          respond: {status: 200, body: {"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": false, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "off", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}}
+      want: {id: refresh_titles}
+
+    - name: read
+      operation: read
+      id: feed_check
+      spec: {"kind": "feed_check", "everySeconds": 1800}
+      calls:
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+      want:
+        observed: {"kind": "feed_check", "everySeconds": 900, "enabled": true}
+
+    - name: read a task that the application does not have
+      operation: read
+      id: nope
+      spec: {"kind": "nope", "everySeconds": 1800}
+      calls:
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+      want: {absent: true}
+
+    - name: sync sends the interval alone
+      operation: sync
+      id: feed_check
+      spec: {"kind": "feed_check", "everySeconds": 1800, "enabled": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+        - expect: {method: PUT, path: /api/v1/schedules/feed_check, body: {"every_s": 1800}}
+          respond: {status: 200, body: {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 1800, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}}
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 1800, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+      want: {changed: [everySeconds]}
+
+    - name: an interval out of the bounds reports the sentence of the API
+      operation: update
+      id: check_library_folders
+      spec: {"kind": "check_library_folders", "everySeconds": 22000}
+      changed: [everySeconds]
+      calls:
+        - expect: {method: PUT, path: /api/v1/schedules/check_library_folders, body: {"every_s": 22000}}
+          respond: {status: 400, body: {error: every_s must be 1 hour to 1 day in steps of 1 hour}}
+      want: {error: every_s must be 1 hour to 1 day in steps of 1 hour}
+
+    - name: a task that cannot be turned off reports the sentence of the API
+      operation: update
+      id: check_library_folders
+      spec: {"kind": "check_library_folders", "enabled": false}
+      changed: [enabled]
+      calls:
+        - expect: {method: PUT, path: /api/v1/schedules/check_library_folders, body: {"enabled": false}}
+          respond: {status: 409, body: {error: only scheduled movie details refresh and the Library rescan can be turned off here}}
+      want: {error: only scheduled movie details refresh and the Library rescan can be turned off here}
+
+    - name: delete leaves the task as it is
+      operation: delete
+      id: feed_check
+      spec: {"kind": "feed_check"}
+      calls:
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+        - expect: {method: GET, path: /api/v1/schedules}
+          respond: {status: 200, body: {"loops": [], "safe_mode": false, "schedules": [{"kind": "refresh_titles", "label": "Refresh movie details", "about": "Reads names, dates and artwork of every movie again from TMDB.", "every_s": 86400, "min_s": 21600, "max_s": 604800, "step_s": 3600, "enabled": true, "last_run": "2026-12-31T11:37:55.626257938Z", "next_run": "2027-01-01T11:37:55.626257938Z", "state": "waiting", "last_job": "done", "last_job_ended": "2026-12-31T11:37:55.636624907Z", "last_job_s": 0.001604982, "part": "movies"}, {"kind": "feed_check", "label": "Feed check", "about": "Reads the newest Releases of every Source with a feed.", "every_s": 900, "min_s": 600, "max_s": 7200, "step_s": 60, "enabled": true, "next_run": "2026-12-31T12:22:56.355481188Z", "state": "waiting", "last_checked": "2026-12-31T12:07:56.355481188Z", "last_skip": "nothing", "part": "media", "settings": "/settings/search"}]}}
+      want:
+        discovered:
+          - id: refresh_titles
+            forProvider: {"kind": "refresh_titles", "everySeconds": 86400, "enabled": true}
+          - id: feed_check
+            forProvider: {"kind": "feed_check", "everySeconds": 900, "enabled": true}

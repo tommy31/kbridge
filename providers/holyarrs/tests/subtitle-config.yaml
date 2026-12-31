@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: subtitle-config
+spec:
+  resource: holyarrs/subtitle-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: &current {"languages": [], "show_languages": null, "search_movies": true, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}}}
+        - expect: {method: PUT, path: /api/v1/settings/subtitles, body: {"languages": [], "show_languages": null, "search_movies": false, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}}}
+          respond: {status: 200, body: &applied {"languages": [], "show_languages": null, "search_movies": false, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}}}
+      want: {id: subtitles}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/subtitles, body: {"languages": [], "show_languages": null, "search_movies": false, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *applied}
+      want: {id: subtitles}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: subtitles
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"languages": [], "searchMovies": true, "searchShows": true, "passMarkMovie": 70, "passMarkEpisode": 90, "useBuiltIn": true, "ignorePictureTracks": false, "hiSuffix": "hi", "searchHours": 6, "better": true, "betterHours": 12, "betterDays": 7, "batch": 100, "adaptive": true, "syncFromFps": 25, "syncStepMs": 500, "syncToFps": 23.976}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: subtitles
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: {"languages": [], "show_languages": null, "search_movies": true, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}, "added_later": true}}
+      want:
+        observed: {"languages": [], "searchMovies": true, "searchShows": true, "passMarkMovie": 70, "passMarkEpisode": 90, "useBuiltIn": true, "ignorePictureTracks": false, "hiSuffix": "hi", "searchHours": 6, "better": true, "betterHours": 12, "betterDays": 7, "batch": 100, "adaptive": true, "syncFromFps": 25, "syncStepMs": 500, "syncToFps": 23.976}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: subtitles
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/subtitles, body: {"languages": [], "show_languages": null, "search_movies": false, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["searchMovies"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: subtitles
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"languages": [], "searchMovies": false, "searchShows": true, "passMarkMovie": 70, "passMarkEpisode": 90, "useBuiltIn": true, "ignorePictureTracks": false, "hiSuffix": "hi", "searchHours": 6, "better": true, "betterHours": 12, "betterDays": 7, "batch": 100, "adaptive": true, "syncFromFps": 25, "syncStepMs": 500, "syncToFps": 23.976}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: subtitles
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: subtitles
+      spec: {"searchMovies": false, "languages": []}
+      changed: ["searchMovies"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/subtitles}
+          respond: {status: 400, body: {"error": "send any of languages, show_languages, search_movies, search_shows, pass_mark_movie, pass_mark_episode, use_built_in, ignore_picture_tracks, hi_suffix, search_hours, better, better_hours, better_days, batch, adaptive, sync_from_fps, sync_to_fps, sync_step_ms, clean"}}
+      want: {error: "send any of languages, show_languages, search_movies, search"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: subtitles
+            name: subtitles
+            forProvider: {"languages": [], "searchMovies": true, "searchShows": true, "passMarkMovie": 70, "passMarkEpisode": 90, "useBuiltIn": true, "ignorePictureTracks": false, "hiSuffix": "hi", "searchHours": 6, "better": true, "betterHours": 12, "betterDays": 7, "batch": 100, "adaptive": true, "syncFromFps": 25, "syncStepMs": 500, "syncToFps": 23.976}

@@ -332,6 +332,9 @@ type fakeWidgets struct {
 	posts    int
 	loseNext bool
 	widgets  map[string]*widget
+	// theme is the one setting of the API, and failPuts makes the API answer a 502 to each change of it.
+	theme    string
+	failPuts bool
 }
 
 // widget is the API representation of one widget.
@@ -347,6 +350,8 @@ func (f *fakeWidgets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	id := strings.TrimPrefix(r.URL.Path, "/widgets/")
 	switch {
+	case r.URL.Path == "/settings/main":
+		f.settings(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/widgets":
 		f.create(w, r)
 	case f.widgets[id] == nil:
@@ -365,6 +370,46 @@ func (f *fakeWidgets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(f.widgets, id)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// settings reads or changes the one setting, which exists without being created.
+func (f *fakeWidgets) settings(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		if f.failPuts {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		var in struct {
+			Theme string `json:"theme"`
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid body"})
+			return
+		}
+		f.theme = in.Theme
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"theme": f.theme})
+}
+
+// failSettingsChanges makes each change of the setting fail with a 502, which leaves the setting as it is, or lets them through again.
+func (f *fakeWidgets) failSettingsChanges(fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failPuts = fail
+}
+
+// resetSettings puts the setting back to the value of a new installation.
+func (f *fakeWidgets) resetSettings() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.theme = "light"
+}
+
+// settingsTheme returns the setting.
+func (f *fakeWidgets) settingsTheme() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.theme
 }
 
 // create stores a widget under a new identifier; with loseNext set, the client gets a 502, as when a proxy drops the response.

@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: downloader-config
+spec:
+  resource: holyarrs/downloader-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: &current {"stalled_after_hours": 6, "stalled_act_hours": 24, "remove_failed": true, "fail_dangerous": true, "replace_vanished": true, "remove_stalled": true, "grab_spacing_seconds": 2, "try_next_downloader": true, "remove_delete_files": true, "remove_turn_down": true, "remove_search_again": true, "remove_in_client": "remove", "remove_release": "search", "prefer_kind": "either", "wait_other_minutes": 0, "downloads_sync": "on", "downloads_sab_outside": true, "downloads_auto_add": false, "downloads_auto_import": false, "pack_episodes": false, "dead_metadata_minutes": 0, "crawl_kbps": 0, "crawl_hours": 0, "failed_nothing_passes": "ask", "auto_downloads": true}}
+        - expect: {method: PUT, path: /api/v1/settings/downloaders, body: {"stalled_after_hours": 6, "stalled_act_hours": 24, "remove_failed": false, "fail_dangerous": true, "replace_vanished": true, "remove_stalled": true, "grab_spacing_seconds": 2, "try_next_downloader": true, "remove_delete_files": true, "remove_turn_down": true, "remove_search_again": true, "remove_in_client": "remove", "remove_release": "search", "prefer_kind": "either", "wait_other_minutes": 0, "downloads_sync": "on", "downloads_sab_outside": true, "downloads_auto_add": false, "downloads_auto_import": false, "pack_episodes": false, "dead_metadata_minutes": 0, "crawl_kbps": 0, "crawl_hours": 0, "failed_nothing_passes": "ask", "auto_downloads": true}}
+          respond: {status: 200, body: &applied {"stalled_after_hours": 6, "stalled_act_hours": 24, "remove_failed": false, "fail_dangerous": true, "replace_vanished": true, "remove_stalled": true, "grab_spacing_seconds": 2, "try_next_downloader": true, "remove_delete_files": true, "remove_turn_down": true, "remove_search_again": true, "remove_in_client": "remove", "remove_release": "search", "prefer_kind": "either", "wait_other_minutes": 0, "downloads_sync": "on", "downloads_sab_outside": true, "downloads_auto_add": false, "downloads_auto_import": false, "pack_episodes": false, "dead_metadata_minutes": 0, "crawl_kbps": 0, "crawl_hours": 0, "failed_nothing_passes": "ask", "auto_downloads": true}}
+      want: {id: downloaders}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/downloaders, body: {"stalled_after_hours": 6, "stalled_act_hours": 24, "remove_failed": false, "fail_dangerous": true, "replace_vanished": true, "remove_stalled": true, "grab_spacing_seconds": 2, "try_next_downloader": true, "remove_delete_files": true, "remove_turn_down": true, "remove_search_again": true, "remove_in_client": "remove", "remove_release": "search", "prefer_kind": "either", "wait_other_minutes": 0, "downloads_sync": "on", "downloads_sab_outside": true, "downloads_auto_add": false, "downloads_auto_import": false, "pack_episodes": false, "dead_metadata_minutes": 0, "crawl_kbps": 0, "crawl_hours": 0, "failed_nothing_passes": "ask", "auto_downloads": true}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *applied}
+      want: {id: downloaders}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: downloaders
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"stalledAfterHours": 6, "stalledActHours": 24, "removeFailed": true, "replaceVanished": true, "removeStalled": true, "grabSpacingSeconds": 2, "tryNextDownloader": true, "removeInClient": "remove", "removeRelease": "search", "preferKind": "either", "waitOtherMinutes": 0, "downloadsSabOutside": true, "downloadsAutoAdd": false, "downloadsAutoImport": false, "packEpisodes": false, "deadMetadataMinutes": 0, "crawlKbps": 0, "crawlHours": 0, "failedNothingPasses": "ask", "autoDownloads": true}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: downloaders
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: {"stalled_after_hours": 6, "stalled_act_hours": 24, "remove_failed": true, "fail_dangerous": true, "replace_vanished": true, "remove_stalled": true, "grab_spacing_seconds": 2, "try_next_downloader": true, "remove_delete_files": true, "remove_turn_down": true, "remove_search_again": true, "remove_in_client": "remove", "remove_release": "search", "prefer_kind": "either", "wait_other_minutes": 0, "downloads_sync": "on", "downloads_sab_outside": true, "downloads_auto_add": false, "downloads_auto_import": false, "pack_episodes": false, "dead_metadata_minutes": 0, "crawl_kbps": 0, "crawl_hours": 0, "failed_nothing_passes": "ask", "auto_downloads": true, "added_later": true}}
+      want:
+        observed: {"stalledAfterHours": 6, "stalledActHours": 24, "removeFailed": true, "replaceVanished": true, "removeStalled": true, "grabSpacingSeconds": 2, "tryNextDownloader": true, "removeInClient": "remove", "removeRelease": "search", "preferKind": "either", "waitOtherMinutes": 0, "downloadsSabOutside": true, "downloadsAutoAdd": false, "downloadsAutoImport": false, "packEpisodes": false, "deadMetadataMinutes": 0, "crawlKbps": 0, "crawlHours": 0, "failedNothingPasses": "ask", "autoDownloads": true}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: downloaders
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/downloaders, body: {"stalled_after_hours": 6, "stalled_act_hours": 24, "remove_failed": false, "fail_dangerous": true, "replace_vanished": true, "remove_stalled": true, "grab_spacing_seconds": 2, "try_next_downloader": true, "remove_delete_files": true, "remove_turn_down": true, "remove_search_again": true, "remove_in_client": "remove", "remove_release": "search", "prefer_kind": "either", "wait_other_minutes": 0, "downloads_sync": "on", "downloads_sab_outside": true, "downloads_auto_add": false, "downloads_auto_import": false, "pack_episodes": false, "dead_metadata_minutes": 0, "crawl_kbps": 0, "crawl_hours": 0, "failed_nothing_passes": "ask", "auto_downloads": true}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["removeFailed"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: downloaders
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"stalledAfterHours": 6, "stalledActHours": 24, "removeFailed": false, "replaceVanished": true, "removeStalled": true, "grabSpacingSeconds": 2, "tryNextDownloader": true, "removeInClient": "remove", "removeRelease": "search", "preferKind": "either", "waitOtherMinutes": 0, "downloadsSabOutside": true, "downloadsAutoAdd": false, "downloadsAutoImport": false, "packEpisodes": false, "deadMetadataMinutes": 0, "crawlKbps": 0, "crawlHours": 0, "failedNothingPasses": "ask", "autoDownloads": true}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: downloaders
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: downloaders
+      spec: {"removeFailed": false, "stalledAfterHours": 6}
+      changed: ["removeFailed"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/downloaders}
+          respond: {status: 400, body: {"error": "remove_in_client is \"remove\" or \"leave\""}}
+      want: {error: "remove_in_client is \"remove\" or \"leave\""}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/downloaders}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: downloaders
+            name: downloaders
+            forProvider: {"stalledAfterHours": 6, "stalledActHours": 24, "removeFailed": true, "replaceVanished": true, "removeStalled": true, "grabSpacingSeconds": 2, "tryNextDownloader": true, "removeInClient": "remove", "removeRelease": "search", "preferKind": "either", "waitOtherMinutes": 0, "downloadsSabOutside": true, "downloadsAutoAdd": false, "downloadsAutoImport": false, "packEpisodes": false, "deadMetadataMinutes": 0, "crawlKbps": 0, "crawlHours": 0, "failedNothingPasses": "ask", "autoDownloads": true}

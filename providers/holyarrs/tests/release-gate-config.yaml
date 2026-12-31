@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: release-gate-config
+spec:
+  resource: holyarrs/release-gate-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: &current {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": true}}
+        - expect: {method: PUT, path: /api/v1/settings/release-gate, body: {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": false}}
+          respond: {status: 200, body: &applied {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": false}}
+      want: {id: release-gate}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/release-gate, body: {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": false}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *applied}
+      want: {id: release-gate}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: release-gate
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"releaseGate": "released", "gateDelayDays": 0, "bulkSearchRespectsGate": true}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: release-gate
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": true, "added_later": true}}
+      want:
+        observed: {"releaseGate": "released", "gateDelayDays": 0, "bulkSearchRespectsGate": true}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: release-gate
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/release-gate, body: {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": false}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["bulkSearchRespectsGate"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: release-gate
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"releaseGate": "released", "gateDelayDays": 0, "bulkSearchRespectsGate": false}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: release-gate
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: release-gate
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      changed: ["bulkSearchRespectsGate"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/release-gate}
+          respond: {status: 400, body: {"error": "release_gate must be announced, in_cinemas or released"}}
+      want: {error: "release_gate must be announced, in_cinemas or released"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: release-gate
+            name: release-gate
+            forProvider: {"releaseGate": "released", "gateDelayDays": 0, "bulkSearchRespectsGate": true}

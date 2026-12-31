@@ -1,0 +1,56 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: old-app-api-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: OldAppAPIConfig
+    # Whether the application answers the API of Sonarr, Radarr and Lidarr under /sonarr, /radarr and /lidarr, for the tools that only speak it.
+    # Not managed: the keys of that API, which the application makes for a person who just gave a password.
+    schema:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        # Whether a tool that deletes a title through that API also deletes its files.
+        deleteFiles:
+          type: boolean
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: '{"enabled": steps.get.body.enabled, "deleteFiles": steps.get.body.delete_files}'
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        # A switch left out keeps its value.
+        - method: PUT
+          path: /settings/old-app-api
+          body: '{?"enabled": spec.?enabled, ?"delete_files": spec.?deleteFiles}'
+      id: '"old-app-api"'
+    update:
+      steps:
+        # A switch left out keeps its value.
+        - method: PUT
+          path: /settings/old-app-api
+          body: '{?"enabled": spec.?enabled, ?"delete_files": spec.?deleteFiles}'
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/old-app-api
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/old-app-api
+    items: '[{"settings": "old-app-api"}]'
+    id: '"old-app-api"'
+    forProvider: observed
+    name: '"old-app-api"'

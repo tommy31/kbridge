@@ -1,0 +1,128 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: sign-in-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: SignInConfig
+    # How people sign in: the shortest password, the second factor of the admins, and who may sign in with a media server.
+    # Not managed: the settings that open the application without a password or that can lock everyone out, which are the local
+    # network, the trusted proxies and the allowed hosts.
+    # A media server that the spec holds is read with the fields of the spec only, so that the rest stays free.
+    schema:
+      type: object
+      properties:
+        minPasswordLength:
+          type: integer
+          minimum: 4
+          maximum: 64
+        requireTwoFactorAdmins:
+          type: boolean
+        # Whether the owner can ask for a link that resets a forgotten password.
+        ownerResetLink:
+          type: boolean
+        # Who may sign in with Plex: nobody, the people of the list allow, or everyone.
+        plex:
+          type: object
+          properties:
+            "on":
+              type: boolean
+            join:
+              type: string
+              enum: [nobody, list, everyone]
+            allow:
+              type: string
+              maxLength: 4096
+        # Who may sign in with Jellyfin: nobody, the people of the list allow, or everyone.
+        jellyfin:
+          type: object
+          properties:
+            "on":
+              type: boolean
+            join:
+              type: string
+              enum: [nobody, list, everyone]
+            allow:
+              type: string
+              maxLength: 4096
+        # Who may sign in with Emby: nobody, the people of the list allow, or everyone.
+        emby:
+          type: object
+          properties:
+            "on":
+              type: boolean
+            join:
+              type: string
+              enum: [nobody, list, everyone]
+            allow:
+              type: string
+              maxLength: 4096
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /auth/{id}
+      observe: >-
+        {
+          "minPasswordLength": steps.get.body.min_password_length,
+          "requireTwoFactorAdmins": steps.get.body.require_two_factor_admins,
+          "ownerResetLink": steps.get.body.owner_reset_link,
+          "plex": steps.get.body.plex.transformMapEntry(k, v, has(spec.plex) && !(k in spec.plex) ? {} : {k: v}),
+          "jellyfin": steps.get.body.jellyfin.transformMapEntry(k, v, has(spec.jellyfin) && !(k in spec.jellyfin) ? {} : {k: v}),
+          "emby": steps.get.body.emby.transformMapEntry(k, v, has(spec.emby) && !(k in spec.emby) ? {} : {k: v})
+        }
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /auth/settings
+        # A setting left out keeps its value, and a media server is sent whole.
+        - method: PUT
+          path: /auth/settings
+          body: >-
+            {
+              ?"min_password_length": spec.?minPasswordLength,
+              ?"require_two_factor_admins": spec.?requireTwoFactorAdmins,
+              ?"owner_reset_link": spec.?ownerResetLink,
+              ?"plex": spec.?plex.optMap(p, merge(steps.current.body.plex, p)),
+              ?"jellyfin": spec.?jellyfin.optMap(p, merge(steps.current.body.jellyfin, p)),
+              ?"emby": spec.?emby.optMap(p, merge(steps.current.body.emby, p))
+            }
+      id: '"settings"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /auth/settings
+        # A setting left out keeps its value, and a media server is sent whole.
+        - method: PUT
+          path: /auth/settings
+          body: >-
+            {
+              ?"min_password_length": spec.?minPasswordLength,
+              ?"require_two_factor_admins": spec.?requireTwoFactorAdmins,
+              ?"owner_reset_link": spec.?ownerResetLink,
+              ?"plex": spec.?plex.optMap(p, merge(steps.current.body.plex, p)),
+              ?"jellyfin": spec.?jellyfin.optMap(p, merge(steps.current.body.jellyfin, p)),
+              ?"emby": spec.?emby.optMap(p, merge(steps.current.body.emby, p))
+            }
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /auth/settings
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /auth/settings
+    items: '[{"settings": "settings"}]'
+    id: '"settings"'
+    forProvider: observed
+    name: '"settings"'

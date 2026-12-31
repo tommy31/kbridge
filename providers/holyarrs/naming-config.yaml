@@ -1,0 +1,165 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: naming-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: NamingConfig
+    # Each field is the one of the API with its name in camel case: file_pattern is filePattern.
+    schema:
+      type: object
+      properties:
+        renameOnImport:
+          type: boolean
+        filePattern:
+          type: string
+          maxLength: 255
+        folderPattern:
+          type: string
+          maxLength: 255
+        colon:
+          type: string
+          enum: [smart, dash, space_dash, space_dash_space, remove]
+        illegal:
+          type: string
+          enum: [replace, remove]
+        groupByGenre:
+          type: boolean
+        groupByLetter:
+          type: boolean
+        letterKeepArticles:
+          type: boolean
+        titleLanguage:
+          type: string
+          maxLength: 255
+        adoptScanLimit:
+          type: integer
+          minimum: 0
+        showRenameOnImport:
+          type: boolean
+        showFolderPattern:
+          type: string
+          maxLength: 255
+        showColon:
+          type: string
+          enum: [smart, dash, space_dash, space_dash_space, remove]
+        showIllegal:
+          type: string
+          enum: [replace, remove]
+        showGroupByLetter:
+          type: boolean
+        seasonFolders:
+          type: boolean
+        seasonFolderPattern:
+          type: string
+          maxLength: 255
+        specialsFolder:
+          type: string
+          maxLength: 255
+        episodePattern:
+          type: string
+          maxLength: 255
+        dailyPattern:
+          type: string
+          maxLength: 255
+        animePattern:
+          type: string
+          maxLength: 255
+        multiEpisodeStyle:
+          type: string
+          enum: [range, short_range, each, each_dash]
+        airDateStyle:
+          type: string
+          enum: [dash, dot, space]
+        absoluteDigits:
+          type: integer
+          minimum: 0
+        musicRenameOnImport:
+          type: boolean
+        artistFolderPattern:
+          type: string
+          maxLength: 255
+        albumFolderPattern:
+          type: string
+          maxLength: 255
+        trackPattern:
+          type: string
+          maxLength: 255
+        multiDiscTrackPattern:
+          type: string
+          maxLength: 255
+        discFolders:
+          type: boolean
+        discFolderPattern:
+          type: string
+          maxLength: 255
+        musicColon:
+          type: string
+          enum: [smart, dash, space_dash, space_dash_space, remove]
+        musicIllegal:
+          type: string
+          enum: [replace, remove]
+        musicReadTags:
+          type: boolean
+        musicAdoptScanLimit:
+          type: integer
+          minimum: 0
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      # The answer also carries examples and the words a pattern can hold: only the settings are read.
+      observe: >-
+        steps.get.body.naming.transformMapEntry(k, v, !(k in [
+            "rename_on_import", "file_pattern", "folder_pattern", "colon", "illegal", "group_by_genre",
+            "group_by_letter", "letter_keep_articles", "title_language", "adopt_scan_limit", "show_rename_on_import",
+            "show_folder_pattern", "show_colon", "show_illegal", "show_group_by_letter", "season_folders",
+            "season_folder_pattern", "specials_folder", "episode_pattern", "daily_pattern", "anime_pattern",
+            "multi_episode_style", "air_date_style", "absolute_digits", "music_rename_on_import",
+            "artist_folder_pattern", "album_folder_pattern", "track_pattern", "multi_disc_track_pattern",
+            "disc_folders", "disc_folder_pattern", "music_colon", "music_illegal", "music_read_tags",
+            "music_adopt_scan_limit"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/naming
+        # The API keeps the settings that a call leaves out, so only those of the spec are sent. The first map gives the API name of each field.
+        - method: PUT
+          path: /settings/naming
+          body: >-
+            steps.current.body.naming.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {})
+      id: '"naming"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/naming
+        - method: PUT
+          path: /settings/naming
+          body: >-
+            steps.current.body.naming.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {})
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/naming
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/naming
+    items: '[{"settings": "naming"}]'
+    id: '"naming"'
+    forProvider: observed
+    name: '"naming"'

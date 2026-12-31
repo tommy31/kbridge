@@ -1,0 +1,152 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: title-default-config
+spec:
+  resource: holyarrs/title-default-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends each path and name as its number
+      operation: create
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: &current {"movie": {"library_folder_id": 0, "pick_rules_id": 0, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}, "show": {"library_folder_id": 0, "pick_rules_id": 0, "keep_up_to_date": true, "search_on_add": false, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: &folders {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies", "default_pick_rules_id": null}, {"id": 4, "path": "/media/shows", "kind": "show", "label": "Shows", "default_pick_rules_id": null}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: &rules {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: PUT, path: /api/v1/settings/title-defaults, body: {"movie": {"library_folder_id": 3, "pick_rules_id": 2, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}, "show": {"library_folder_id": 4, "pick_rules_id": 0, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}}}
+          respond: {status: 200, body: &applied {"movie": {"library_folder_id": 3, "pick_rules_id": 2, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}, "show": {"library_folder_id": 4, "pick_rules_id": 0, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}}}
+      want: {id: title-defaults}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/settings/title-defaults, body: {"movie": {"library_folder_id": 3, "pick_rules_id": 2, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}, "show": {"library_folder_id": 4, "pick_rules_id": 0, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {id: title-defaults}
+
+    - name: read gives the paths and the names behind the numbers
+      operation: read
+      id: title-defaults
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+
+    - name: read gives an empty value for a choice left to the application
+      operation: read
+      id: title-defaults
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {"movie": {"libraryFolder": "", "pickRules": ""}, "show": {"libraryFolder": "", "searchOnAdd": false}}
+
+    - name: sync changes the fields that differ
+      operation: sync
+      id: title-defaults
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/settings/title-defaults, body: {"movie": {"library_folder_id": 3, "pick_rules_id": 2, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}, "show": {"library_folder_id": 4, "pick_rules_id": 0, "keep_up_to_date": true, "search_on_add": true, "four_k": false, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0}}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {changed: ["movie", "show"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: title-defaults
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: title-defaults
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused folder reports the sentence of the API
+      operation: update
+      id: title-defaults
+      spec: {"movie": {"libraryFolder": "/media/movies", "pickRules": "4K"}, "show": {"libraryFolder": "/media/shows", "searchOnAdd": true}}
+      changed: ["movie", "show"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/settings/title-defaults}
+          respond: {status: 400, body: {"error": "that Library folder is gone or is not for this kind"}}
+      want: {error: "that Library folder is gone or is not for this kind"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/title-defaults}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        discovered:
+          - id: title-defaults
+            name: title-defaults
+            forProvider: {"movie": {"libraryFolder": "", "pickRules": "", "keepUpToDate": true, "searchOnAdd": true, "fourK": false, "fourKLibraryFolder": "", "fourKPickRules": ""}, "show": {"libraryFolder": "", "pickRules": "", "keepUpToDate": true, "searchOnAdd": false, "fourK": false, "fourKLibraryFolder": "", "fourKPickRules": ""}}

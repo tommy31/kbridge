@@ -1,0 +1,114 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: storage-group
+spec:
+  provider: holyarrs
+  crd:
+    group: library.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: StorageGroup
+    # Library folders among which the application chooses where a new title goes. StorageGroupConfig turns the groups on.
+    # A group holds only folders that the application writes to: a look-only folder is refused.
+    immutable: [name]
+    schema:
+      type: object
+      required: [name, libraryFolders]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        enabled:
+          type: boolean
+        # Paths of the Library folders of the group, in the order that the round robin takes them.
+        libraryFolders:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: {type: string, minLength: 1, maxLength: 4096, pattern: '^/'}
+        strategy:
+          type: string
+          enum: [most_free, most_free_percent, round_robin, manual]
+        # 1 to 1000: the lowest is tried first, and no two groups share one.
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        # Bytes that the disk of a folder keeps free.
+        minFreeSpace:
+          type: integer
+          minimum: 0
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.storage_groups.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /storage-groups
+        - name: folders
+          method: GET
+          path: /library-folders
+      # The API has no call that reads one object.
+      observe: >-
+        steps.list.body.storage_groups.filter(o, o.name == spec.name).map(o, dyn({
+          "name": o.name,
+          "enabled": o.enabled,
+          "libraryFolders": o.library_folder_ids.map(n, steps.folders.body.library_folders.filter(f, f.id == n)[0].path),
+          "strategy": o.strategy,
+          "priority": o.priority,
+          "minFreeSpace": o.min_free_space
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - name: folders
+          method: GET
+          path: /library-folders
+        - method: POST
+          path: /storage-groups
+          body: >-
+            {
+              "name": spec.name,
+              "library_folder_ids": spec.libraryFolders.map(p, steps.folders.body.library_folders.filter(f, f.path == p)[0].id),
+              ?"enabled": spec.?enabled,
+              ?"strategy": spec.?strategy,
+              ?"priority": spec.?priority,
+              ?"min_free_space": spec.?minFreeSpace
+            }
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /storage-groups
+        - name: folders
+          method: GET
+          path: /library-folders
+        - method: PUT
+          path: /storage-groups/{object}
+          body: >-
+            {
+              "library_folder_ids": spec.libraryFolders.map(p, steps.folders.body.library_folders.filter(f, f.path == p)[0].id),
+              ?"enabled": spec.?enabled,
+              ?"strategy": spec.?strategy,
+              ?"priority": spec.?priority,
+              ?"min_free_space": spec.?minFreeSpace
+            }
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /storage-groups
+        - method: DELETE
+          path: /storage-groups/{object}
+          when: steps.list.body.storage_groups.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /storage-groups
+    items: 'steps.list.body.storage_groups.map(o, {"name": o.name})'
+    forProvider: observed

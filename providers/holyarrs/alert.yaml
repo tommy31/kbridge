@@ -1,0 +1,187 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: alert
+spec:
+  provider: holyarrs
+  crd:
+    group: integration.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: Alert
+    # A message that the application sends at the moments listed: Discord, email, webhook, Telegram, ntfy, Gotify or Pushover.
+    immutable: [name, kind]
+    schema:
+      type: object
+      required: [name, kind]
+      properties:
+        # Unique among the objects of this kind. The name identifies the object, so a new name is a new object.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        # The API does not change the kind of an Alert. Each kind has its own fields: the others are ignored.
+        kind:
+          type: string
+          enum: [discord, email, webhook, telegram, ntfy, gotify, pushover]
+        # On unless the spec turns it off: the API turns an Alert on at each change that does not say otherwise.
+        enabled:
+          type: boolean
+        moments:
+          type: array
+          maxItems: 21
+          x-kubernetes-list-type: set
+          items: {type: string, enum: [ask_waiting, ask_approved, ask_turned_down, ask_ready, new_episodes, new_albums, report_made, report_fixed, grab, downloaded, download_failed, import, rename, add, delete, artwork, health, needs_decision, subtitle, plugin_message, daily_summary]}
+        allowLocalNetwork:
+          type: boolean
+        webhookAuth:
+          type: string
+          enum: [sign, bearer, none]
+        serverUrl:
+          type: string
+          maxLength: 2048
+        topic:
+          type: string
+          maxLength: 64
+        chatId:
+          type: string
+          maxLength: 255
+        threadId:
+          type: string
+          maxLength: 255
+        userKey:
+          type: string
+          maxLength: 255
+        smtpHost:
+          type: string
+          maxLength: 255
+        smtpPort:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        smtpSecurity:
+          type: string
+          enum: [starttls, tls, none]
+        smtpUser:
+          type: string
+          maxLength: 255
+        smtpFrom:
+          type: string
+          maxLength: 255
+        # Addresses, comma separated, for the moment ask_waiting.
+        staffTo:
+          type: string
+          maxLength: 1024
+  # Each one sets the field of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  # urlSecretRef: The Discord or webhook link. The application keeps it encrypted and never returns it.
+  # secretSecretRef: The secret of a webhook, used as webhookAuth says.
+  # appTokenSecretRef: The ntfy access token, the Gotify app token or the Pushover app token.
+  secretRefs: [urlSecretRef, secretSecretRef, appTokenSecretRef, botTokenSecretRef, smtpPassSecretRef]
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.alerts.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /alerts
+      # The API has no call that reads one object. A list reads in the order of the spec, then the items that the spec lacks.
+      observe: >-
+        steps.list.body.alerts.filter(o, o.name == spec.name).map(o, dyn({
+          "name": o.name,
+          "kind": o.kind,
+          "enabled": o.enabled,
+          "moments": spec.?moments.orValue([]).filter(i, i in o.moments) + o.moments.filter(i, !(i in spec.?moments.orValue([]))),
+          "allowLocalNetwork": o.allow_local_network,
+          ?"webhookAuth": o.?webhook_auth,
+          ?"serverUrl": o.?server_url,
+          ?"topic": o.?topic,
+          ?"chatId": o.?chat_id,
+          ?"threadId": o.?thread_id,
+          ?"userKey": o.?user_key,
+          ?"smtpHost": o.?smtp_host,
+          ?"smtpPort": o.?smtp_port,
+          ?"smtpSecurity": o.?smtp_security,
+          ?"smtpUser": o.?smtp_user,
+          ?"smtpFrom": o.?smtp_from,
+          ?"staffTo": o.?staff_to
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /alerts
+          body: >-
+            {
+              "name": spec.name,
+              "kind": spec.kind,
+              ?"enabled": spec.?enabled,
+              ?"moments": spec.?moments,
+              ?"allow_local_network": spec.?allowLocalNetwork,
+              ?"url": secrets.?urlSecretRef,
+              ?"secret": secrets.?secretSecretRef,
+              ?"webhook_auth": spec.?webhookAuth,
+              ?"server_url": spec.?serverUrl,
+              ?"topic": spec.?topic,
+              ?"app_token": secrets.?appTokenSecretRef,
+              ?"bot_token": secrets.?botTokenSecretRef,
+              ?"chat_id": spec.?chatId,
+              ?"thread_id": spec.?threadId,
+              ?"user_key": spec.?userKey,
+              ?"smtp_host": spec.?smtpHost,
+              ?"smtp_port": spec.?smtpPort,
+              ?"smtp_security": spec.?smtpSecurity,
+              ?"smtp_user": spec.?smtpUser,
+              ?"smtp_pass": secrets.?smtpPassSecretRef,
+              ?"smtp_from": spec.?smtpFrom,
+              ?"staff_to": spec.?staffTo
+            }
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /alerts
+        # The API resets some fields that a change leaves out, so a field that the spec does not hold is sent back as it is.
+        - method: PUT
+          path: /alerts/{object}
+          body: >-
+            steps.list.body.alerts.filter(o, o.name == spec.name).map(o, dyn({
+              "name": spec.name,
+              "enabled": spec.?enabled.orValue(o.enabled),
+              "moments": spec.?moments.orValue(o.moments),
+              "allow_local_network": spec.?allowLocalNetwork.orValue(o.allow_local_network),
+              ?"url": secrets.?urlSecretRef,
+              ?"secret": secrets.?secretSecretRef,
+              ?"webhook_auth": spec.?webhookAuth,
+              ?"server_url": spec.?serverUrl,
+              ?"topic": spec.?topic,
+              ?"app_token": secrets.?appTokenSecretRef,
+              ?"bot_token": secrets.?botTokenSecretRef,
+              ?"chat_id": spec.?chatId,
+              ?"thread_id": spec.?threadId,
+              ?"user_key": spec.?userKey,
+              ?"smtp_host": spec.?smtpHost,
+              ?"smtp_port": spec.?smtpPort,
+              ?"smtp_security": spec.?smtpSecurity,
+              ?"smtp_user": spec.?smtpUser,
+              ?"smtp_pass": secrets.?smtpPassSecretRef,
+              ?"smtp_from": spec.?smtpFrom,
+              ?"staff_to": spec.?staffTo
+            }))[0]
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /alerts
+        - method: DELETE
+          path: /alerts/{object}
+          when: steps.list.body.alerts.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /alerts
+    items: 'steps.list.body.alerts.map(o, {"name": o.name})'
+    # An empty text and an empty list are left out: they are what the API gives to a field that was never set.
+    forProvider: 'observed.transformMapEntry(k, v, v == "" || v == [] ? {} : {k: v})'

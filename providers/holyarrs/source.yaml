@@ -1,0 +1,171 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: source
+spec:
+  provider: holyarrs
+  crd:
+    group: integration.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: Source
+    # A Source is an Indexer: a Torznab or Newznab address, a feed, or a site that the application reads itself.
+    immutable: [name]
+    schema:
+      type: object
+      required: [name, format]
+      properties:
+        # Unique among the objects of this kind. The name identifies the object, so a new name is a new object.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        format:
+          type: string
+          enum: [torznab, newznab, rss, site]
+        protocol:
+          type: string
+          enum: [torrent, usenet]
+        url:
+          type: string
+          maxLength: 2048
+          pattern: '^https?://'
+        # For the format site: an id that GET /sources/sites lists.
+        site:
+          type: string
+          maxLength: 255
+        kinds:
+          type: array
+          maxItems: 3
+          x-kubernetes-list-type: set
+          # The API names the shows tv here, and show everywhere else.
+          items: {type: string, enum: [movie, tv, music]}
+        minSeeders:
+          type: integer
+          minimum: 0
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 100
+        allowLocalNetwork:
+          type: boolean
+        tags:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 80}
+        # Language codes that a MULTi release carries on this Source.
+        multiLanguages:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 80}
+        # Language codes that a release carries on this Source when its name shows none.
+        noLanguageLanguages:
+          type: array
+          maxItems: 64
+          x-kubernetes-list-type: set
+          items: {type: string, minLength: 1, maxLength: 80}
+        # http, https or socks5://[name@]host:port; an empty text removes it.
+        proxy:
+          type: string
+          maxLength: 255
+        proxyAllowLocalNetwork:
+          type: boolean
+  # Each one sets the field of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  # apiKeySecretRef: The API key of the Indexer. The API never returns it.
+  secretRefs: [apiKeySecretRef, proxyPasswordSecretRef]
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.sources.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /sources
+      # The API has no call that reads one object. A list reads in the order of the spec, then the items that the spec lacks.
+      observe: >-
+        steps.list.body.sources.filter(o, o.name == spec.name).map(o, dyn({
+          "name": o.name,
+          "format": o.format,
+          "protocol": o.protocol,
+          "url": o.url,
+          ?"site": o.?site,
+          "kinds": spec.?kinds.orValue([]).filter(i, i in o.kinds) + o.kinds.filter(i, !(i in spec.?kinds.orValue([]))),
+          "minSeeders": o.min_seeders,
+          "priority": o.priority,
+          "allowLocalNetwork": o.allow_local_network,
+          "tags": spec.?tags.orValue([]).filter(i, i in o.tags) + o.tags.filter(i, !(i in spec.?tags.orValue([]))),
+          "multiLanguages": spec.?multiLanguages.orValue([]).filter(i, i in o.multi_languages) + o.multi_languages.filter(i, !(i in spec.?multiLanguages.orValue([]))),
+          "noLanguageLanguages": spec.?noLanguageLanguages.orValue([]).filter(i, i in o.no_language_languages) + o.no_language_languages.filter(i, !(i in spec.?noLanguageLanguages.orValue([]))),
+          "proxy": o.proxy,
+          "proxyAllowLocalNetwork": o.proxy_allow_local_network
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /sources
+          body: >-
+            {
+              "name": spec.name,
+              "format": spec.format,
+              ?"protocol": spec.?protocol,
+              ?"url": spec.?url,
+              ?"site": spec.?site,
+              ?"api_key": secrets.?apiKeySecretRef,
+              ?"kinds": spec.?kinds,
+              ?"min_seeders": spec.?minSeeders,
+              ?"priority": spec.?priority,
+              ?"allow_local_network": spec.?allowLocalNetwork,
+              ?"tags": spec.?tags,
+              ?"multi_languages": spec.?multiLanguages,
+              ?"no_language_languages": spec.?noLanguageLanguages,
+              ?"proxy": spec.?proxy,
+              ?"proxy_password": secrets.?proxyPasswordSecretRef,
+              ?"proxy_allow_local_network": spec.?proxyAllowLocalNetwork
+            }
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /sources
+        # The API resets some fields that a change leaves out, so a field that the spec does not hold is sent back as it is.
+        - method: PUT
+          path: /sources/{object}
+          body: >-
+            steps.list.body.sources.filter(o, o.name == spec.name).map(o, dyn({
+              "name": spec.name,
+              "format": spec.?format.orValue(o.format),
+              "protocol": spec.?protocol.orValue(o.protocol),
+              "url": spec.?url.orValue(o.url),
+              ?"site": spec.?site,
+              ?"api_key": secrets.?apiKeySecretRef,
+              "kinds": spec.?kinds.orValue(o.kinds),
+              "min_seeders": spec.?minSeeders.orValue(o.min_seeders),
+              "priority": spec.?priority.orValue(o.priority),
+              "allow_local_network": spec.?allowLocalNetwork.orValue(o.allow_local_network),
+              "tags": spec.?tags.orValue(o.tags),
+              "multi_languages": spec.?multiLanguages.orValue(o.multi_languages),
+              "no_language_languages": spec.?noLanguageLanguages.orValue(o.no_language_languages),
+              "proxy": spec.?proxy.orValue(o.proxy),
+              ?"proxy_password": secrets.?proxyPasswordSecretRef,
+              "proxy_allow_local_network": spec.?proxyAllowLocalNetwork.orValue(o.proxy_allow_local_network)
+            }))[0]
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /sources
+        - method: DELETE
+          path: /sources/{object}
+          when: steps.list.body.sources.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /sources
+    items: 'steps.list.body.sources.map(o, {"name": o.name})'
+    # An empty text and an empty list are left out: they are what the API gives to a field that was never set.
+    forProvider: 'observed.transformMapEntry(k, v, v == "" || v == [] ? {} : {k: v})'

@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: health-config
+spec:
+  resource: holyarrs/health-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: &current {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": false, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest"}}
+        - expect: {method: PUT, path: /api/v1/settings/health, body: {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": true, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest"}}
+          respond: {status: 200, body: &applied {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": true, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest"}}
+      want: {id: health}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/health, body: {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": true, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *applied}
+      want: {id: health}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: health
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"everyMinutes": 5, "flapGuard": 2, "lowSpaceMb": 1024, "fullWarnDays": 14, "updateCheckUrl": "", "updateCheckLocal": false, "updatePrerelease": false, "updateCheckEveryDays": 1}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: health
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": false, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest", "added_later": true}}
+      want:
+        observed: {"everyMinutes": 5, "flapGuard": 2, "lowSpaceMb": 1024, "fullWarnDays": 14, "updateCheckUrl": "", "updateCheckLocal": false, "updatePrerelease": false, "updateCheckEveryDays": 1}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: health
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/health, body: {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": true, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["updateCheckLocal"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: health
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"everyMinutes": 5, "flapGuard": 2, "lowSpaceMb": 1024, "fullWarnDays": 14, "updateCheckUrl": "", "updateCheckLocal": true, "updatePrerelease": false, "updateCheckEveryDays": 1}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: health
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: health
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      changed: ["updateCheckLocal"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/health}
+          respond: {status: 400, body: {"error": "every_minutes is 1 to 1440, flap_guard 1 to 20, low_space_mb 0 to 16777216, and update_check_url an http or https link without a name, password, query or fragment (it may hold no secret), or empty; update_check_every_days is 1, 3, 7, 14 or 30"}}
+      want: {error: "every_minutes is 1 to 1440, flap_guard 1 to 20, low_space_mb"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: health
+            name: health
+            forProvider: {"everyMinutes": 5, "flapGuard": 2, "lowSpaceMb": 1024, "fullWarnDays": 14, "updateCheckUrl": "", "updateCheckLocal": false, "updatePrerelease": false, "updateCheckEveryDays": 1}

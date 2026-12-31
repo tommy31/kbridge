@@ -193,10 +193,11 @@ func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err err
 			return false, err
 		}
 	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID() && !p.st.createRejected() && !absent:
-		// Creating again could duplicate an object whose create response was lost.
-		return false, permanent(reasonCreatePending,
-			"a previous create may have succeeded, and the object cannot be looked up without its identifier; "+
-				"set %s to its identifier, or remove %s to create it again", api.AnnotationExternalName, api.AnnotationCreatePending)
+		if err = r.resumeCreate(ctx, p); err != nil {
+			return false, err
+		}
+		// The create or the next update sends the current values.
+		p.st.rotated = nil
 	case !exists && id != "" && p.st.ObservedGeneration == 0:
 		// The object was created but never synced: an eventually consistent API may not show it yet.
 		return false, notVisible(id)
@@ -213,6 +214,31 @@ func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err err
 		p.st.rotated = nil
 	}
 	return true, nil
+}
+
+// resumeCreate goes on after an interrupted create when the spec alone gives the name of the object: it takes the
+// object over if the create made it, and creates it otherwise. A name that only the provider assigns stops the sync,
+// since creating again could duplicate an object whose create response was lost.
+func (r *Reconciler) resumeCreate(ctx context.Context, p *pass) error {
+	id, err := engine.ExternalName(ctx, p.call)
+	if err != nil {
+		return permanent(reasonCreatePending,
+			"a previous create may have succeeded, and the object cannot be looked up without its identifier; "+
+				"set %s to its identifier, or remove %s to create it again", api.AnnotationExternalName, api.AnnotationCreatePending)
+	}
+	p.call.Vars.ID = id
+	if p.obs, err = r.engine.Read(ctx, p.call); err != nil {
+		return err
+	}
+	if !p.obs.Exists {
+		p.call.Vars.ID = ""
+		return r.createAndRead(ctx, p)
+	}
+	if err := r.annotate(ctx, p.m, map[string]*string{api.AnnotationExternalName: &id, api.AnnotationCreatePending: nil}); err != nil {
+		return fmt.Errorf("record external name %q: %w", id, err)
+	}
+	r.events.Eventf(p.m.obj, nil, corev1.EventTypeNormal, "Adopted", "Adopt", "adopted external object %s, which an interrupted create left", id)
+	return nil
 }
 
 // adoptExisting takes over the one external object that the adopt annotation identifies, and leaves the pass as if

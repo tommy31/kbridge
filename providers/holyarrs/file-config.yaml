@@ -1,0 +1,91 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: file-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: FileConfig
+    # The holding folder, the free space and what a deleted file means.
+    # Each field is the one of the API with its name in camel case.
+    schema:
+      type: object
+      properties:
+        holdingDays:
+          type: integer
+          minimum: 0
+        deleteAtOnce:
+          type: boolean
+        minFreeMb:
+          type: integer
+          minimum: 0
+        skipFreeSpaceCheck:
+          type: boolean
+        unkeepDeletedMovies:
+          type: boolean
+        unkeepDeletedEpisodes:
+          type: boolean
+        lookAgainDeletedMovies:
+          type: boolean
+        lookAgainDeletedEpisodes:
+          type: boolean
+        unkeepDeletedTracks:
+          type: boolean
+        lookAgainDeletedTracks:
+          type: boolean
+        idFiles:
+          type: string
+          enum: ["off", plex, nfo, both]
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "holding_days", "delete_at_once", "min_free_mb", "skip_free_space_check", "unkeep_deleted_movies",
+            "unkeep_deleted_episodes", "look_again_deleted_movies", "look_again_deleted_episodes",
+            "unkeep_deleted_tracks", "look_again_deleted_tracks", "id_files"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/files
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/files
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"files"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/files
+        - method: PUT
+          path: /settings/files
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/files
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/files
+    items: '[{"settings": "files"}]'
+    id: '"files"'
+    forProvider: observed
+    name: '"files"'

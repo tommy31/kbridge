@@ -1,0 +1,116 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: source
+spec:
+  resource: holyarrs/source
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: POST, path: /api/v1/sources, body: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "dummy-key", "kinds": ["movie"], "min_seeders": 2, "priority": 30, "allow_local_network": true}}
+          respond: {status: 201, body: {"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}}
+      want: {id: "Prowlarr movies"}
+
+    - name: create reports a name that is taken
+      operation: create
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: POST, path: /api/v1/sources}
+          respond: {status: 409, body: {error: "another Source has that name"}}
+      want: {error: "another Source has that name"}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "Prowlarr movies"
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 3, "name": "Another one", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}, {"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+      want:
+        observed: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true, "tags": [], "multiLanguages": [], "noLanguageLanguages": [], "proxy": "", "proxyAllowLocalNetwork": false}
+
+    - name: read a missing object
+      operation: read
+      id: "Prowlarr movies"
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": []}}
+      want: {absent: true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": []}}
+        - expect: {method: POST, path: /api/v1/sources, body: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "dummy-key", "kinds": ["movie"], "min_seeders": 2, "priority": 30, "allow_local_network": true}}
+          respond: {status: 201, body: {"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}}
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+      want: {id: "Prowlarr movies"}
+
+    - name: sync sends back the fields that the spec does not hold
+      operation: sync
+      id: "Prowlarr movies"
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 5, "priority": 30, "allowLocalNetwork": true}
+      secrets: {"apiKeySecretRef": "dummy-key"}
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+        - expect: {method: PUT, path: /api/v1/sources/2, body: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "dummy-key", "kinds": ["movie"], "min_seeders": 5, "priority": 30, "allow_local_network": true, "tags": [], "multi_languages": [], "no_language_languages": [], "proxy": "", "proxy_allow_local_network": false}}
+          respond: {status: 200, body: {"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 5, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}}
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 5, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+      want: {changed: [minSeeders]}
+
+    - name: delete
+      operation: delete
+      id: "Prowlarr movies"
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+        - expect: {method: DELETE, path: /api/v1/sources/2}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete an object that went away between the two calls
+      operation: delete
+      id: "Prowlarr movies"
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+        - expect: {method: DELETE, path: /api/v1/sources/2}
+          respond: {status: 404, body: {error: "no such Source"}}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "Prowlarr movies"
+      spec: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": []}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+        - expect: {method: GET, path: /api/v1/sources}
+          respond: {status: 200, body: {"sources": [{"id": 2, "name": "Prowlarr movies", "protocol": "torrent", "format": "torznab", "url": "http://prowlarr.example.internal:9696/1/api", "api_key": "••••••••", "use_for": {"feed": true, "auto_search": true, "hand_search": true}, "kinds": ["movie"], "categories": {"movie": [2000], "music": [3000], "tv": [5000]}, "min_seeders": 2, "limits": {}, "priority": 30, "state": "enabled", "health": {"state": "working", "text": "Working."}, "allow_local_network": true, "proxy": "", "proxy_password": "", "proxy_allow_local_network": false, "summary": {"last_success": null, "last_failure": null, "calls_24h": 0, "failures_24h": 0, "avg_ms_24h": 0}, "tags": [], "only_if_empty": false, "multi_languages": [], "no_language_languages": [], "downloader_id": 0}]}}
+      want:
+        discovered:
+          - id: "Prowlarr movies"
+            forProvider: {"name": "Prowlarr movies", "format": "torznab", "protocol": "torrent", "url": "http://prowlarr.example.internal:9696/1/api", "kinds": ["movie"], "minSeeders": 2, "priority": 30, "allowLocalNetwork": true, "proxyAllowLocalNetwork": false}

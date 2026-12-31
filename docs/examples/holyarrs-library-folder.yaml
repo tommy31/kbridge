@@ -1,0 +1,13 @@
+# The path names the folder: it must exist in the application, and it cannot change.
+# Deleting the resource removes the folder from the settings and leaves its files.
+apiVersion: library.holyarrs.kbridge.io/v1alpha1
+kind: LibraryFolder
+metadata:
+  name: movies
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    path: /media/movies
+    kind: movie
+    label: Movies

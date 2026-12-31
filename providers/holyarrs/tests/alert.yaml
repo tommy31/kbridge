@@ -1,0 +1,116 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: alert
+spec:
+  resource: holyarrs/alert
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      secrets: {"urlSecretRef": "https://hooks.example.com/dummy", "secretSecretRef": "dummy-secret"}
+      calls:
+        - expect: {method: POST, path: /api/v1/alerts, body: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "https://hooks.example.com/dummy", "secret": "dummy-secret", "webhook_auth": "sign"}}
+          respond: {status: 201, body: {"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}}
+      want: {id: "Ops webhook"}
+
+    - name: create reports a name that is taken
+      operation: create
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      secrets: {"urlSecretRef": "https://hooks.example.com/dummy", "secretSecretRef": "dummy-secret"}
+      calls:
+        - expect: {method: POST, path: /api/v1/alerts}
+          respond: {status: 409, body: {error: "another Alert has that name"}}
+      want: {error: "another Alert has that name"}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "Ops webhook"
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 6, "name": "Another one", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}, {"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+      want:
+        observed: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "allowLocalNetwork": false, "webhookAuth": "sign"}
+
+    - name: read a missing object
+      operation: read
+      id: "Ops webhook"
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": []}}
+      want: {absent: true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      secrets: {"urlSecretRef": "https://hooks.example.com/dummy", "secretSecretRef": "dummy-secret"}
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": []}}
+        - expect: {method: POST, path: /api/v1/alerts, body: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "https://hooks.example.com/dummy", "secret": "dummy-secret", "webhook_auth": "sign"}}
+          respond: {status: 201, body: {"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}}
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+      want: {id: "Ops webhook"}
+
+    - name: sync sends back the fields that the spec does not hold
+      operation: sync
+      id: "Ops webhook"
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health"], "webhookAuth": "sign"}
+      secrets: {"urlSecretRef": "https://hooks.example.com/dummy", "secretSecretRef": "dummy-secret"}
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+        - expect: {method: PUT, path: /api/v1/alerts/5, body: {"name": "Ops webhook", "enabled": true, "moments": ["health"], "allow_local_network": false, "url": "https://hooks.example.com/dummy", "secret": "dummy-secret", "webhook_auth": "sign"}}
+          respond: {status: 200, body: {"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}}
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+      want: {changed: [moments]}
+
+    - name: delete
+      operation: delete
+      id: "Ops webhook"
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+        - expect: {method: DELETE, path: /api/v1/alerts/5}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete an object that went away between the two calls
+      operation: delete
+      id: "Ops webhook"
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+        - expect: {method: DELETE, path: /api/v1/alerts/5}
+          respond: {status: 404, body: {error: "no such Alert"}}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "Ops webhook"
+      spec: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "webhookAuth": "sign"}
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": []}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+        - expect: {method: GET, path: /api/v1/alerts}
+          respond: {status: 200, body: {"alerts": [{"id": 5, "name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "url": "••••••••", "secret": "••••••••", "webhook_auth": "sign", "allow_local_network": false}]}}
+      want:
+        discovered:
+          - id: "Ops webhook"
+            forProvider: {"name": "Ops webhook", "kind": "webhook", "enabled": true, "moments": ["health", "grab"], "allowLocalNetwork": false, "webhookAuth": "sign"}

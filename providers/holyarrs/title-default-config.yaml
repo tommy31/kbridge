@@ -1,0 +1,149 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: title-default-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: TitleDefaultConfig
+    # The Library folder, the Pick rules and the searches that a new movie or show gets.
+    # Each field is the one of the API with its name in camel case, without the Id that ends a reference.
+    # A field that ends in LibraryFolder holds the path of a Library folder, and one that ends in PickRules the name of
+    # Pick rules. An empty value leaves the choice to the application.
+    # A movie or a show that the spec holds is read with the fields of the spec only, so that the rest stays free.
+    schema:
+      type: object
+      properties:
+        # What a new movie gets when nothing else says so.
+        movie:
+          type: object
+          properties:
+            libraryFolder:
+              type: string
+              maxLength: 4096
+            pickRules:
+              type: string
+              maxLength: 255
+            keepUpToDate:
+              type: boolean
+            searchOnAdd:
+              type: boolean
+            fourK:
+              type: boolean
+            fourKLibraryFolder:
+              type: string
+              maxLength: 4096
+            fourKPickRules:
+              type: string
+              maxLength: 255
+        # What a new show gets when nothing else says so.
+        show:
+          type: object
+          properties:
+            libraryFolder:
+              type: string
+              maxLength: 4096
+            pickRules:
+              type: string
+              maxLength: 255
+            keepUpToDate:
+              type: boolean
+            searchOnAdd:
+              type: boolean
+            fourK:
+              type: boolean
+            fourKLibraryFolder:
+              type: string
+              maxLength: 4096
+            fourKPickRules:
+              type: string
+              maxLength: 255
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+      observe: >-
+        {
+          "movie": steps.get.body.movie.transformMapEntry(k, v, !(k in [
+            "library_folder_id", "pick_rules_id", "keep_up_to_date", "search_on_add", "four_k",
+            "four_k_library_folder_id", "four_k_pick_rules_id"
+          ]) || (has(spec.movie) && !(((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join("")) in spec.movie)) ? {} : {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k.endsWith("library_folder_id") ? (v == 0 ? dyn("") : steps.folders.body.library_folders.filter(o, o.id == v)[0].path)
+              : k.endsWith("pick_rules_id") ? (v == 0 ? dyn("") : steps.rules.body.pick_rules.filter(o, o.id == v)[0].name) : v}),
+          "show": steps.get.body.show.transformMapEntry(k, v, !(k in [
+            "library_folder_id", "pick_rules_id", "keep_up_to_date", "search_on_add", "four_k",
+            "four_k_library_folder_id", "four_k_pick_rules_id"
+          ]) || (has(spec.show) && !(((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join("")) in spec.show)) ? {} : {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k.endsWith("library_folder_id") ? (v == 0 ? dyn("") : steps.folders.body.library_folders.filter(o, o.id == v)[0].path)
+              : k.endsWith("pick_rules_id") ? (v == 0 ? dyn("") : steps.rules.body.pick_rules.filter(o, o.id == v)[0].name) : v})
+        }
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/title-defaults
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+        # The settings that the spec does not hold are sent back, and each path or name is sent as its number.
+        - method: PUT
+          path: /settings/title-defaults
+          body: >-
+            {
+              "movie": merge(steps.current.body.movie, steps.current.body.movie.transformMapEntry(k, v, {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, !(f in spec.?movie.orValue({})) ? {} : {k: k.endsWith("library_folder_id") ? (spec.?movie.orValue({})[f] == "" ? dyn(0) : steps.folders.body.library_folders.filter(o, o.path == spec.?movie.orValue({})[f])[0].id)
+              : k.endsWith("pick_rules_id") ? (spec.?movie.orValue({})[f] == "" ? dyn(0) : steps.rules.body.pick_rules.filter(o, o.name == spec.?movie.orValue({})[f])[0].id) : spec.?movie.orValue({})[f]})),
+              "show": merge(steps.current.body.show, steps.current.body.show.transformMapEntry(k, v, {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, !(f in spec.?show.orValue({})) ? {} : {k: k.endsWith("library_folder_id") ? (spec.?show.orValue({})[f] == "" ? dyn(0) : steps.folders.body.library_folders.filter(o, o.path == spec.?show.orValue({})[f])[0].id)
+              : k.endsWith("pick_rules_id") ? (spec.?show.orValue({})[f] == "" ? dyn(0) : steps.rules.body.pick_rules.filter(o, o.name == spec.?show.orValue({})[f])[0].id) : spec.?show.orValue({})[f]}))
+            }
+      id: '"title-defaults"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/title-defaults
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+        - method: PUT
+          path: /settings/title-defaults
+          body: >-
+            {
+              "movie": merge(steps.current.body.movie, steps.current.body.movie.transformMapEntry(k, v, {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, !(f in spec.?movie.orValue({})) ? {} : {k: k.endsWith("library_folder_id") ? (spec.?movie.orValue({})[f] == "" ? dyn(0) : steps.folders.body.library_folders.filter(o, o.path == spec.?movie.orValue({})[f])[0].id)
+              : k.endsWith("pick_rules_id") ? (spec.?movie.orValue({})[f] == "" ? dyn(0) : steps.rules.body.pick_rules.filter(o, o.name == spec.?movie.orValue({})[f])[0].id) : spec.?movie.orValue({})[f]})),
+              "show": merge(steps.current.body.show, steps.current.body.show.transformMapEntry(k, v, {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, !(f in spec.?show.orValue({})) ? {} : {k: k.endsWith("library_folder_id") ? (spec.?show.orValue({})[f] == "" ? dyn(0) : steps.folders.body.library_folders.filter(o, o.path == spec.?show.orValue({})[f])[0].id)
+              : k.endsWith("pick_rules_id") ? (spec.?show.orValue({})[f] == "" ? dyn(0) : steps.rules.body.pick_rules.filter(o, o.name == spec.?show.orValue({})[f])[0].id) : spec.?show.orValue({})[f]}))
+            }
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/title-defaults
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/title-defaults
+    items: '[{"settings": "title-defaults"}]'
+    id: '"title-defaults"'
+    forProvider: observed
+    name: '"title-defaults"'

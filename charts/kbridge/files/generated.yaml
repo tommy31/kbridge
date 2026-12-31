@@ -790,6 +790,5164 @@ kind: CustomResourceDefinition
 metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: alert
+  name: alerts.integration.holyarrs.kbridge.io
+spec:
+  group: integration.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Alert
+    listKind: AlertList
+    plural: alerts
+    singular: alert
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowLocalNetwork:
+                    type: boolean
+                  appTokenSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  botTokenSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  chatId:
+                    maxLength: 255
+                    type: string
+                  enabled:
+                    type: boolean
+                  kind:
+                    enum:
+                    - discord
+                    - email
+                    - webhook
+                    - telegram
+                    - ntfy
+                    - gotify
+                    - pushover
+                    type: string
+                  moments:
+                    items:
+                      enum:
+                      - ask_waiting
+                      - ask_approved
+                      - ask_turned_down
+                      - ask_ready
+                      - new_episodes
+                      - new_albums
+                      - report_made
+                      - report_fixed
+                      - grab
+                      - downloaded
+                      - download_failed
+                      - import
+                      - rename
+                      - add
+                      - delete
+                      - artwork
+                      - health
+                      - needs_decision
+                      - subtitle
+                      - plugin_message
+                      - daily_summary
+                      type: string
+                    maxItems: 21
+                    type: array
+                    x-kubernetes-list-type: set
+                  name:
+                    maxLength: 80
+                    minLength: 1
+                    type: string
+                  secretSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  serverUrl:
+                    maxLength: 2048
+                    type: string
+                  smtpFrom:
+                    maxLength: 255
+                    type: string
+                  smtpHost:
+                    maxLength: 255
+                    type: string
+                  smtpPassSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  smtpPort:
+                    maximum: 65535
+                    minimum: 1
+                    type: integer
+                  smtpSecurity:
+                    enum:
+                    - starttls
+                    - tls
+                    - none
+                    type: string
+                  smtpUser:
+                    maxLength: 255
+                    type: string
+                  staffTo:
+                    maxLength: 1024
+                    type: string
+                  threadId:
+                    maxLength: 255
+                    type: string
+                  topic:
+                    maxLength: 64
+                    type: string
+                  urlSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  userKey:
+                    maxLength: 255
+                    type: string
+                  webhookAuth:
+                    enum:
+                    - sign
+                    - bearer
+                    - none
+                    type: string
+                required:
+                - name
+                - kind
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: alert-config
+  name: alertconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: AlertConfig
+    listKind: AlertConfigList
+    plural: alertconfigs
+    singular: alertconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  eachLimit:
+                    minimum: 0
+                    type: integer
+                  packAlerts:
+                    enum:
+                    - one
+                    - each
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: ask-config
+  name: askconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: AskConfig
+    listKind: AskConfigList
+    plural: askconfigs
+    singular: askconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  animeFourK:
+                    enum:
+                    - ""
+                    - "on"
+                    - "off"
+                    type: string
+                  animeFourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  animeFourKPickRules:
+                    maxLength: 255
+                    type: string
+                  animeLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  animePickRules:
+                    maxLength: 255
+                    type: string
+                  fourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  fourKPickRules:
+                    maxLength: 255
+                    type: string
+                  libraryFolder:
+                    maxLength: 4096
+                    type: string
+                  mediaFavourites:
+                    type: boolean
+                  moviesPerWeek:
+                    minimum: 0
+                    type: integer
+                  musicLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  musicPerWeek:
+                    minimum: 0
+                    type: integer
+                  musicPickRules:
+                    maxLength: 255
+                    type: string
+                  ownerAutoApprove:
+                    type: boolean
+                  ownerAutoApproveShows:
+                    type: boolean
+                  pickMany:
+                    type: boolean
+                  pickRules:
+                    maxLength: 255
+                    type: string
+                  plexFriends:
+                    type: boolean
+                  plexWatchlistAdd:
+                    type: boolean
+                  plexWatchlists:
+                    type: boolean
+                  plexWatchlistsEveryone:
+                    type: boolean
+                  searchOnApprove:
+                    type: boolean
+                  showAnimeFourK:
+                    enum:
+                    - ""
+                    - "on"
+                    - "off"
+                    type: string
+                  showAnimeFourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showAnimeFourKPickRules:
+                    maxLength: 255
+                    type: string
+                  showAnimeLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showAnimePickRules:
+                    maxLength: 255
+                    type: string
+                  showFourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showFourKPickRules:
+                    maxLength: 255
+                    type: string
+                  showLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showPickRules:
+                    maxLength: 255
+                    type: string
+                  showsPerWeek:
+                    minimum: 0
+                    type: integer
+                  skipOnServices:
+                    type: boolean
+                  streamingRegion:
+                    maxLength: 16
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: backup-config
+  name: backupconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: BackupConfig
+    listKind: BackupConfigList
+    plural: backupconfigs
+    singular: backupconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  preset:
+                    enum:
+                    - balanced
+                    - light
+                    - careful
+                    - "off"
+                    type: string
+                required:
+                - preset
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: default-track-config
+  name: defaulttrackconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: DefaultTrackConfig
+    listKind: DefaultTrackConfigList
+    plural: defaulttrackconfigs
+    singular: defaulttrackconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  audio:
+                    items:
+                      maxLength: 64
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                  enabled:
+                    type: boolean
+                  subtitles:
+                    items:
+                      maxLength: 64
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: downloader
+  name: downloaders.integration.holyarrs.kbridge.io
+spec:
+  group: integration.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Downloader
+    listKind: DownloaderList
+    plural: downloaders
+    singular: downloader
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowLocalNetwork:
+                    type: boolean
+                  category:
+                    maxLength: 255
+                    type: string
+                  kind:
+                    enum:
+                    - qbittorrent
+                    - sabnzbd
+                    - transmission
+                    - nzbget
+                    - deluge
+                    - rtorrent
+                    - aria2
+                    type: string
+                  name:
+                    maxLength: 80
+                    minLength: 1
+                    type: string
+                  pathMap:
+                    items:
+                      properties:
+                        ours:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        theirs:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                      required:
+                      - theirs
+                      - ours
+                      type: object
+                    maxItems: 32
+                    type: array
+                  priority:
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                  secretSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  tags:
+                    items:
+                      maxLength: 80
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-type: set
+                  url:
+                    maxLength: 2048
+                    pattern: ^https?://
+                    type: string
+                  username:
+                    maxLength: 255
+                    type: string
+                required:
+                - name
+                - kind
+                - url
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: downloader-config
+  name: downloaderconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: DownloaderConfig
+    listKind: DownloaderConfigList
+    plural: downloaderconfigs
+    singular: downloaderconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  autoDownloads:
+                    type: boolean
+                  crawlHours:
+                    minimum: 0
+                    type: integer
+                  crawlKbps:
+                    minimum: 0
+                    type: integer
+                  deadMetadataMinutes:
+                    minimum: 0
+                    type: integer
+                  downloadsAutoAdd:
+                    type: boolean
+                  downloadsAutoImport:
+                    type: boolean
+                  downloadsSabOutside:
+                    type: boolean
+                  failedNothingPasses:
+                    enum:
+                    - ask
+                    - wait
+                    type: string
+                  grabSpacingSeconds:
+                    minimum: 0
+                    type: integer
+                  packEpisodes:
+                    type: boolean
+                  preferKind:
+                    enum:
+                    - usenet
+                    - torrent
+                    - either
+                    type: string
+                  removeFailed:
+                    type: boolean
+                  removeInClient:
+                    enum:
+                    - remove
+                    - leave
+                    type: string
+                  removeRelease:
+                    enum:
+                    - search
+                    - block
+                    - keep
+                    type: string
+                  removeStalled:
+                    type: boolean
+                  replaceVanished:
+                    type: boolean
+                  stalledActHours:
+                    minimum: 0
+                    type: number
+                  stalledAfterHours:
+                    minimum: 0
+                    type: number
+                  tryNextDownloader:
+                    type: boolean
+                  waitOtherMinutes:
+                    minimum: 0
+                    type: integer
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: file-config
+  name: fileconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: FileConfig
+    listKind: FileConfigList
+    plural: fileconfigs
+    singular: fileconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  deleteAtOnce:
+                    type: boolean
+                  holdingDays:
+                    minimum: 0
+                    type: integer
+                  idFiles:
+                    enum:
+                    - "off"
+                    - plex
+                    - nfo
+                    - both
+                    type: string
+                  lookAgainDeletedEpisodes:
+                    type: boolean
+                  lookAgainDeletedMovies:
+                    type: boolean
+                  lookAgainDeletedTracks:
+                    type: boolean
+                  minFreeMb:
+                    minimum: 0
+                    type: integer
+                  skipFreeSpaceCheck:
+                    type: boolean
+                  unkeepDeletedEpisodes:
+                    type: boolean
+                  unkeepDeletedMovies:
+                    type: boolean
+                  unkeepDeletedTracks:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: followed-group
+  name: followedgroups.integration.holyarrs.kbridge.io
+spec:
+  group: integration.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: FollowedGroup
+    listKind: FollowedGroupList
+    plural: followedgroups
+    singular: followedgroup
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  autoDownload:
+                    type: boolean
+                  name:
+                    maxLength: 60
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: health-config
+  name: healthconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: HealthConfig
+    listKind: HealthConfigList
+    plural: healthconfigs
+    singular: healthconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  everyMinutes:
+                    minimum: 0
+                    type: integer
+                  flapGuard:
+                    minimum: 0
+                    type: integer
+                  fullWarnDays:
+                    minimum: 0
+                    type: integer
+                  lowSpaceMb:
+                    minimum: 0
+                    type: integer
+                  updateCheckEveryDays:
+                    minimum: 0
+                    type: integer
+                  updateCheckLocal:
+                    type: boolean
+                  updateCheckUrl:
+                    maxLength: 2048
+                    type: string
+                  updatePrerelease:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: import
+  name: imports.migrate.holyarrs.kbridge.io
+spec:
+  group: migrate.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Import
+    listKind: ImportList
+    plural: imports
+    singular: import
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowLocalNetwork:
+                    type: boolean
+                  apiKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  kind:
+                    enum:
+                    - radarr
+                    - sonarr
+                    type: string
+                  pathRules:
+                    items:
+                      properties:
+                        from:
+                          minLength: 1
+                          type: string
+                        to:
+                          minLength: 1
+                          type: string
+                      required:
+                      - from
+                      - to
+                      type: object
+                    maxItems: 100
+                    type: array
+                  skip:
+                    items:
+                      enum:
+                      - folders
+                      - pick_rules
+                      - sources
+                      - titles
+                      - never_add
+                      - outside_lists
+                      - collections
+                      - downloaders
+                      - turned_down
+                      - naming
+                      - subtitles
+                      - people
+                      - wishlist
+                      - alerts
+                      type: string
+                    maxItems: 14
+                    type: array
+                    x-kubernetes-list-type: set
+                  url:
+                    maxLength: 2048
+                    pattern: ^https?://[^/?#@]+(/[^?#]*[^/?#])?$
+                    type: string
+                required:
+                - kind
+                - url
+                type: object
+                x-kubernetes-validations:
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+                - message: url is immutable
+                  rule: has(oldSelf.url) == has(self.url) && (!has(self.url) || self.url
+                    == oldSelf.url)
+                - message: allowLocalNetwork is immutable
+                  rule: has(oldSelf.allowLocalNetwork) == has(self.allowLocalNetwork)
+                    && (!has(self.allowLocalNetwork) || self.allowLocalNetwork ==
+                    oldSelf.allowLocalNetwork)
+                - message: skip is immutable
+                  rule: has(oldSelf.skip) == has(self.skip) && (!has(self.skip) ||
+                    self.skip == oldSelf.skip)
+                - message: pathRules is immutable
+                  rule: has(oldSelf.pathRules) == has(self.pathRules) && (!has(self.pathRules)
+                    || self.pathRules == oldSelf.pathRules)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: import-folder-config
+  name: importfolderconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ImportFolderConfig
+    listKind: ImportFolderConfigList
+    plural: importfolderconfigs
+    singular: importfolderconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  extraFolders:
+                    items:
+                      maxLength: 4096
+                      minLength: 2
+                      pattern: ^/
+                      type: string
+                    maxItems: 32
+                    type: array
+                required:
+                - extraFolders
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: ip-check-config
+  name: ipcheckconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: IPCheckConfig
+    listKind: IPCheckConfigList
+    plural: ipcheckconfigs
+    singular: ipcheckconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  setting:
+                    enum:
+                    - show
+                    - warn
+                    - "off"
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: library-folder
+  name: libraryfolders.library.holyarrs.kbridge.io
+spec:
+  group: library.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: LibraryFolder
+    listKind: LibraryFolderList
+    plural: libraryfolders
+    singular: libraryfolder
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  defaultPickRules:
+                    maxLength: 255
+                    type: string
+                  kind:
+                    enum:
+                    - movie
+                    - show
+                    - music
+                    type: string
+                  label:
+                    maxLength: 255
+                    type: string
+                  lookOnly:
+                    type: boolean
+                  path:
+                    maxLength: 4096
+                    minLength: 1
+                    pattern: ^/
+                    type: string
+                required:
+                - path
+                - kind
+                type: object
+                x-kubernetes-validations:
+                - message: path is immutable
+                  rule: has(oldSelf.path) == has(self.path) && (!has(self.path) ||
+                    self.path == oldSelf.path)
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: media-server
+  name: mediaservers.integration.holyarrs.kbridge.io
+spec:
+  group: integration.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: MediaServer
+    listKind: MediaServerList
+    plural: mediaservers
+    singular: mediaserver
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowLocalNetwork:
+                    type: boolean
+                  enabled:
+                    type: boolean
+                  extraPathMappings:
+                    items:
+                      properties:
+                        pathFrom:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        pathTo:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                      required:
+                      - pathFrom
+                      - pathTo
+                      type: object
+                    maxItems: 32
+                    type: array
+                  kind:
+                    enum:
+                    - plex
+                    - jellyfin
+                    - emby
+                    - subsonic
+                    type: string
+                  name:
+                    maxLength: 80
+                    minLength: 1
+                    type: string
+                  onDelete:
+                    type: boolean
+                  onImport:
+                    type: boolean
+                  onRename:
+                    type: boolean
+                  pathFrom:
+                    maxLength: 4096
+                    type: string
+                  pathTo:
+                    maxLength: 4096
+                    type: string
+                  plainPassword:
+                    type: boolean
+                  tokenSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  url:
+                    maxLength: 2048
+                    pattern: ^https?://
+                    type: string
+                  username:
+                    maxLength: 255
+                    type: string
+                  webUrl:
+                    maxLength: 2048
+                    type: string
+                required:
+                - name
+                - kind
+                - url
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: metadata-config
+  name: metadataconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: MetadataConfig
+    listKind: MetadataConfigList
+    plural: metadataconfigs
+    singular: metadataconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  extras:
+                    items:
+                      enum:
+                      - streaming
+                      - charts
+                      - wiki
+                      - anime
+                      type: string
+                    maxItems: 4
+                    type: array
+                  fanartKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  mdblistKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  mode:
+                    enum:
+                    - full
+                    - own
+                    - "off"
+                    type: string
+                  omdbKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  simklKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  tmdbTokenSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  traktKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  traktSecretSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  traktTokenSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  tvdbKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  tvdbPinSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: music-config
+  name: musicconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: MusicConfig
+    listKind: MusicConfigList
+    plural: musicconfigs
+    singular: musicconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  albumChoice:
+                    enum:
+                    - all
+                    - future
+                    - missing
+                    - latest
+                    - first
+                    - none
+                    type: string
+                  albumTypes:
+                    items:
+                      enum:
+                      - album
+                      - ep
+                      - single
+                      - broadcast
+                      - other
+                      type: string
+                    maxItems: 64
+                    type: array
+                  cacheHours:
+                    minimum: 0
+                    type: integer
+                  musicbrainzAllowLocalNetwork:
+                    type: boolean
+                  musicbrainzUrl:
+                    maxLength: 2048
+                    type: string
+                  newAlbums:
+                    enum:
+                    - all
+                    - new
+                    - none
+                    type: string
+                  pressingRule:
+                    enum:
+                    - common
+                    - most_tracks
+                    - earliest
+                    type: string
+                  releaseStatuses:
+                    items:
+                      enum:
+                      - official
+                      - promotion
+                      - bootleg
+                      - pseudo-release
+                      type: string
+                    maxItems: 64
+                    type: array
+                  secondaryTypes:
+                    items:
+                      enum:
+                      - studio
+                      - compilation
+                      - soundtrack
+                      - spokenword
+                      - interview
+                      - audiobook
+                      - audio drama
+                      - live
+                      - remix
+                      - dj-mix
+                      - mixtape/street
+                      - demo
+                      - field recording
+                      type: string
+                    maxItems: 64
+                    type: array
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: naming-config
+  name: namingconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: NamingConfig
+    listKind: NamingConfigList
+    plural: namingconfigs
+    singular: namingconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  absoluteDigits:
+                    minimum: 0
+                    type: integer
+                  adoptScanLimit:
+                    minimum: 0
+                    type: integer
+                  airDateStyle:
+                    enum:
+                    - dash
+                    - dot
+                    - space
+                    type: string
+                  albumFolderPattern:
+                    maxLength: 255
+                    type: string
+                  animePattern:
+                    maxLength: 255
+                    type: string
+                  artistFolderPattern:
+                    maxLength: 255
+                    type: string
+                  colon:
+                    enum:
+                    - smart
+                    - dash
+                    - space_dash
+                    - space_dash_space
+                    - remove
+                    type: string
+                  dailyPattern:
+                    maxLength: 255
+                    type: string
+                  discFolderPattern:
+                    maxLength: 255
+                    type: string
+                  discFolders:
+                    type: boolean
+                  episodePattern:
+                    maxLength: 255
+                    type: string
+                  filePattern:
+                    maxLength: 255
+                    type: string
+                  folderPattern:
+                    maxLength: 255
+                    type: string
+                  groupByGenre:
+                    type: boolean
+                  groupByLetter:
+                    type: boolean
+                  illegal:
+                    enum:
+                    - replace
+                    - remove
+                    type: string
+                  letterKeepArticles:
+                    type: boolean
+                  multiDiscTrackPattern:
+                    maxLength: 255
+                    type: string
+                  multiEpisodeStyle:
+                    enum:
+                    - range
+                    - short_range
+                    - each
+                    - each_dash
+                    type: string
+                  musicAdoptScanLimit:
+                    minimum: 0
+                    type: integer
+                  musicColon:
+                    enum:
+                    - smart
+                    - dash
+                    - space_dash
+                    - space_dash_space
+                    - remove
+                    type: string
+                  musicIllegal:
+                    enum:
+                    - replace
+                    - remove
+                    type: string
+                  musicReadTags:
+                    type: boolean
+                  musicRenameOnImport:
+                    type: boolean
+                  renameOnImport:
+                    type: boolean
+                  seasonFolderPattern:
+                    maxLength: 255
+                    type: string
+                  seasonFolders:
+                    type: boolean
+                  showColon:
+                    enum:
+                    - smart
+                    - dash
+                    - space_dash
+                    - space_dash_space
+                    - remove
+                    type: string
+                  showFolderPattern:
+                    maxLength: 255
+                    type: string
+                  showGroupByLetter:
+                    type: boolean
+                  showIllegal:
+                    enum:
+                    - replace
+                    - remove
+                    type: string
+                  showRenameOnImport:
+                    type: boolean
+                  specialsFolder:
+                    maxLength: 255
+                    type: string
+                  titleLanguage:
+                    maxLength: 255
+                    type: string
+                  trackPattern:
+                    maxLength: 255
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: old-app-api-config
+  name: oldappapiconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: OldAppAPIConfig
+    listKind: OldAppAPIConfigList
+    plural: oldappapiconfigs
+    singular: oldappapiconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  deleteFiles:
+                    type: boolean
+                  enabled:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: outside-list
+  name: outsidelists.integration.holyarrs.kbridge.io
+spec:
+  group: integration.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: OutsideList
+    listKind: OutsideListList
+    plural: outsidelists
+    singular: outsidelist
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  enabled:
+                    type: boolean
+                  keepUpToDate:
+                    type: boolean
+                  kind:
+                    enum:
+                    - tmdb_list
+                    - trakt_list
+                    - mdblist_list
+                    type: string
+                  libraryFolder:
+                    maxLength: 4096
+                    type: string
+                  makeRequests:
+                    type: boolean
+                  name:
+                    maxLength: 80
+                    minLength: 1
+                    type: string
+                  pickRules:
+                    maxLength: 255
+                    type: string
+                  ref:
+                    maxLength: 255
+                    minLength: 1
+                    type: string
+                  releaseGate:
+                    enum:
+                    - ""
+                    - announced
+                    - in_cinemas
+                    - released
+                    type: string
+                  searchOnAdd:
+                    type: boolean
+                  syncEveryHours:
+                    maximum: 720
+                    minimum: 1
+                    type: integer
+                required:
+                - name
+                - kind
+                - ref
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: own-trait
+  name: owntraits.profile.holyarrs.kbridge.io
+spec:
+  group: profile.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: OwnTrait
+    listKind: OwnTraitList
+    plural: owntraits
+    singular: owntrait
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  match:
+                    enum:
+                    - name
+                    - group
+                    - size
+                    type: string
+                  name:
+                    maxLength: 60
+                    minLength: 1
+                    type: string
+                  terms:
+                    items:
+                      maxLength: 255
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                required:
+                - name
+                - match
+                - terms
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: pick-rules
+  name: pickrulesets.profile.holyarrs.kbridge.io
+spec:
+  group: profile.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: PickRuleSet
+    listKind: PickRuleSetList
+    plural: pickrulesets
+    singular: pickruleset
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  body:
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  kinds:
+                    items:
+                      enum:
+                      - movie
+                      - show
+                      - music
+                      type: string
+                    maxItems: 3
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  name:
+                    maxLength: 200
+                    minLength: 1
+                    type: string
+                  trash:
+                    properties:
+                      app:
+                        enum:
+                        - radarr
+                        - sonarr
+                        type: string
+                      profileId:
+                        pattern: ^[0-9a-f]{32}$
+                        type: string
+                    required:
+                    - app
+                    - profileId
+                    type: object
+                required:
+                - name
+                - kinds
+                - body
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: plex-artwork-config
+  name: plexartworkconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: PlexArtworkConfig
+    listKind: PlexArtworkConfigList
+    plural: plexartworkconfigs
+    singular: plexartworkconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  mode:
+                    enum:
+                    - "off"
+                    - from_plex
+                    - to_plex
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: plex-label-config
+  name: plexlabelconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: PlexLabelConfig
+    listKind: PlexLabelConfigList
+    plural: plexlabelconfigs
+    singular: plexlabelconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  askers:
+                    type: boolean
+                  enabled:
+                    type: boolean
+                  label:
+                    maxLength: 2048
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: proxy-config
+  name: proxyconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ProxyConfig
+    listKind: ProxyConfigList
+    plural: proxyconfigs
+    singular: proxyconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  bypass:
+                    maxLength: 2048
+                    type: string
+                  bypassLocal:
+                    type: boolean
+                  host:
+                    maxLength: 255
+                    type: string
+                  passwordSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  port:
+                    maximum: 65535
+                    minimum: 0
+                    type: integer
+                  type:
+                    enum:
+                    - ""
+                    - http
+                    - https
+                    - socks5
+                    type: string
+                  username:
+                    maxLength: 255
+                    type: string
+                required:
+                - type
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: release-gate-config
+  name: releasegateconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ReleaseGateConfig
+    listKind: ReleaseGateConfigList
+    plural: releasegateconfigs
+    singular: releasegateconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  bulkSearchRespectsGate:
+                    type: boolean
+                  gateDelayDays:
+                    minimum: 0
+                    type: integer
+                  releaseGate:
+                    enum:
+                    - announced
+                    - in_cinemas
+                    - released
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: schedule
+  name: schedules.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Schedule
+    listKind: ScheduleList
+    plural: schedules
+    singular: schedule
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  enabled:
+                    type: boolean
+                  everySeconds:
+                    minimum: 60
+                    type: integer
+                  kind:
+                    pattern: ^[a-z][a-z0-9_]{0,63}$
+                    type: string
+                required:
+                - kind
+                type: object
+                x-kubernetes-validations:
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: search-config
+  name: searchconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SearchConfig
+    listKind: SearchConfigList
+    plural: searchconfigs
+    singular: searchconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  albumExtraFiles:
+                    minimum: 0
+                    type: integer
+                  albumTrackTolerance:
+                    minimum: 0
+                    type: integer
+                  artistSearchCap:
+                    minimum: 0
+                    type: integer
+                  earlyReleaseGraceHours:
+                    minimum: 0
+                    type: integer
+                  episodeDefaultMinutes:
+                    minimum: 0
+                    type: integer
+                  feedCheckMinutes:
+                    minimum: 0
+                    type: integer
+                  holdUnknownReleases:
+                    type: boolean
+                  importMinTrackKb:
+                    minimum: 0
+                    type: integer
+                  importMinVideoMb:
+                    minimum: 0
+                    type: integer
+                  importSizeFloors:
+                    type: boolean
+                  maximumSizeMb:
+                    minimum: 0
+                    type: integer
+                  minimumAgeMinutes:
+                    minimum: 0
+                    type: integer
+                  missingSearchBetter:
+                    type: boolean
+                  missingSearchCount:
+                    minimum: 0
+                    type: integer
+                  missingSearchMusic:
+                    type: boolean
+                  missingSearchShows:
+                    type: boolean
+                  multiSeasonPacks:
+                    type: boolean
+                  musicDiscographyPacks:
+                    type: boolean
+                  nameShowsAudio:
+                    type: boolean
+                  refuseEarlyReleases:
+                    type: boolean
+                  refuseTinyReleases:
+                    type: boolean
+                  retentionDays:
+                    minimum: 0
+                    type: integer
+                  seasonPackPrefer:
+                    enum:
+                    - rank
+                    - always
+                    type: string
+                  seasonPackUpgrade:
+                    enum:
+                    - all
+                    - any
+                    type: string
+                  tryNextDownloader:
+                    type: boolean
+                  turnDownWrongAudio:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: show-config
+  name: showconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ShowConfig
+    listKind: ShowConfigList
+    plural: showconfigs
+    singular: showconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  detailsSource:
+                    enum:
+                    - tmdb
+                    - tvmaze
+                    - tvdb
+                    type: string
+                  episodeOrder:
+                    enum:
+                    - aired
+                    - daily
+                    - absolute
+                    type: string
+                  episodeWaitMinutes:
+                    minimum: 0
+                    type: integer
+                  keepSpecials:
+                    type: boolean
+                  newSeasons:
+                    enum:
+                    - all
+                    - none
+                    type: string
+                  seasonChoice:
+                    enum:
+                    - all
+                    - future
+                    - latest
+                    - pilot
+                    - none
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: side-file-config
+  name: sidefileconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SideFileConfig
+    listKind: SideFileConfigList
+    plural: sidefileconfigs
+    singular: sidefileconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  "on":
+                    type: boolean
+                  types:
+                    items:
+                      maxLength: 64
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: sign-in-config
+  name: signinconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SignInConfig
+    listKind: SignInConfigList
+    plural: signinconfigs
+    singular: signinconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  emby:
+                    properties:
+                      allow:
+                        maxLength: 4096
+                        type: string
+                      join:
+                        enum:
+                        - nobody
+                        - list
+                        - everyone
+                        type: string
+                      "on":
+                        type: boolean
+                    type: object
+                  jellyfin:
+                    properties:
+                      allow:
+                        maxLength: 4096
+                        type: string
+                      join:
+                        enum:
+                        - nobody
+                        - list
+                        - everyone
+                        type: string
+                      "on":
+                        type: boolean
+                    type: object
+                  minPasswordLength:
+                    maximum: 64
+                    minimum: 4
+                    type: integer
+                  ownerResetLink:
+                    type: boolean
+                  plex:
+                    properties:
+                      allow:
+                        maxLength: 4096
+                        type: string
+                      join:
+                        enum:
+                        - nobody
+                        - list
+                        - everyone
+                        type: string
+                      "on":
+                        type: boolean
+                    type: object
+                  requireTwoFactorAdmins:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: source
+  name: sources.integration.holyarrs.kbridge.io
+spec:
+  group: integration.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Source
+    listKind: SourceList
+    plural: sources
+    singular: source
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowLocalNetwork:
+                    type: boolean
+                  apiKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  format:
+                    enum:
+                    - torznab
+                    - newznab
+                    - rss
+                    - site
+                    type: string
+                  kinds:
+                    items:
+                      enum:
+                      - movie
+                      - tv
+                      - music
+                      type: string
+                    maxItems: 3
+                    type: array
+                    x-kubernetes-list-type: set
+                  minSeeders:
+                    minimum: 0
+                    type: integer
+                  multiLanguages:
+                    items:
+                      maxLength: 80
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-type: set
+                  name:
+                    maxLength: 80
+                    minLength: 1
+                    type: string
+                  noLanguageLanguages:
+                    items:
+                      maxLength: 80
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-type: set
+                  priority:
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                  protocol:
+                    enum:
+                    - torrent
+                    - usenet
+                    type: string
+                  proxy:
+                    maxLength: 255
+                    type: string
+                  proxyAllowLocalNetwork:
+                    type: boolean
+                  proxyPasswordSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  site:
+                    maxLength: 255
+                    type: string
+                  tags:
+                    items:
+                      maxLength: 80
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-type: set
+                  url:
+                    maxLength: 2048
+                    pattern: ^https?://
+                    type: string
+                required:
+                - name
+                - format
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: storage-group
+  name: storagegroups.library.holyarrs.kbridge.io
+spec:
+  group: library.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: StorageGroup
+    listKind: StorageGroupList
+    plural: storagegroups
+    singular: storagegroup
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  enabled:
+                    type: boolean
+                  libraryFolders:
+                    items:
+                      maxLength: 4096
+                      minLength: 1
+                      pattern: ^/
+                      type: string
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                  minFreeSpace:
+                    minimum: 0
+                    type: integer
+                  name:
+                    maxLength: 60
+                    minLength: 1
+                    type: string
+                  priority:
+                    maximum: 1000
+                    minimum: 1
+                    type: integer
+                  strategy:
+                    enum:
+                    - most_free
+                    - most_free_percent
+                    - round_robin
+                    - manual
+                    type: string
+                required:
+                - name
+                - libraryFolders
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: storage-group-config
+  name: storagegroupconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: StorageGroupConfig
+    listKind: StorageGroupConfigList
+    plural: storagegroupconfigs
+    singular: storagegroupconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  "on":
+                    type: boolean
+                required:
+                - "on"
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: subtitle-config
+  name: subtitleconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SubtitleConfig
+    listKind: SubtitleConfigList
+    plural: subtitleconfigs
+    singular: subtitleconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  adaptive:
+                    type: boolean
+                  batch:
+                    minimum: 0
+                    type: integer
+                  better:
+                    type: boolean
+                  betterDays:
+                    minimum: 0
+                    type: integer
+                  betterHours:
+                    minimum: 0
+                    type: integer
+                  hiSuffix:
+                    enum:
+                    - hi
+                    - cc
+                    - sdh
+                    type: string
+                  ignorePictureTracks:
+                    type: boolean
+                  languages:
+                    items:
+                      maxLength: 64
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                  passMarkEpisode:
+                    minimum: 0
+                    type: integer
+                  passMarkMovie:
+                    minimum: 0
+                    type: integer
+                  searchHours:
+                    minimum: 0
+                    type: integer
+                  searchMovies:
+                    type: boolean
+                  searchShows:
+                    type: boolean
+                  syncFromFps:
+                    minimum: 0
+                    type: number
+                  syncStepMs:
+                    minimum: 0
+                    type: integer
+                  syncToFps:
+                    minimum: 0
+                    type: number
+                  useBuiltIn:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: subtitle-site
+  name: subtitlesites.integration.holyarrs.kbridge.io
+spec:
+  group: integration.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SubtitleSite
+    listKind: SubtitleSiteList
+    plural: subtitlesites
+    singular: subtitlesite
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  allowLocalNetwork:
+                    type: boolean
+                  apiKeySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  enabled:
+                    type: boolean
+                  kind:
+                    enum:
+                    - opensubtitles
+                    - subdl
+                    - titlovi
+                    - podnapisi
+                    - gestdown
+                    - addic7ed
+                    - yifysubtitles
+                    - tvsubtitles
+                    - soustitreseu
+                    - supersubtitles
+                    - bsplayer
+                    - napiprojekt
+                    - napisy24
+                    - assrt
+                    - plugin
+                    type: string
+                  machineMade:
+                    type: boolean
+                  name:
+                    maxLength: 80
+                    minLength: 1
+                    type: string
+                  passwordSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  priority:
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                  url:
+                    maxLength: 2048
+                    type: string
+                  username:
+                    maxLength: 255
+                    type: string
+                required:
+                - name
+                - kind
+                type: object
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: has(oldSelf.name) == has(self.name) && (!has(self.name) ||
+                    self.name == oldSelf.name)
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: subtitle-translator-config
+  name: subtitletranslatorconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: SubtitleTranslatorConfig
+    listKind: SubtitleTranslatorConfigList
+    plural: subtitletranslatorconfigs
+    singular: subtitletranslatorconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  builtInAuto:
+                    type: boolean
+                  keySecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                  kind:
+                    enum:
+                    - ""
+                    - openai
+                    - lingarr
+                    type: string
+                  model:
+                    maxLength: 255
+                    type: string
+                  url:
+                    maxLength: 2048
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: theme-config
+  name: themeconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ThemeConfig
+    listKind: ThemeConfigList
+    plural: themeconfigs
+    singular: themeconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  accent:
+                    pattern: ^(#[0-9a-fA-F]{6})?$
+                    type: string
+                  colourBlind:
+                    type: boolean
+                  id:
+                    maxLength: 2048
+                    type: string
+                  mode:
+                    enum:
+                    - light
+                    - dark
+                    - system
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: title-default-config
+  name: titledefaultconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: TitleDefaultConfig
+    listKind: TitleDefaultConfigList
+    plural: titledefaultconfigs
+    singular: titledefaultconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  movie:
+                    properties:
+                      fourK:
+                        type: boolean
+                      fourKLibraryFolder:
+                        maxLength: 4096
+                        type: string
+                      fourKPickRules:
+                        maxLength: 255
+                        type: string
+                      keepUpToDate:
+                        type: boolean
+                      libraryFolder:
+                        maxLength: 4096
+                        type: string
+                      pickRules:
+                        maxLength: 255
+                        type: string
+                      searchOnAdd:
+                        type: boolean
+                    type: object
+                  show:
+                    properties:
+                      fourK:
+                        type: boolean
+                      fourKLibraryFolder:
+                        maxLength: 4096
+                        type: string
+                      fourKPickRules:
+                        maxLength: 255
+                        type: string
+                      keepUpToDate:
+                        type: boolean
+                      libraryFolder:
+                        maxLength: 4096
+                        type: string
+                      pickRules:
+                        maxLength: 255
+                        type: string
+                      searchOnAdd:
+                        type: boolean
+                    type: object
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: trailer-config
+  name: trailerconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: TrailerConfig
+    listKind: TrailerConfigList
+    plural: trailerconfigs
+    singular: trailerconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  language:
+                    pattern: ^([a-z]{2})?$
+                    type: string
+                  movies:
+                    type: boolean
+                  quality:
+                    enum:
+                    - 720
+                    - 1080
+                    - 2160
+                    type: integer
+                  shows:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: ui-config
+  name: uiconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: UIConfig
+    listKind: UIConfigList
+    plural: uiconfigs
+    singular: uiconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  artworkCacheGb:
+                    enum:
+                    - 1
+                    - 2
+                    - 5
+                    - 10
+                    - 20
+                    type: integer
+                  autoplayTrailers:
+                    type: boolean
+                  countInstall:
+                    type: boolean
+                  discreetSignin:
+                    type: boolean
+                  historyOtherDays:
+                    minimum: 0
+                    type: integer
+                  historyRoutineDays:
+                    minimum: 0
+                    type: integer
+                  logLevel:
+                    enum:
+                    - error
+                    - warn
+                    - info
+                    - verbose
+                    type: string
+                  signinLibraryArt:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: watch-history-config
+  name: watchhistoryconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: WatchHistoryConfig
+    listKind: WatchHistoryConfigList
+    plural: watchhistoryconfigs
+    singular: watchhistoryconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  enabled:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: wetrakr-config
+  name: wetrakrconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: WeTrakrConfig
+    listKind: WeTrakrConfigList
+    plural: wetrakrconfigs
+    singular: wetrakrconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  clientId:
+                    maxLength: 255
+                    type: string
+                  clientSecretSecretRef:
+                    description: 'Secret key whose value kbridge sends to the API.
+                      The Secret must carry the annotation kbridge.io/allow-export:
+                      "true".'
+                    properties:
+                      key:
+                        description: Key of the value in the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret, in the namespace of this
+                          resource.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - key
+                    type: object
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: home-assistant
     kbridge.io/resource: automation
   name: automations.automation.homeassistant.kbridge.io
@@ -9421,6 +14579,156 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - config.holyarrs.kbridge.io
+  resources:
+  - alertconfigs
+  - askconfigs
+  - backupconfigs
+  - defaulttrackconfigs
+  - downloaderconfigs
+  - fileconfigs
+  - healthconfigs
+  - importfolderconfigs
+  - ipcheckconfigs
+  - metadataconfigs
+  - musicconfigs
+  - namingconfigs
+  - oldappapiconfigs
+  - plexartworkconfigs
+  - plexlabelconfigs
+  - proxyconfigs
+  - releasegateconfigs
+  - schedules
+  - searchconfigs
+  - showconfigs
+  - sidefileconfigs
+  - signinconfigs
+  - storagegroupconfigs
+  - subtitleconfigs
+  - subtitletranslatorconfigs
+  - themeconfigs
+  - titledefaultconfigs
+  - trailerconfigs
+  - uiconfigs
+  - watchhistoryconfigs
+  - wetrakrconfigs
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - config.holyarrs.kbridge.io
+  resources:
+  - alertconfigs/status
+  - askconfigs/status
+  - backupconfigs/status
+  - defaulttrackconfigs/status
+  - downloaderconfigs/status
+  - fileconfigs/status
+  - healthconfigs/status
+  - importfolderconfigs/status
+  - ipcheckconfigs/status
+  - metadataconfigs/status
+  - musicconfigs/status
+  - namingconfigs/status
+  - oldappapiconfigs/status
+  - plexartworkconfigs/status
+  - plexlabelconfigs/status
+  - proxyconfigs/status
+  - releasegateconfigs/status
+  - schedules/status
+  - searchconfigs/status
+  - showconfigs/status
+  - sidefileconfigs/status
+  - signinconfigs/status
+  - storagegroupconfigs/status
+  - subtitleconfigs/status
+  - subtitletranslatorconfigs/status
+  - themeconfigs/status
+  - titledefaultconfigs/status
+  - trailerconfigs/status
+  - uiconfigs/status
+  - watchhistoryconfigs/status
+  - wetrakrconfigs/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - config.holyarrs.kbridge.io
+  resources:
+  - alertconfigs/finalizers
+  - askconfigs/finalizers
+  - backupconfigs/finalizers
+  - defaulttrackconfigs/finalizers
+  - downloaderconfigs/finalizers
+  - fileconfigs/finalizers
+  - healthconfigs/finalizers
+  - importfolderconfigs/finalizers
+  - ipcheckconfigs/finalizers
+  - metadataconfigs/finalizers
+  - musicconfigs/finalizers
+  - namingconfigs/finalizers
+  - oldappapiconfigs/finalizers
+  - plexartworkconfigs/finalizers
+  - plexlabelconfigs/finalizers
+  - proxyconfigs/finalizers
+  - releasegateconfigs/finalizers
+  - schedules/finalizers
+  - searchconfigs/finalizers
+  - showconfigs/finalizers
+  - sidefileconfigs/finalizers
+  - signinconfigs/finalizers
+  - storagegroupconfigs/finalizers
+  - subtitleconfigs/finalizers
+  - subtitletranslatorconfigs/finalizers
+  - themeconfigs/finalizers
+  - titledefaultconfigs/finalizers
+  - trailerconfigs/finalizers
+  - uiconfigs/finalizers
+  - watchhistoryconfigs/finalizers
+  - wetrakrconfigs/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - config.holyarrs.kbridge.io
+  resources:
+  - alertconfigs
+  - askconfigs
+  - backupconfigs
+  - defaulttrackconfigs
+  - downloaderconfigs
+  - fileconfigs
+  - healthconfigs
+  - importfolderconfigs
+  - ipcheckconfigs
+  - metadataconfigs
+  - musicconfigs
+  - namingconfigs
+  - oldappapiconfigs
+  - plexartworkconfigs
+  - plexlabelconfigs
+  - proxyconfigs
+  - releasegateconfigs
+  - schedules
+  - searchconfigs
+  - showconfigs
+  - sidefileconfigs
+  - signinconfigs
+  - storagegroupconfigs
+  - subtitleconfigs
+  - subtitletranslatorconfigs
+  - themeconfigs
+  - titledefaultconfigs
+  - trailerconfigs
+  - uiconfigs
+  - watchhistoryconfigs
+  - wetrakrconfigs
+  verbs:
+  - create
+- apiGroups:
   - config.radarr.kbridge.io
   resources:
   - downloadclientconfigs
@@ -9671,6 +14979,60 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - integration.holyarrs.kbridge.io
+  resources:
+  - alerts
+  - downloaders
+  - followedgroups
+  - mediaservers
+  - outsidelists
+  - sources
+  - subtitlesites
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - integration.holyarrs.kbridge.io
+  resources:
+  - alerts/status
+  - downloaders/status
+  - followedgroups/status
+  - mediaservers/status
+  - outsidelists/status
+  - sources/status
+  - subtitlesites/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - integration.holyarrs.kbridge.io
+  resources:
+  - alerts/finalizers
+  - downloaders/finalizers
+  - followedgroups/finalizers
+  - mediaservers/finalizers
+  - outsidelists/finalizers
+  - sources/finalizers
+  - subtitlesites/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - integration.holyarrs.kbridge.io
+  resources:
+  - alerts
+  - downloaders
+  - followedgroups
+  - mediaservers
+  - outsidelists
+  - sources
+  - subtitlesites
+  verbs:
+  - create
+- apiGroups:
   - integration.radarr.kbridge.io
   resources:
   - autotaggings
@@ -9784,6 +15146,40 @@ rules:
   - metadatas
   - notifications
   - remotepathmappings
+  verbs:
+  - create
+- apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders
+  - storagegroups
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders/status
+  - storagegroups/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders/finalizers
+  - storagegroups/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - library.holyarrs.kbridge.io
+  resources:
+  - libraryfolders
+  - storagegroups
   verbs:
   - create
 - apiGroups:
@@ -9851,6 +15247,30 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - migrate.holyarrs.kbridge.io
+  resources:
+  - imports
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - migrate.holyarrs.kbridge.io
+  resources:
+  - imports/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - migrate.holyarrs.kbridge.io
+  resources:
+  - imports/finalizers
+  verbs:
+  - update
+- apiGroups:
   - nat.unifi.kbridge.io
   resources:
   - portforwards
@@ -9908,6 +15328,40 @@ rules:
   - network.unifi.kbridge.io
   resources:
   - networks
+  verbs:
+  - create
+- apiGroups:
+  - profile.holyarrs.kbridge.io
+  resources:
+  - owntraits
+  - pickrulesets
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - profile.holyarrs.kbridge.io
+  resources:
+  - owntraits/status
+  - pickrulesets/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - profile.holyarrs.kbridge.io
+  resources:
+  - owntraits/finalizers
+  - pickrulesets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - profile.holyarrs.kbridge.io
+  resources:
+  - owntraits
+  - pickrulesets
   verbs:
   - create
 - apiGroups:
@@ -10221,6 +15675,49 @@ rules:
   - buckets.r2.cloudflare.kbridge.io
   - storesecrets.secretsstore.cloudflare.kbridge.io
   - directories.content.github.kbridge.io
+  - alerts.integration.holyarrs.kbridge.io
+  - alertconfigs.config.holyarrs.kbridge.io
+  - askconfigs.config.holyarrs.kbridge.io
+  - backupconfigs.config.holyarrs.kbridge.io
+  - defaulttrackconfigs.config.holyarrs.kbridge.io
+  - downloaders.integration.holyarrs.kbridge.io
+  - downloaderconfigs.config.holyarrs.kbridge.io
+  - fileconfigs.config.holyarrs.kbridge.io
+  - followedgroups.integration.holyarrs.kbridge.io
+  - healthconfigs.config.holyarrs.kbridge.io
+  - imports.migrate.holyarrs.kbridge.io
+  - importfolderconfigs.config.holyarrs.kbridge.io
+  - ipcheckconfigs.config.holyarrs.kbridge.io
+  - libraryfolders.library.holyarrs.kbridge.io
+  - mediaservers.integration.holyarrs.kbridge.io
+  - metadataconfigs.config.holyarrs.kbridge.io
+  - musicconfigs.config.holyarrs.kbridge.io
+  - namingconfigs.config.holyarrs.kbridge.io
+  - oldappapiconfigs.config.holyarrs.kbridge.io
+  - outsidelists.integration.holyarrs.kbridge.io
+  - owntraits.profile.holyarrs.kbridge.io
+  - pickrulesets.profile.holyarrs.kbridge.io
+  - plexartworkconfigs.config.holyarrs.kbridge.io
+  - plexlabelconfigs.config.holyarrs.kbridge.io
+  - proxyconfigs.config.holyarrs.kbridge.io
+  - releasegateconfigs.config.holyarrs.kbridge.io
+  - schedules.config.holyarrs.kbridge.io
+  - searchconfigs.config.holyarrs.kbridge.io
+  - showconfigs.config.holyarrs.kbridge.io
+  - sidefileconfigs.config.holyarrs.kbridge.io
+  - signinconfigs.config.holyarrs.kbridge.io
+  - sources.integration.holyarrs.kbridge.io
+  - storagegroups.library.holyarrs.kbridge.io
+  - storagegroupconfigs.config.holyarrs.kbridge.io
+  - subtitleconfigs.config.holyarrs.kbridge.io
+  - subtitlesites.integration.holyarrs.kbridge.io
+  - subtitletranslatorconfigs.config.holyarrs.kbridge.io
+  - themeconfigs.config.holyarrs.kbridge.io
+  - titledefaultconfigs.config.holyarrs.kbridge.io
+  - trailerconfigs.config.holyarrs.kbridge.io
+  - uiconfigs.config.holyarrs.kbridge.io
+  - watchhistoryconfigs.config.holyarrs.kbridge.io
+  - wetrakrconfigs.config.holyarrs.kbridge.io
   - automations.automation.homeassistant.kbridge.io
   - scenes.automation.homeassistant.kbridge.io
   - scripts.automation.homeassistant.kbridge.io

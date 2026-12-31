@@ -1,0 +1,51 @@
+# Each import runs once: HolyArrs reads the old app and adds its titles with the folder they are in, without
+# moving a file. The groups left out are those that the other files manage.
+apiVersion: migrate.holyarrs.kbridge.io/v1alpha1
+kind: Import
+metadata:
+  name: radarr
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    kind: radarr
+    url: http://radarr.media.svc.cluster.local:7878
+    allowLocalNetwork: true
+    apiKeySecretRef:
+      name: media-keys
+      key: radarr-api-key
+    skip:
+      - pick_rules
+      - sources
+      - downloaders
+      - naming
+      - alerts
+      - outside_lists
+      - subtitles
+      - people
+      - wishlist
+---
+apiVersion: migrate.holyarrs.kbridge.io/v1alpha1
+kind: Import
+metadata:
+  name: sonarr
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    kind: sonarr
+    url: http://sonarr.media.svc.cluster.local:8989
+    allowLocalNetwork: true
+    apiKeySecretRef:
+      name: media-keys
+      key: sonarr-api-key
+    skip:
+      - pick_rules
+      - sources
+      - downloaders
+      - naming
+      - alerts
+      - outside_lists
+      - subtitles
+      - people
+      - wishlist

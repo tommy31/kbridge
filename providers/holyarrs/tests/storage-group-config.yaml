@@ -1,0 +1,70 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: storage-group-config
+spec:
+  resource: holyarrs/storage-group-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the switch
+      operation: create
+      spec: {"on": true}
+      calls:
+        - expect: {method: PUT, path: /api/v1/storage-groups, body: {"on": true}}
+          respond: {status: 200, body: &on {"on": true, "storage_groups": [], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+      want: {id: storage-groups}
+
+    - name: sync of a new resource takes the switch over
+      operation: sync
+      spec: {"on": true}
+      calls:
+        - expect: {method: PUT, path: /api/v1/storage-groups, body: {"on": true}}
+          respond: {status: 200, body: *on}
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: *on}
+      want: {id: storage-groups}
+
+    - name: read gives the switch only
+      operation: read
+      id: storage-groups
+      spec: {"on": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: &off {"on": false, "storage_groups": [], "strategies": ["most_free", "most_free_percent", "round_robin", "manual"]}}
+      want:
+        observed: {"on": false}
+
+    - name: sync turns the storage groups on
+      operation: sync
+      id: storage-groups
+      spec: {"on": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: *off}
+        - expect: {method: PUT, path: /api/v1/storage-groups, body: {"on": true}}
+          respond: {status: 200, body: *on}
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: *on}
+      want: {changed: ["on"]}
+
+    - name: delete leaves the switch as it is
+      operation: delete
+      id: storage-groups
+      spec: {"on": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: *on}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: *off}
+        - expect: {method: GET, path: /api/v1/storage-groups}
+          respond: {status: 200, body: *off}
+      want:
+        discovered:
+          - id: storage-groups
+            name: storage-groups
+            forProvider: {"on": false}

@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: naming-config
+spec:
+  resource: holyarrs/naming-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends those of the spec
+      operation: create
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: &current {"example": "Dune - Part Two (2024) 1080p BluRay.mkv", "example_folder": "Dune - Part Two (2024)", "naming": {"absolute_digits": 3, "adopt_scan_limit": 5000, "air_date_style": "dash", "album_folder_pattern": "{album} ({year})", "anime_pattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "artist_folder_pattern": "{artist}", "colon": "smart", "daily_pattern": "{title} - {air_date} - {episode_title} {quality}", "disc_folder_pattern": "Disc {disc}", "disc_folders": false, "episode_pattern": "{title} - {episode} - {episode_title} {quality}", "file_pattern": "{title} ({year}) {quality}", "folder_pattern": "{title} ({year})", "group_by_genre": false, "group_by_letter": false, "illegal": "replace", "letter_keep_articles": false, "multi_disc_track_pattern": "{disc}-{track} - {track_title}", "multi_episode_style": "range", "music_adopt_scan_limit": 50, "music_colon": "smart", "music_illegal": "replace", "music_read_tags": true, "music_rename_on_import": true, "rename_on_import": true, "season_folder_pattern": "Season {season}", "season_folders": true, "show_colon": "smart", "show_folder_pattern": "{title} ({year})", "show_group_by_letter": false, "show_illegal": "replace", "show_rename_on_import": true, "specials_folder": "Specials", "title_language": "", "track_pattern": "{track} - {track_title}"}, "words": {"title": "the title"}}}
+        - expect: {method: PUT, path: /api/v1/settings/naming, body: {"file_pattern": "{title} ({year}) [{quality}]", "season_folders": false, "colon": "smart"}}
+          respond: {status: 200, body: &applied {"example": "Dune - Part Two (2024) 1080p BluRay.mkv", "example_folder": "Dune - Part Two (2024)", "naming": {"absolute_digits": 3, "adopt_scan_limit": 5000, "air_date_style": "dash", "album_folder_pattern": "{album} ({year})", "anime_pattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "artist_folder_pattern": "{artist}", "colon": "smart", "daily_pattern": "{title} - {air_date} - {episode_title} {quality}", "disc_folder_pattern": "Disc {disc}", "disc_folders": false, "episode_pattern": "{title} - {episode} - {episode_title} {quality}", "file_pattern": "{title} ({year}) [{quality}]", "folder_pattern": "{title} ({year})", "group_by_genre": false, "group_by_letter": false, "illegal": "replace", "letter_keep_articles": false, "multi_disc_track_pattern": "{disc}-{track} - {track_title}", "multi_episode_style": "range", "music_adopt_scan_limit": 50, "music_colon": "smart", "music_illegal": "replace", "music_read_tags": true, "music_rename_on_import": true, "rename_on_import": true, "season_folder_pattern": "Season {season}", "season_folders": false, "show_colon": "smart", "show_folder_pattern": "{title} ({year})", "show_group_by_letter": false, "show_illegal": "replace", "show_rename_on_import": true, "specials_folder": "Specials", "title_language": "", "track_pattern": "{track} - {track_title}"}, "words": {"title": "the title"}}}
+      want: {id: naming}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/naming, body: {"file_pattern": "{title} ({year}) [{quality}]", "season_folders": false, "colon": "smart"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *applied}
+      want: {id: naming}
+
+    - name: read gives the settings under their camel case names, without the examples
+      operation: read
+      id: naming
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"renameOnImport": true, "filePattern": "{title} ({year}) {quality}", "folderPattern": "{title} ({year})", "colon": "smart", "illegal": "replace", "groupByGenre": false, "groupByLetter": false, "letterKeepArticles": false, "titleLanguage": "", "adoptScanLimit": 5000, "showRenameOnImport": true, "showFolderPattern": "{title} ({year})", "showColon": "smart", "showIllegal": "replace", "showGroupByLetter": false, "seasonFolders": true, "seasonFolderPattern": "Season {season}", "specialsFolder": "Specials", "episodePattern": "{title} - {episode} - {episode_title} {quality}", "dailyPattern": "{title} - {air_date} - {episode_title} {quality}", "animePattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "multiEpisodeStyle": "range", "airDateStyle": "dash", "absoluteDigits": 3, "musicRenameOnImport": true, "artistFolderPattern": "{artist}", "albumFolderPattern": "{album} ({year})", "trackPattern": "{track} - {track_title}", "multiDiscTrackPattern": "{disc}-{track} - {track_title}", "discFolders": false, "discFolderPattern": "Disc {disc}", "musicColon": "smart", "musicIllegal": "replace", "musicReadTags": true, "musicAdoptScanLimit": 50}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: naming
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: {"example": "Dune - Part Two (2024) 1080p BluRay.mkv", "example_folder": "Dune - Part Two (2024)", "naming": {"absolute_digits": 3, "adopt_scan_limit": 5000, "air_date_style": "dash", "album_folder_pattern": "{album} ({year})", "anime_pattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "artist_folder_pattern": "{artist}", "colon": "smart", "daily_pattern": "{title} - {air_date} - {episode_title} {quality}", "disc_folder_pattern": "Disc {disc}", "disc_folders": false, "episode_pattern": "{title} - {episode} - {episode_title} {quality}", "file_pattern": "{title} ({year}) {quality}", "folder_pattern": "{title} ({year})", "group_by_genre": false, "group_by_letter": false, "illegal": "replace", "letter_keep_articles": false, "multi_disc_track_pattern": "{disc}-{track} - {track_title}", "multi_episode_style": "range", "music_adopt_scan_limit": 50, "music_colon": "smart", "music_illegal": "replace", "music_read_tags": true, "music_rename_on_import": true, "rename_on_import": true, "season_folder_pattern": "Season {season}", "season_folders": true, "show_colon": "smart", "show_folder_pattern": "{title} ({year})", "show_group_by_letter": false, "show_illegal": "replace", "show_rename_on_import": true, "specials_folder": "Specials", "title_language": "", "track_pattern": "{track} - {track_title}", "added_later": true}, "words": {"title": "the title"}}}
+      want:
+        observed: {"renameOnImport": true, "filePattern": "{title} ({year}) {quality}", "folderPattern": "{title} ({year})", "colon": "smart", "illegal": "replace", "groupByGenre": false, "groupByLetter": false, "letterKeepArticles": false, "titleLanguage": "", "adoptScanLimit": 5000, "showRenameOnImport": true, "showFolderPattern": "{title} ({year})", "showColon": "smart", "showIllegal": "replace", "showGroupByLetter": false, "seasonFolders": true, "seasonFolderPattern": "Season {season}", "specialsFolder": "Specials", "episodePattern": "{title} - {episode} - {episode_title} {quality}", "dailyPattern": "{title} - {air_date} - {episode_title} {quality}", "animePattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "multiEpisodeStyle": "range", "airDateStyle": "dash", "absoluteDigits": 3, "musicRenameOnImport": true, "artistFolderPattern": "{artist}", "albumFolderPattern": "{album} ({year})", "trackPattern": "{track} - {track_title}", "multiDiscTrackPattern": "{disc}-{track} - {track_title}", "discFolders": false, "discFolderPattern": "Disc {disc}", "musicColon": "smart", "musicIllegal": "replace", "musicReadTags": true, "musicAdoptScanLimit": 50}
+
+    - name: sync sends only the fields that differ
+      operation: sync
+      id: naming
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/naming, body: {"file_pattern": "{title} ({year}) [{quality}]", "season_folders": false}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *applied}
+      want: {changed: [filePattern, seasonFolders]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: naming
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"renameOnImport": true, "filePattern": "{title} ({year}) [{quality}]", "folderPattern": "{title} ({year})", "colon": "smart", "illegal": "replace", "groupByGenre": false, "groupByLetter": false, "letterKeepArticles": false, "titleLanguage": "", "adoptScanLimit": 5000, "showRenameOnImport": true, "showFolderPattern": "{title} ({year})", "showColon": "smart", "showIllegal": "replace", "showGroupByLetter": false, "seasonFolders": false, "seasonFolderPattern": "Season {season}", "specialsFolder": "Specials", "episodePattern": "{title} - {episode} - {episode_title} {quality}", "dailyPattern": "{title} - {air_date} - {episode_title} {quality}", "animePattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "multiEpisodeStyle": "range", "airDateStyle": "dash", "absoluteDigits": 3, "musicRenameOnImport": true, "artistFolderPattern": "{artist}", "albumFolderPattern": "{album} ({year})", "trackPattern": "{track} - {track_title}", "multiDiscTrackPattern": "{disc}-{track} - {track_title}", "discFolders": false, "discFolderPattern": "Disc {disc}", "musicColon": "smart", "musicIllegal": "replace", "musicReadTags": true, "musicAdoptScanLimit": 50}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: naming
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: naming
+      spec: {"filePattern": ""}
+      changed: [filePattern]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/naming, body: {"file_pattern": ""}}
+          respond: {status: 400, body: {error: the file pattern is empty}}
+      want: {error: the file pattern is empty}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: naming
+            name: naming
+            forProvider: {"renameOnImport": true, "filePattern": "{title} ({year}) {quality}", "folderPattern": "{title} ({year})", "colon": "smart", "illegal": "replace", "groupByGenre": false, "groupByLetter": false, "letterKeepArticles": false, "titleLanguage": "", "adoptScanLimit": 5000, "showRenameOnImport": true, "showFolderPattern": "{title} ({year})", "showColon": "smart", "showIllegal": "replace", "showGroupByLetter": false, "seasonFolders": true, "seasonFolderPattern": "Season {season}", "specialsFolder": "Specials", "episodePattern": "{title} - {episode} - {episode_title} {quality}", "dailyPattern": "{title} - {air_date} - {episode_title} {quality}", "animePattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "multiEpisodeStyle": "range", "airDateStyle": "dash", "absoluteDigits": 3, "musicRenameOnImport": true, "artistFolderPattern": "{artist}", "albumFolderPattern": "{album} ({year})", "trackPattern": "{track} - {track_title}", "multiDiscTrackPattern": "{disc}-{track} - {track_title}", "discFolders": false, "discFolderPattern": "Disc {disc}", "musicColon": "smart", "musicIllegal": "replace", "musicReadTags": true, "musicAdoptScanLimit": 50}

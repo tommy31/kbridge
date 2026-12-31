@@ -1,0 +1,14 @@
+# What the application does with the downloads, for every Downloader. The Downloaders themselves are Downloader resources.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: DownloaderConfig
+metadata:
+  name: downloads
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    stalledAfterHours: 6
+    removeStalled: true
+    removeFailed: true
+    removeRelease: search
+    preferKind: torrent

@@ -1,0 +1,120 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: downloader-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: DownloaderConfig
+    # What the application does with stalled, failed and finished downloads.
+    # Each field is the one of the API with its name in camel case.
+    # Not managed: fail_dangerous, remove_delete_files, remove_turn_down, remove_search_again, downloads_sync.
+    schema:
+      type: object
+      properties:
+        stalledAfterHours:
+          type: number
+          minimum: 0
+        stalledActHours:
+          type: number
+          minimum: 0
+        removeFailed:
+          type: boolean
+        replaceVanished:
+          type: boolean
+        removeStalled:
+          type: boolean
+        grabSpacingSeconds:
+          type: integer
+          minimum: 0
+        tryNextDownloader:
+          type: boolean
+        removeInClient:
+          type: string
+          enum: [remove, leave]
+        removeRelease:
+          type: string
+          enum: [search, block, keep]
+        preferKind:
+          type: string
+          enum: [usenet, torrent, either]
+        waitOtherMinutes:
+          type: integer
+          minimum: 0
+        downloadsSabOutside:
+          type: boolean
+        downloadsAutoAdd:
+          type: boolean
+        downloadsAutoImport:
+          type: boolean
+        packEpisodes:
+          type: boolean
+        deadMetadataMinutes:
+          type: integer
+          minimum: 0
+        crawlKbps:
+          type: integer
+          minimum: 0
+        crawlHours:
+          type: integer
+          minimum: 0
+        failedNothingPasses:
+          type: string
+          enum: [ask, wait]
+        autoDownloads:
+          type: boolean
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "stalled_after_hours", "stalled_act_hours", "remove_failed", "replace_vanished", "remove_stalled",
+            "grab_spacing_seconds", "try_next_downloader", "remove_in_client", "remove_release", "prefer_kind",
+            "wait_other_minutes", "downloads_sab_outside", "downloads_auto_add", "downloads_auto_import",
+            "pack_episodes", "dead_metadata_minutes", "crawl_kbps", "crawl_hours", "failed_nothing_passes",
+            "auto_downloads"
+          ]) ? {} : {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/downloaders
+        # The API refuses some settings without the others, so those that the spec does not hold are sent back.
+        # The second map gives the fields of the spec under the names of the API.
+        - method: PUT
+          path: /settings/downloaders
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in spec ? {k: spec[f]} : {}))
+      id: '"downloaders"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/downloaders
+        - method: PUT
+          path: /settings/downloaders
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {k.split("_")[0] + k.split("_").slice(1, size(k.split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, f in changed ? {k: spec[f]} : {}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/downloaders
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/downloaders
+    items: '[{"settings": "downloaders"}]'
+    id: '"downloaders"'
+    forProvider: observed
+    name: '"downloaders"'

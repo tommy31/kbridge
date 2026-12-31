@@ -1,0 +1,48 @@
+# Settings that exist once: how files are named, what a new title takes, and what happens to a finished download.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: NamingConfig
+metadata:
+  name: naming
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    animePattern: '{title} - {episode} - {episode_title} {quality_full}'
+    colon: smart
+    dailyPattern: '{title} - {air_date} - {episode_title} {quality_full}'
+    episodePattern: '{title} - {episode} - {episode_title} {quality_full}'
+    filePattern: '{title} ({year}) {quality_full}'
+    folderPattern: '{title} ({year})'
+    renameOnImport: true
+    seasonFolderPattern: Season {season}
+    seasonFolders: true
+    showFolderPattern: '{title}'
+    showRenameOnImport: true
+    specialsFolder: Specials
+---
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: TitleDefaultConfig
+metadata:
+  name: title-defaults
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    movie:
+      libraryFolder: /movies
+      pickRules: '[French MULTi.VF] HD Remux (1080p)'
+      searchOnAdd: true
+    show:
+      libraryFolder: /tvshows
+      pickRules: '[French MULTi.VF] HD Bluray + WEB (1080p)'
+---
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: DownloaderConfig
+metadata:
+  name: downloaders
+  namespace: media
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    removeFailed: true
+    removeInClient: remove

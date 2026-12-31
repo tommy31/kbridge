@@ -1,0 +1,15 @@
+# These settings exist once: the first sync takes them over, and the fields left out keep their value.
+# Deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: SearchConfig
+metadata:
+  name: search
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    feedCheckMinutes: 15
+    missingSearchShows: true
+    seasonPackPrefer: rank
+    refuseEarlyReleases: true
+    minimumAgeMinutes: 30

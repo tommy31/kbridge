@@ -56,6 +56,43 @@ examples:
       - label: RBAC
         path: examples/kro/rbac.yaml
         lang: yaml
+  - id: holyarrs-setup
+    title: A media server set up from Git, without its web interface
+    doc: holyarrs
+    text: An empty HolyArrs gets its quality rules scored by TRaSH Guides, its library folders, its download client, an indexer through Prowlarr, Plex and its settings from plain resources. kbridge orders nothing, a resource whose dependency is missing recovers alone, and a setting changed in the web interface is put back.
+    files:
+      - label: ProviderConfig
+        path: examples/holyarrs-setup/providerconfig.yaml
+        lang: yaml
+      - label: Quality rules
+        path: examples/holyarrs-setup/quality-rules.yaml
+        lang: yaml
+      - label: Library folders
+        path: examples/holyarrs-setup/library-folders.yaml
+        lang: yaml
+      - label: Integrations
+        path: examples/holyarrs-setup/integrations.yaml
+        lang: yaml
+      - label: Settings
+        path: examples/holyarrs-setup/settings.yaml
+        lang: yaml
+      - label: Secrets
+        path: examples/holyarrs-setup/secrets.sh
+        lang: bash
+  - id: holyarrs-import
+    title: The library of Radarr and Sonarr taken over, once
+    doc: holyarrs
+    text: One `Import` for each old app brings its titles into HolyArrs with the folder they are in. kbridge reads the app, tests the import, starts it from the tested plan and waits for its end. No file is moved or renamed, and the groups that other resources manage are left out.
+    files:
+      - label: Imports
+        path: examples/holyarrs-setup/imports.yaml
+        lang: yaml
+      - label: Quality rules
+        path: examples/holyarrs-setup/quality-rules.yaml
+        lang: yaml
+      - label: Library folders
+        path: examples/holyarrs-setup/library-folders.yaml
+        lang: yaml
   - id: radarr-copy
     tags: [Radarr]
     title: The configuration of a Radarr, copied to another

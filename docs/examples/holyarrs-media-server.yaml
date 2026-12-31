@@ -1,0 +1,17 @@
+# The application tells Jellyfin what it imported, renamed or deleted. pathFrom and pathTo name the same folder on both sides.
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: MediaServer
+metadata:
+  name: jellyfin
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: Jellyfin
+    kind: jellyfin
+    url: http://jellyfin.example.internal:8096
+    tokenSecretRef:
+      name: jellyfin
+      key: api-key
+    pathFrom: /media/movies
+    pathTo: /data/movies

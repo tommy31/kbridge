@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: music-config
+spec:
+  resource: holyarrs/music-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: &current {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": false}}
+        - expect: {method: PUT, path: /api/v1/settings/music, body: {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": true}}
+          respond: {status: 200, body: &applied {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": true}}
+      want: {id: music}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/music, body: {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": true}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *applied}
+      want: {id: music}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: music
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"albumChoice": "all", "newAlbums": "all", "albumTypes": ["album", "ep"], "secondaryTypes": ["studio"], "releaseStatuses": ["official"], "pressingRule": "common", "musicbrainzUrl": "", "cacheHours": 24, "musicbrainzAllowLocalNetwork": false}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: music
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": false, "added_later": true}}
+      want:
+        observed: {"albumChoice": "all", "newAlbums": "all", "albumTypes": ["album", "ep"], "secondaryTypes": ["studio"], "releaseStatuses": ["official"], "pressingRule": "common", "musicbrainzUrl": "", "cacheHours": 24, "musicbrainzAllowLocalNetwork": false}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: music
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/music, body: {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": true}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["musicbrainzAllowLocalNetwork"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: music
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"albumChoice": "all", "newAlbums": "all", "albumTypes": ["album", "ep"], "secondaryTypes": ["studio"], "releaseStatuses": ["official"], "pressingRule": "common", "musicbrainzUrl": "", "cacheHours": 24, "musicbrainzAllowLocalNetwork": true}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: music
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: music
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      changed: ["musicbrainzAllowLocalNetwork"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/music}
+          respond: {status: 400, body: {"error": "albums must be all, future, missing, latest, first or none"}}
+      want: {error: "albums must be all, future, missing, latest, first or none"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: music
+            name: music
+            forProvider: {"albumChoice": "all", "newAlbums": "all", "albumTypes": ["album", "ep"], "secondaryTypes": ["studio"], "releaseStatuses": ["official"], "pressingRule": "common", "musicbrainzUrl": "", "cacheHours": 24, "musicbrainzAllowLocalNetwork": false}

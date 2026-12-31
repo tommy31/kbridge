@@ -1,0 +1,72 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: wetrakr-config
+spec:
+  resource: holyarrs/wetrakr-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create sends the client id and the secret
+      operation: create
+      spec: {"clientId": "wetrakr-app"}
+      secrets: {"clientSecretSecretRef": "dummy-secret"}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/wetrakr, body: {"client_id": "wetrakr-app", "client_secret": "dummy-secret"}}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+      want: {"id": "wetrakr"}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"clientId": "wetrakr-app"}
+      secrets: {"clientSecretSecretRef": "dummy-secret"}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/wetrakr, body: {"client_id": "wetrakr-app", "client_secret": "dummy-secret"}}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+        - expect: {method: GET, path: /api/v1/settings/wetrakr}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+      want: {"id": "wetrakr"}
+
+    - name: read gives the client id only
+      operation: read
+      id: wetrakr
+      spec: {"clientId": "wetrakr-app"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/wetrakr}
+          respond: {status: 200, body: {"client_id": "", "has_secret": false}}
+      want:
+        observed: {"clientId": ""}
+
+    - name: sync changes the client id and keeps the secret
+      operation: sync
+      id: wetrakr
+      spec: {"clientId": "wetrakr-app"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/wetrakr}
+          respond: {status: 200, body: {"client_id": "other", "has_secret": true}}
+        - expect: {method: PUT, path: /api/v1/settings/wetrakr, body: {"client_id": "wetrakr-app"}}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+        - expect: {method: GET, path: /api/v1/settings/wetrakr}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+      want: {"changed": ["clientId"]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: wetrakr
+      spec: {"clientId": "wetrakr-app"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/wetrakr}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/wetrakr}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+        - expect: {method: GET, path: /api/v1/settings/wetrakr}
+          respond: {status: 200, body: {"client_id": "wetrakr-app", "has_secret": true}}
+      want:
+        discovered:
+          - id: wetrakr
+            name: wetrakr
+            forProvider: {"clientId": "wetrakr-app"}

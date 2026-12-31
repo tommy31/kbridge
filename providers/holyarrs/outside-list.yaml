@@ -1,0 +1,152 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: outside-list
+spec:
+  provider: holyarrs
+  crd:
+    group: integration.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: OutsideList
+    # A list of TMDB, Trakt or MDBList whose titles the application adds, or asks for, by itself.
+    # A Trakt list needs the client id of Trakt, and a private MDBList list its key: MetadataConfig holds both.
+    # Not managed: the choices of seasons and of 4K.
+    immutable: [name, kind]
+    schema:
+      type: object
+      required: [name, kind, ref]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        kind:
+          type: string
+          enum: [tmdb_list, trakt_list, mdblist_list]
+        # What names the list for its kind: the number of a TMDB list, or owner/list for Trakt and MDBList.
+        ref:
+          type: string
+          minLength: 1
+          maxLength: 255
+        enabled:
+          type: boolean
+        # Path of the Library folder that the titles go to. Left out, the application takes the first folder of the kind.
+        libraryFolder:
+          type: string
+          maxLength: 4096
+        # Name of the Quality Rules of the titles. An empty name leaves the choice to the Library folder.
+        pickRules:
+          type: string
+          maxLength: 255
+        keepUpToDate:
+          type: boolean
+        searchOnAdd:
+          type: boolean
+        # Whether a title of the list becomes a request to approve, in place of a title of the Library.
+        makeRequests:
+          type: boolean
+        releaseGate:
+          type: string
+          enum: ["", announced, in_cinemas, released]
+        syncEveryHours:
+          type: integer
+          minimum: 1
+          maximum: 720
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.outside_lists.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /outside-lists
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+      # The API has no call that reads one object.
+      observe: >-
+        steps.list.body.outside_lists.filter(o, o.name == spec.name).map(o, dyn({
+          "name": o.name,
+          "kind": o.kind,
+          "ref": o.ref,
+          "enabled": o.enabled,
+          "libraryFolder": steps.folders.body.library_folders.filter(f, f.id == o.library_folder_id).map(f, f.path)[?0].orValue(""),
+          "pickRules": o.pick_rules_id == null ? "" : steps.rules.body.pick_rules.filter(r, r.id == o.pick_rules_id)[0].name,
+          "keepUpToDate": o.keep_up_to_date,
+          "searchOnAdd": o.search_on_add,
+          "makeRequests": o.make_requests,
+          "releaseGate": o.release_gate,
+          "syncEveryHours": o.sync_every_hours
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+        - method: POST
+          path: /outside-lists
+          body: >-
+            {
+              "name": spec.name,
+              "kind": spec.kind,
+              "ref": spec.ref,
+              ?"enabled": spec.?enabled,
+              ?"library_folder_id": has(spec.libraryFolder) ? optional.of(steps.folders.body.library_folders.filter(f, f.path == spec.libraryFolder)[0].id) : optional.none(),
+              ?"pick_rules_id": spec.?pickRules.orValue("") == "" ? optional.none() : optional.of(steps.rules.body.pick_rules.filter(r, r.name == spec.pickRules)[0].id),
+              ?"keep_up_to_date": spec.?keepUpToDate,
+              ?"search_on_add": spec.?searchOnAdd,
+              ?"make_requests": spec.?makeRequests,
+              ?"release_gate": spec.?releaseGate,
+              ?"sync_every_hours": spec.?syncEveryHours
+            }
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /outside-lists
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+        - method: PUT
+          path: /outside-lists/{object}
+          body: >-
+            steps.list.body.outside_lists.filter(o, o.name == spec.name).map(o, dyn({
+              "name": spec.name,
+              "kind": o.kind,
+              "ref": spec.ref,
+              "enabled": spec.?enabled.orValue(o.enabled),
+              "library_folder_id": has(spec.libraryFolder) ? steps.folders.body.library_folders.filter(f, f.path == spec.libraryFolder)[0].id : o.library_folder_id,
+              "pick_rules_id": !has(spec.pickRules) ? o.pick_rules_id : spec.pickRules == "" ? dyn(null) : steps.rules.body.pick_rules.filter(r, r.name == spec.pickRules)[0].id,
+              "keep_up_to_date": spec.?keepUpToDate.orValue(o.keep_up_to_date),
+              "search_on_add": spec.?searchOnAdd.orValue(o.search_on_add),
+              "make_requests": spec.?makeRequests.orValue(o.make_requests),
+              "release_gate": spec.?releaseGate.orValue(o.release_gate),
+              "sync_every_hours": spec.?syncEveryHours.orValue(o.sync_every_hours)
+            }))[0]
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /outside-lists
+        - method: DELETE
+          path: /outside-lists/{object}
+          when: steps.list.body.outside_lists.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /outside-lists
+    items: 'steps.list.body.outside_lists.map(o, {"name": o.name})'
+    forProvider: observed

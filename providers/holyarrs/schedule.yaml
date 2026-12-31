@@ -1,0 +1,76 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: schedule
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: Schedule
+    # One task that the application runs at an interval. The application defines them: a resource takes one over, and never creates nor deletes it.
+    immutable: [kind]
+    schema:
+      type: object
+      required: [kind]
+      properties:
+        # Name of the task, as GET /schedules lists them: refresh_titles, feed_check, search_missing, and so on.
+        kind:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        # Each task has its own bounds and its own step, which GET /schedules gives as min_s, max_s and step_s.
+        everySeconds:
+          type: integer
+          minimum: 60
+        # Only refresh_titles and rescan_library can be turned off.
+        enabled:
+          type: boolean
+  # The API reads the tasks as a list only. The parameter depends on the identifier so that a new resource, which has none
+  # yet, is created without a read: the task always exists, and the creation takes it over.
+  params:
+    schedules: 'id == "" ? "schedules" : "schedules"'
+    kind: spec.kind
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /{schedules}
+      observe: >-
+        steps.list.body.schedules.filter(s, s.kind == spec.kind)
+          .map(s, dyn({"kind": s.kind, "everySeconds": s.every_s, "enabled": s.enabled}))[?0].orValue(null)
+    create:
+      steps:
+        - name: list
+          method: GET
+          path: /schedules
+        # The API refuses the switch of a task that cannot be turned off, even to leave it on, so it is sent only when it differs.
+        - method: PUT
+          path: /schedules/{kind}
+          body: >-
+            steps.list.body.schedules.filter(s, s.kind == spec.kind).map(s, dyn({
+              "every_s": spec.?everySeconds.orValue(s.every_s),
+              ?"enabled": spec.?enabled.optFlatMap(e, e != s.enabled ? optional.of(e) : optional.none())
+            }))[0]
+      id: spec.kind
+    update:
+      steps:
+        - method: PUT
+          path: /schedules/{kind}
+          body: >-
+            {
+              ?"every_s": "everySeconds" in changed ? optional.of(spec.everySeconds) : optional.none(),
+              ?"enabled": "enabled" in changed ? optional.of(spec.enabled) : optional.none()
+            }
+    delete:
+      steps:
+        # The application always has its tasks, so this one stays as it is.
+        - method: GET
+          path: /schedules
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /schedules
+    items: 'steps.list.body.schedules.map(s, {"kind": s.kind})'
+    forProvider: observed

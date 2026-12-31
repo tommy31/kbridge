@@ -1,0 +1,55 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: wetrakr-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: WeTrakrConfig
+    # The WeTrakr application that people link their account with.
+    schema:
+      type: object
+      properties:
+        clientId:
+          type: string
+          maxLength: 255
+  # clientSecretSecretRef: The client secret of the WeTrakr application. The API never returns it.
+  secretRefs: [clientSecretSecretRef]
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: '{"clientId": steps.get.body.client_id}'
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        # A part left out keeps its value.
+        - method: PUT
+          path: /settings/wetrakr
+          body: '{?"client_id": spec.?clientId, ?"client_secret": secrets.?clientSecretSecretRef}'
+      id: '"wetrakr"'
+    update:
+      steps:
+        # A part left out keeps its value.
+        - method: PUT
+          path: /settings/wetrakr
+          body: '{?"client_id": spec.?clientId, ?"client_secret": secrets.?clientSecretSecretRef}'
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/wetrakr
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/wetrakr
+    items: '[{"settings": "wetrakr"}]'
+    id: '"wetrakr"'
+    forProvider: observed
+    name: '"wetrakr"'

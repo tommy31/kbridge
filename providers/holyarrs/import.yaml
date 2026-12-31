@@ -1,0 +1,133 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: import
+spec:
+  provider: holyarrs
+  crd:
+    group: migrate.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: Import
+    # An import brings what one old app holds into the application, once. It reads the old app only, and it never
+    # moves, renames or deletes a media file. It cannot change afterwards: a new resource imports again, and adds
+    # only what is new.
+    immutable: [kind, url, allowLocalNetwork, skip, pathRules]
+    schema:
+      type: object
+      required: [kind, url]
+      properties:
+        kind: {type: string, enum: [radarr, sonarr]}
+        # Address of the old app with any URL base, without a trailing slash. With kind, it identifies the import.
+        url:
+          type: string
+          pattern: "^https?://[^/?#@]+(/[^?#]*[^/?#])?$"
+          maxLength: 2048
+        # Lets the read reach an address of the local network.
+        allowLocalNetwork: {type: boolean}
+        # Groups left out of the import, such as those that other resources manage.
+        skip:
+          type: array
+          maxItems: 14
+          x-kubernetes-list-type: set
+          items:
+            type: string
+            enum: [folders, pick_rules, sources, titles, never_add, outside_lists, collections, downloaders, turned_down, naming, subtitles, people, wishlist, alerts]
+        # Where a folder of the old app is in the application. The longest matching from wins.
+        pathRules:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [from, to]
+            properties:
+              from: {type: string, minLength: 1}
+              to: {type: string, minLength: 1}
+  # apiKeySecretRef: The API key of the old app. The application keeps it only until the import ends.
+  secretRefs: [apiKeySecretRef]
+  params:
+    check: string(steps.test.body.check_id)
+  operations:
+    read:
+      steps:
+        - name: reads
+          method: GET
+          path: /migrate/snapshots
+        - name: moves
+          method: GET
+          path: /migrate/moves
+      # The import of an old app is the newest finished one that holds a read of it.
+      observe: >-
+        !steps.moves.body.moves.exists(m, m.state == "done" && m.snapshots.exists(i,
+          steps.reads.body.snapshots.exists(s, s.id == i && s.kind == spec.kind && s.address == spec.url))) ? null
+        : steps.moves.body.moves.filter(m, m.state == "done" && m.snapshots.exists(i,
+          steps.reads.body.snapshots.exists(s, s.id == i && s.kind == spec.kind && s.address == spec.url))).map(m, dyn({
+          "kind": spec.kind,
+          "url": spec.url,
+          ?"allowLocalNetwork": spec.?allowLocalNetwork,
+          ?"skip": !has(spec.skip) ? optional.none() : optional.of(
+            spec.skip.filter(i, i in m.choices.skip) + m.choices.skip.filter(i, !(i in spec.skip))),
+          ?"pathRules": !has(spec.pathRules) ? optional.none() : optional.of(m.choices.path_rules)
+        }))[0]
+    create:
+      steps:
+        - name: read
+          method: POST
+          path: /migrate/read
+          body: >-
+            {
+              "kind": spec.kind,
+              "url": spec.url,
+              "key": secrets.apiKeySecretRef,
+              ?"allow_local_network": spec.?allowLocalNetwork
+            }
+        # The test run changes nothing. Its answer names the plan that the import must start from.
+        - name: test
+          method: POST
+          path: /migrate/dry-run
+          body: >-
+            {
+              "snapshots": [steps.read.body.snapshot.id],
+              "skip": spec.?skip.orValue([]),
+              "path_rules": spec.?pathRules.orValue([])
+            }
+          wait:
+            params:
+              run: string(response.body.check_id)
+            path: /migrate/checks/{run}
+            done: response.body.state == "done"
+            failed: response.body.state == "failed"
+            message: '"the test run of the import failed at the step " + string(response.body.step)'
+            interval: 5s
+            timeout: 10m
+        - name: plan
+          method: GET
+          path: /migrate/checks/{check}
+        - method: POST
+          path: /migrate/moves
+          body: >-
+            {
+              "snapshots": [steps.read.body.snapshot.id],
+              "skip": spec.?skip.orValue([]),
+              "path_rules": spec.?pathRules.orValue([]),
+              "plan_hash": steps.plan.body.plan_hash
+            }
+          wait:
+            params:
+              move: string(response.body.move.id)
+            path: /migrate/moves/{move}
+            done: response.body.move.state == "done"
+            failed: response.body.move.state == "failed"
+            message: '"the import failed: " + string(response.body.?progress_note.orValue(""))'
+            interval: 10s
+            timeout: 30m
+      id: spec.kind + "@" + spec.url
+    update:
+      steps:
+        # The key served the import only, so a new one has nothing to change.
+        - method: GET
+          path: /migrate/moves
+    delete:
+      steps:
+        # What an import added stays: undoing it is a choice made in the application, which removes its titles.
+        - method: GET
+          path: /migrate/moves
