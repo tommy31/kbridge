@@ -196,6 +196,28 @@ A `PickRuleSet` holds `name`, `kinds` and `body`, the rules themselves under the
 - **Afterwards a part left out keeps its value**, and a part given replaces the whole part : `steps` lists every quality.
 - The Quality Rules that HolyArrs ships, such as `Standard` and `4K`, are left out of a discovery. A resource can still name one, and then manages it.
 
+### TRaSH Guides scores
+
+`trash` applies a [TRaSH Guides](https://trash-guides.info) profile to the rules : HolyArrs makes one trait for each scored entry of the profile and gives it the score as points.
+
+```yaml
+forProvider:
+  name: "[French MULTi.VF] HD Remux (1080p)"
+  kinds: [movie]
+  trash:
+    app: radarr
+    profileId: 6b93fe45f357e9a94228e5d4658e9bb5
+  # body holds the whole rules, as without a profile.
+```
+
+- `app` is `radarr` for movies and `sonarr` for shows. `profileId` is the `id` that `GET /api/v1/trash/profiles?app=<app>` lists.
+- **HolyArrs owns what the profile sets** : the traits made from it, and `min_points`, `good_enough_points` and `upgrade_min_points` of `body`. kbridge does not compare them, so the values of the spec for these three are those of the creation only.
+- The traits and the points that `body.traits` lists stay, next to those of the profile.
+- **The profile is applied at the creation, and again after each change of the rules** or when the rules lose its traits. kbridge does not follow the guides : a new score there reaches the rules at the next change, or through **Sync again** in the application.
+- `steps` and `good_enough_at` are not set by the profile : write them to match it.
+- HolyArrs reads the profile from `github.com` when it is applied. An unknown `profileId` is refused with `no such TRaSH Guides profile`.
+- Removing `trash` from the spec puts back the traits and the thresholds of `body`. The traits made from the profile stay in the application, without points in these rules.
+
 ## Other objects
 
 `OwnTrait`, `OutsideList`, `FollowedGroup` and `StorageGroup` are identified by their name, as the integrations are, and the name cannot change.

@@ -31,6 +31,16 @@ spec:
         body:
           type: object
           x-kubernetes-preserve-unknown-fields: true
+        # A TRaSH Guides profile whose scores become points. The application then owns the traits it makes from the
+        # profile and the three point thresholds of the body: min_points, good_enough_points and upgrade_min_points.
+        trash:
+          type: object
+          required: [app, profileId]
+          properties:
+            # radarr for movies, sonarr for shows.
+            app: {type: string, enum: [radarr, sonarr]}
+            # The trash_id of the profile, listed by GET /trash/profiles?app=<app>.
+            profileId: {type: string, pattern: "^[0-9a-f]{32}$"}
   # The API names Pick rules by a number that a new installation assigns again, so the name identifies them.
   params:
     rules: string(steps.list.body.pick_rules.filter(o, o.name == spec.name)[0].id)
@@ -46,19 +56,44 @@ spec:
           method: GET
           path: /pick-rules/{rules}
           absentOn: [404]
-      # The parts read are those of the spec, or all of them for a discovery.
+        # The traits made from a TRaSH Guides profile, to tell them from those of the spec.
+        - name: traits
+          when: has(spec.trash) && steps.list.body.pick_rules.exists(o, o.name == spec.name)
+          method: GET
+          path: /own-traits
+      # The parts read are those of the spec, or all of them for a discovery. With a TRaSH Guides profile, the
+      # thresholds and the traits that the application owns are not compared, and the profile counts as applied only
+      # while the rules still hold one of its traits: an empty profile is read otherwise, so that it is applied again.
       observe: >-
         !steps.list.body.pick_rules.exists(o, o.name == spec.name) ? null : dyn({
           "name": steps.get.body.name,
           "kinds": spec.?kinds.orValue([]).filter(i, i in steps.get.body.kinds)
             + steps.get.body.kinds.filter(i, !(i in spec.?kinds.orValue([]))),
-          "body": steps.get.body.body.transformMapEntry(k, v, !has(spec.body) || k in spec.body ? {k: v} : {})
+          "body": steps.get.body.body.transformMapEntry(k, v,
+            has(spec.body) && !(k in spec.body) ? {}
+            : !has(spec.trash) ? {k: v}
+            : k in ["min_points", "good_enough_points", "upgrade_min_points"] ? {k: spec.body[k]}
+            : k == "traits" ? {k: v.filter(t, !steps.traits.body.own_traits.exists(o, o.source == "trash" && o.key == t.trait))}
+            : {k: v}),
+          ?"trash": !has(spec.trash) ? optional.none()
+            : !has(steps.get.body.body.synced) || steps.get.body.body.synced.from != "trash"
+              || !steps.get.body.body.traits.exists(t, steps.traits.body.own_traits.exists(o, o.source == "trash" && o.key == t.trait))
+            ? optional.of({"app": "", "profileId": ""})
+            : optional.of({"app": steps.get.body.body.synced.app, "profileId": steps.get.body.body.synced.profile_id})
         })
     create:
       steps:
         - method: POST
           path: /pick-rules
           body: '{"name": spec.name, "kinds": spec.kinds, "body": spec.body}'
+        - name: list
+          when: has(spec.trash)
+          method: GET
+          path: /pick-rules
+        - when: has(spec.trash)
+          method: POST
+          path: /pick-rules/{rules}/trash
+          body: '{"app": spec.trash.app, "profile_id": spec.trash.profileId}'
       id: spec.name
     update:
       steps:
@@ -72,6 +107,11 @@ spec:
         - method: PUT
           path: /pick-rules/{rules}
           body: '{"name": spec.name, "kinds": spec.kinds, "body": merge(steps.current.body.body, spec.body)}'
+        # The change above drops the traits of the profile: applying it again puts them back, without a duplicate.
+        - when: has(spec.trash)
+          method: POST
+          path: /pick-rules/{rules}/trash
+          body: '{"app": spec.trash.app, "profile_id": spec.trash.profileId}'
     delete:
       steps:
         - name: list

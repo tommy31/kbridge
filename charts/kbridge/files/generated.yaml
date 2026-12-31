@@ -3374,6 +3374,20 @@ spec:
                     maxLength: 200
                     minLength: 1
                     type: string
+                  trash:
+                    properties:
+                      app:
+                        enum:
+                        - radarr
+                        - sonarr
+                        type: string
+                      profileId:
+                        pattern: ^[0-9a-f]{32}$
+                        type: string
+                    required:
+                    - app
+                    - profileId
+                    type: object
                 required:
                 - name
                 - kinds
