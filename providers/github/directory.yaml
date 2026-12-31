@@ -1,0 +1,91 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: directory
+spec:
+  provider: github
+  crd:
+    group: content.github.kbridge.io
+    version: v1alpha1
+    kind: Directory
+    immutable: [owner, repo, path]
+    schema:
+      type: object
+      required: [owner, repo, ref, path]
+      properties:
+        owner:
+          type: string
+          minLength: 1
+          maxLength: 39
+          pattern: '^[A-Za-z0-9-]+$'
+        repo:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z0-9._-]+$'
+        # A branch, a tag or a commit. A branch follows the repository; a commit pins what is read.
+        ref:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^[^:\s]+$'
+        # Folder of the repository, without a slash at either end.
+        path:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: '^[^/:\s][^:\s]*[^/:\s]$'
+  # kbridge reads the folder and never writes to it: other resources, built by kro for example, use what the status holds.
+  drift:
+    interval: 30m
+  operations:
+    read:
+      steps:
+        # One call returns the text files of the folder, without those of its subfolders. GitHub leaves out the text of a binary or oversized file.
+        - name: get
+          method: POST
+          path: /graphql
+          body: >-
+            {
+              "query": "query($owner: String!, $repo: String!, $expr: String!) { repository(owner: $owner, name: $repo) { object(expression: $expr) { ... on Tree { entries { name type object { ... on Blob { text } } } } } } }",
+              "variables": {"owner": spec.owner, "repo": spec.repo, "expr": spec.ref + ":" + spec.path}
+            }
+      # The status holds each file under its name, as the text that the repository has.
+      # A folder counts as absent until the first sync has looked it up: it always exists before kbridge knows it.
+      observe: >-
+        id == "" || steps.get.body.?data.?repository.?object.?entries.orValue(null) == null ? null : dyn({
+          "owner": spec.owner,
+          "repo": spec.repo,
+          "ref": spec.ref,
+          "path": spec.path,
+          "files": steps.get.body.data.repository.object.entries
+            .filter(e, e.type == "blob" && e.?object.?text.orValue(null) != null)
+            .transformMapEntry(i, e, {e.name: e.object.text})
+        })
+    # kbridge creates nothing: the first sync looks the folder up, and fails with the answer of GitHub when it is not there.
+    create:
+      steps:
+        - name: get
+          method: POST
+          path: /graphql
+          body: >-
+            {
+              "query": "query($owner: String!, $repo: String!, $expr: String!) { repository(owner: $owner, name: $repo) { object(expression: $expr) { ... on Tree { id } } } }",
+              "variables": {"owner": spec.owner, "repo": spec.repo, "expr": spec.ref + ":" + spec.path}
+            }
+      id: >-
+        steps.get.body.?data.?repository.?object.?id.orValue(null) != null
+          ? spec.owner + "/" + spec.repo + "/" + spec.path
+          : {"": ""}[has(steps.get.body.errors) ? string(steps.get.body.errors[0].message) : "no folder " + spec.path + " at " + spec.ref + " in " + spec.owner + "/" + spec.repo]
+    # A new ref changes what the next read returns: there is nothing to write.
+    update:
+      steps:
+        - method: POST
+          path: /graphql
+          body: '{"query": "query { __typename }"}'
+    delete:
+      steps:
+        # The folder stays as it is.
+        - method: POST
+          path: /graphql
+          body: '{"query": "query { __typename }"}'

@@ -18,6 +18,13 @@ rules:
   - apiGroups: [s3.aws.kbridge.io, r2.cloudflare.kbridge.io, dns.cloudflare.kbridge.io, secretsstore.cloudflare.kbridge.io, storage.proxmox.kbridge.io, compute.proxmox.kbridge.io, dns.unifi.kbridge.io, firewall.unifi.kbridge.io, network.unifi.kbridge.io]
     resources: [buckets, buckets/status, records, records/status, storesecrets, storesecrets/status, storages, storages/status, virtualmachines, virtualmachines/status, trafficmatchinglists, trafficmatchinglists/status, zones, zones/status, policies, policies/status, networks, networks/status]
     verbs: [get, list, watch, create, update, patch, delete]
+  # The TRaSH profiles: the instance kinds, the folders of the guides, then the formats and the profiles.
+  - apiGroups: [kro.run]
+    resources: [radarrtrashprofiles, radarrtrashprofiles/status, sonarrtrashprofiles, sonarrtrashprofiles/status]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [content.github.kbridge.io, profile.radarr.kbridge.io, profile.sonarr.kbridge.io]
+    resources: [directories, directories/status, customformats, customformats/status, qualityprofiles, qualityprofiles/status]
+    verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [""]
     resources: [configmaps]
     verbs: [get, list, watch, create, update, patch, delete]

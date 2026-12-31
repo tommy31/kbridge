@@ -640,6 +640,15 @@ func TestAdoptExistingRecord(t *testing.T) {
 		t.Fatalf("%d create requests, want 1 for the record that did not exist", n)
 	}
 
+	// A create that was interrupted left no record with these fields: the lookup proves it, and the record is created.
+	retried := adopting("retried", spec("retried.example.com", "192.0.2.12"), "name,type")
+	retried.SetAnnotations(map[string]string{api.AnnotationAdopt: "name,type", api.AnnotationCreatePending: "2026-01-01T00:00:00Z"})
+	create(t, retried)
+	waitSynced(t, retried)
+	if n := cloud.dns.createCount() - before; n != 2 {
+		t.Fatalf("%d create requests, want 2 with the record of the interrupted create", n)
+	}
+
 	// Two records share the name and the type: kbridge does not choose.
 	cloud.dns.seed(map[string]any{"name": "pair.example.com", "type": "A", "content": "192.0.2.20"})
 	cloud.dns.seed(map[string]any{"name": "pair.example.com", "type": "A", "content": "192.0.2.21"})
@@ -659,10 +668,10 @@ func TestAdoptExistingRecord(t *testing.T) {
 		waitCondition(t, bad, "False", "AdoptionError")
 		deleteAndWait(t, bad)
 	}
-	if n := cloud.dns.createCount() - before; n != 1 {
-		t.Fatalf("%d create requests at the end, want 1", n)
+	if n := cloud.dns.createCount() - before; n != 2 {
+		t.Fatalf("%d create requests at the end, want 2", n)
 	}
-	for _, obj := range []*unstructured.Unstructured{twin, nas, fresh, pair} {
+	for _, obj := range []*unstructured.Unstructured{twin, nas, fresh, retried, pair} {
 		deleteAndWait(t, obj)
 	}
 	if _, ok := cloud.dns.record(id); ok {
@@ -1133,15 +1142,35 @@ var kroSamples = map[string]any{
 	"${zone.status.atProvider.name}":    "Lab",
 	"${network.status.atProvider.name}": "Lab",
 	"${tag.status.atProvider.label}":    "kids",
+	"${schema.spec.github}":             "github",
+	"${schema.spec.ref}":                "master",
+	"${schema.spec.providerConfig}":     "arr",
+	"${schema.spec.deletionPolicy}":     "Delete",
+	"${id}":                             "496f355514737f7d83bf7aa4d24f8169",
+	`${"cf-" + id}`:                     "cf-496f355514737f7d83bf7aa4d24f8169",
+	"${string(size(customFormats))}":    "79",
+	`${json.unmarshal(resolved.data.formats)[id]}`: map[string]any{
+		"name": "TrueHD Atmos",
+		"specifications": []any{map[string]any{
+			"name": "TrueHD", "implementation": "ReleaseTitleSpecification", "negate": false, "required": true,
+			"settings": map[string]any{"value": "TrueHD"},
+		}},
+	},
+	`${json.unmarshal(selection.data.profiles)[index].id}`:         "d1d67249d3890e49bc12e275d989a7e9",
+	`${"qp-" + json.unmarshal(selection.data.profiles)[index].id}`: "qp-d1d67249d3890e49bc12e275d989a7e9",
+	`${json.unmarshal(resolved.data.profiles)[index]}`: map[string]any{
+		"name": "HD Bluray + WEB", "upgradeAllowed": true, "cutoff": "Bluray-1080p",
+		"qualities":    []any{map[string]any{"name": "Bluray-1080p"}, map[string]any{"name": "WEB 1080p", "qualities": []any{"WEBDL-1080p", "WEBRip-1080p"}}},
+		"formatScores": map[string]any{"TrueHD Atmos": int64(5000)},
+	},
 	// The HomeNetwork example builds one resource for each network and each rule of its lists.
-	"${schema.spec.providerConfig}": "unifi-home",
-	"${net.name}":                   "Servers",
-	"${net.vlanId}":                 int64(10),
-	"${net.gateway}":                "10.10.0.1",
-	"${net.dhcpStart}":              "10.10.0.100",
-	"${net.dhcpStop}":               "10.10.0.254",
-	"${string(size(zones))}":        "3",
-	"${string(size(networks))}":     "3",
+	"${net.name}":               "Servers",
+	"${net.vlanId}":             int64(10),
+	"${net.gateway}":            "10.10.0.1",
+	"${net.dhcpStart}":          "10.10.0.100",
+	"${net.dhcpStop}":           "10.10.0.254",
+	"${string(size(zones))}":    "3",
+	"${string(size(networks))}": "3",
 	`${schema.metadata.name + "-" + string(net.vlanId)}`:                      "home-10",
 	`${schema.metadata.name + "-" + string(net.vlanId) + "-internet"}`:        "home-10-internet",
 	`${"Allow " + net.name + " to the internet"}`:                             "Allow Servers to the internet",

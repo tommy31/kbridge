@@ -1,0 +1,18 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: github
+spec:
+  endpoint: https://api.github.com
+  allowedHosts: ['^api\.github\.com$']
+  encoding: json
+  # The GraphQL API refuses a call without a token, even for a public repository.
+  auth:
+    type: bearer
+  rateLimit:
+    rps: 2
+    burst: 4
+  timeout: 30s
+  retryable: [429, 502, 503, 504]
+  errorMessage: >-
+    type(response.body) == map && type(response.body.?message.orValue(null)) == string ? response.body.message : ""

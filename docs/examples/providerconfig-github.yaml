@@ -1,0 +1,12 @@
+# The token comes from the Secret kbridge/github-token (key token).
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: github
+spec:
+  provider: github
+  allowedNamespaces: [web]
+  credentials:
+    source: Secret
+    secretRef:
+      name: github-token

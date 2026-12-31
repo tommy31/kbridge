@@ -1,0 +1,17 @@
+# Two quality profiles of the TRaSH Guides in the Radarr instance of the ProviderConfig "radarr".
+# The second one asks a release for 2000 points more than the file it replaces.
+apiVersion: kro.run/v1alpha1
+kind: RadarrTrashProfiles
+metadata:
+  name: radarr
+  namespace: web
+spec:
+  providerConfig: radarr
+  github: github
+  templateUrls:
+    - https://raw.githubusercontent.com/TRaSH-Guides/Guides/refs/heads/master/docs/json/radarr/quality-profiles/hd-bluray-web.json
+    - https://raw.githubusercontent.com/TRaSH-Guides/Guides/refs/heads/master/docs/json/radarr/quality-profiles/uhd-bluray-web.json
+  qualityProfiles:
+    - name: UHD Bluray + WEB
+      upgrade:
+        min_format_score: 2000

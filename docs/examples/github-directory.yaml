@@ -1,0 +1,14 @@
+# The quality profiles of the TRaSH Guides for Radarr, read from the master branch every 30 minutes.
+# status.atProvider.files then holds the text of each file under its name.
+apiVersion: content.github.kbridge.io/v1alpha1
+kind: Directory
+metadata:
+  name: trash-radarr-profiles
+  namespace: web
+spec:
+  providerConfigRef: github
+  forProvider:
+    owner: TRaSH-Guides
+    repo: Guides
+    ref: master
+    path: docs/json/radarr/quality-profiles

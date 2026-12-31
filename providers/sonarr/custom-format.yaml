@@ -20,11 +20,11 @@ spec:
         # Adds the name of the format to the file names that hold the Custom Formats token.
         includeCustomFormatWhenRenaming:
           type: boolean
-        # Conditions, in the order of the application.
+        # Conditions, in the order of the application. A list of release groups can hold more than a hundred.
         specifications:
           type: array
           minItems: 1
-          maxItems: 64
+          maxItems: 512
           items:
             type: object
             required: [name, implementation, settings]

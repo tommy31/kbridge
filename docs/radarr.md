@@ -210,6 +210,52 @@ The status shows the title and the path under `atProvider`.
 
 A `Collection` exists as soon as Radarr holds one of its movies. kbridge looks it up by `tmdbId`, takes it over at the first sync and applies the spec at the next one. Deleting the resource leaves the collection as it is.
 
+## Copying the configuration of an instance
+
+[Discovery](discovery.md) writes a resource for every object of a Radarr. Run against one instance and applied to another, it copies the configuration : root folders, naming, media management, quality definitions, profiles, custom formats, delay profiles, import lists and their exclusions.
+
+Create a `ProviderConfig` for each instance. The source allows only a namespace kept for the copy, so that no resource can write to it :
+
+```yaml
+# The Radarr to copy from. No resource may use it: discovery only reads it, into a namespace kept for that.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: radarr-source
+spec:
+  provider: radarr
+  allowedNamespaces: [radarr-copy]
+  endpoint: https://radarr-old.example.internal/api/v3
+  credentials:
+    source: Secret
+    secretRef:
+      name: radarr-source-api-key
+```
+
+Then read the source, rewrite the resources for the target and apply them. [`copy.sh`](examples/radarr-copy/copy.sh) holds the three commands and [`copy.yq`](examples/radarr-copy/copy.yq) the rewrite :
+
+```bash
+kbridge discover --descriptors providers --namespace kbridge \
+  --provider-config radarr-source --target-namespace radarr-copy > discovered.yaml
+yq --from-file docs/examples/radarr-copy/copy.yq discovered.yaml > radarr.yaml
+kubectl apply -f radarr.yaml
+```
+
+The rewrite does four things :
+
+- It leaves out download clients and indexers, whose secrets the API never returns, and the library (movies and collections). Write the first two by hand with a `<setting>SecretRef`, and add the movies you want.
+- It points every resource to the target `ProviderConfig` and namespace, and removes `driftPolicy: Alert` and `deletionPolicy: Orphan`, so that the target follows the defaults.
+- It removes the identifiers of the source, which mean nothing in the target. Settings that exist once keep theirs.
+- It adds `kbridge.io/adopt` to the quality profiles and the delay profiles : a new Radarr already has a profile named `Any` and a delay profile without tags, and the resources take them over instead of failing on a second one.
+
+What the copy does not do :
+
+- A new Radarr has its own profiles, such as `SD` and `HD-1080p`. They stay : kbridge removes only what a resource manages.
+- Two custom formats whose names differ only by punctuation, such as `DD` and `DD+`, get the same resource name. Discovery reports the second one : write its resource under another name.
+- Radarr refuses to delete a quality profile that a movie or an import list uses. The resource reports the error and kbridge tries again at the next sync.
+
+For quality profiles and custom formats that follow the TRaSH Guides, leave them out of the copy and use [TRaSH Guides profiles](trash-guides.md), which keeps them up to date.
+
 ## Not managed
 
 Commands such as a search or a backup, the queue, the history, the blocklist, and the user name and password of the web interface.

@@ -44,9 +44,9 @@ spec:
         {
           "quality": steps.get.body.quality.name,
           "title": steps.get.body.title,
-          "minSize": steps.get.body.minSize == null ? dyn(0) : steps.get.body.minSize,
-          "preferredSize": steps.get.body.preferredSize == null ? dyn(0) : steps.get.body.preferredSize,
-          "maxSize": steps.get.body.maxSize == null ? dyn(0) : steps.get.body.maxSize
+          "minSize": !has(steps.get.body.minSize) || steps.get.body.minSize == null ? dyn(0) : steps.get.body.minSize,
+          "preferredSize": !has(steps.get.body.preferredSize) || steps.get.body.preferredSize == null ? dyn(0) : steps.get.body.preferredSize,
+          "maxSize": !has(steps.get.body.maxSize) || steps.get.body.maxSize == null ? dyn(0) : steps.get.body.maxSize
         }
     # The application defines every quality: the first sync takes the named one over and applies the spec.
     create:
