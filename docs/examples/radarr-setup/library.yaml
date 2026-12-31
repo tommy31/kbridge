@@ -1,0 +1,20 @@
+# Where the movies live, and a tag to sort them.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: movies
+  namespace: media
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    path: /data/movies
+---
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: Tag
+metadata:
+  name: kids
+  namespace: media
+spec:
+  providerConfigRef: radarr
+  forProvider:
+    label: kids
