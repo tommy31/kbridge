@@ -1,0 +1,11 @@
+# This instance opens port 443 of the gateway to a reverse proxy, and gives its public name the local address of the proxy.
+apiVersion: kro.run/v1alpha1
+kind: PublishedService
+metadata:
+  name: web
+  namespace: web
+spec:
+  host: www.example.com
+  address: 192.168.1.20
+  port: "443"
+  targetPort: "8443"

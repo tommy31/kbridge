@@ -1190,6 +1190,14 @@ var kroSamples = map[string]any{
 		"qualities":    []any{map[string]any{"name": "Bluray-1080p"}, map[string]any{"name": "WEB 1080p", "qualities": []any{"WEBDL-1080p", "WEBRip-1080p"}}},
 		"formatScores": map[string]any{"TrueHD Atmos": int64(5000)},
 	},
+	// The PublishedService and LocalNames examples.
+	"${schema.spec.privateProviderConfig}":            "unifi-home-private",
+	"${schema.spec.host}":                             "www.example.com",
+	"${schema.spec.port}":                             "443",
+	"${schema.spec.targetPort}":                       "8443",
+	`${schema.spec.proxy + "." + schema.spec.domain}`: "proxy.home.arpa",
+	`${service + "." + schema.spec.domain}`:           "nas.home.arpa",
+	`${schema.metadata.name + "-" + service}`:         "home-nas",
 	// The HomeNetwork example builds one resource for each network and each rule of its lists.
 	"${net.name}":               "Servers",
 	"${net.vlanId}":             int64(10),

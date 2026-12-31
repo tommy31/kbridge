@@ -393,6 +393,32 @@ spec:
 - [`kro/lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) and [`kro/lab-network.yaml`](examples/kro/lab-network.yaml): A `LabNetwork` type that builds a zone, a network and two policies.
 - [`kro/home-network-rgd.yaml`](examples/kro/home-network-rgd.yaml) and [`kro/home-network.yaml`](examples/kro/home-network.yaml): A `HomeNetwork` type that builds several VLANs, each in its zone, and the policies between them.
 
+## A VLAN for connected devices
+
+Cameras, plugs and speakers rarely get updates, so they go on a network that cannot reach the rest of the house. [`examples/unifi-iot`](examples/unifi-iot/) holds the four resources of such a network :
+
+| File | Holds |
+|---|---|
+| [`zone.yaml`](examples/unifi-iot/zone.yaml) | The `IoT` zone. |
+| [`network.yaml`](examples/unifi-iot/network.yaml) | VLAN 30 in that zone, with a DHCP server. |
+| [`to-home-assistant.yaml`](examples/unifi-iot/to-home-assistant.yaml) | The devices reach Home Assistant and its MQTT broker. |
+| [`from-home.yaml`](examples/unifi-iot/from-home.yaml) | The main network opens connections to the devices. |
+
+UniFi [blocks the traffic between two zones](#policies-that-unifi-adds-with-a-zone) until a policy allows it. The devices therefore reach only what the two policies open : no policy leads to the internet, and the rest of the main network stays closed to them.
+
+Set the address of Home Assistant and the name of your main zone, then apply the files :
+
+```bash
+kubectl apply -f docs/examples/unifi-iot/zone.yaml
+kubectl apply -f docs/examples/unifi-iot/network.yaml
+kubectl apply -f docs/examples/unifi-iot/to-home-assistant.yaml -f docs/examples/unifi-iot/from-home.yaml
+kubectl -n web get zones.firewall.unifi.kbridge.io,networks.network.unifi.kbridge.io,policies.firewall.unifi.kbridge.io
+```
+
+The network names its zone and the policies name both zones. A resource applied before the object it names fails its first sync and succeeds at a later one.
+
+A device that needs a cloud service gets a policy from `IoT` to `External`, like the one of the [`HomeNetwork` type](#a-whole-network-with-kro).
+
 ## A lab network with kro
 
 The `LabNetwork` example builds an isolated VLAN from five values :

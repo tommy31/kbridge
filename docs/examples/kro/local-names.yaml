@@ -1,0 +1,10 @@
+# This instance gives three services a name of the local network, all behind the reverse proxy at 192.168.1.20.
+apiVersion: kro.run/v1alpha1
+kind: LocalNames
+metadata:
+  name: home
+  namespace: web
+spec:
+  proxy: proxy
+  address: 192.168.1.20
+  names: [nas, plex, grafana]

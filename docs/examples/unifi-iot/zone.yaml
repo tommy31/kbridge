@@ -1,0 +1,10 @@
+# A zone of its own keeps the connected devices away from the rest: UniFi blocks the traffic between two zones until a policy allows it.
+apiVersion: firewall.unifi.kbridge.io/v1alpha1
+kind: Zone
+metadata:
+  name: iot
+  namespace: web
+spec:
+  providerConfigRef: unifi-home
+  forProvider:
+    name: IoT
