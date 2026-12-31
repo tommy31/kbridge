@@ -1,0 +1,27 @@
+# The Radarr to copy from. No resource may use it: discovery only reads it, into a namespace kept for that.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: radarr-source
+spec:
+  provider: radarr
+  allowedNamespaces: [radarr-copy]
+  endpoint: https://radarr-old.example.internal/api/v3
+  credentials:
+    source: Secret
+    secretRef:
+      name: radarr-source-api-key
+---
+# The Radarr that receives the configuration.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: radarr
+spec:
+  provider: radarr
+  allowedNamespaces: [media]
+  endpoint: https://radarr.example.internal/api/v3
+  credentials:
+    source: Secret
+    secretRef:
+      name: radarr-api-key

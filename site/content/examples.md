@@ -38,5 +38,36 @@ examples:
       - label: RBAC
         path: examples/kro/rbac.yaml
         lang: yaml
+  - id: radarr-copy
+    title: The configuration of a Radarr, copied to another
+    doc: radarr
+    text: Discovery reads every object of a Radarr and writes one resource for each. A short rewrite points them to a second instance, which receives the same root folders, naming, quality definitions, profiles, custom formats and import lists. The first instance is only read.
+    files:
+      - label: Commands
+        path: examples/radarr-copy/copy.sh
+        lang: bash
+      - label: Rewrite
+        path: examples/radarr-copy/copy.yq
+        lang: yaml
+      - label: ProviderConfigs
+        path: examples/radarr-copy/providerconfigs.yaml
+        lang: yaml
+  - id: radarr-trash
+    title: TRaSH Guides profiles in Radarr, in place of Configarr
+    doc: trash-guides
+    text: One `RadarrTrashProfiles` names the profiles of the TRaSH Guides to install. kbridge reads the guides from GitHub, kro turns them into custom formats and quality profiles with their scores, and kbridge creates them in Radarr and reverts a change made by hand. A change in the guides reaches Radarr without a new manifest.
+    files:
+      - label: Instance
+        path: examples/kro/radarr-trash-profiles.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/radarr-trash-profiles-rgd.yaml
+        lang: yaml
+      - label: GitHub ProviderConfig
+        path: examples/providerconfig-github.yaml
+        lang: yaml
+      - label: RBAC
+        path: examples/kro/rbac.yaml
+        lang: yaml
 ---
-Each example composes kbridge resources with kro and lists the files to apply.
+Each example lists the files to apply. Most compose kbridge resources with kro.
