@@ -1,0 +1,31 @@
+# The instance to manage. Only the namespace of this release may use it.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: {{ .Values.providerConfig.name }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+spec:
+  provider: sonarr
+  allowedNamespaces: [{{ .Release.Namespace }}]
+  endpoint: {{ .Values.providerConfig.endpoint }}
+  insecureSkipTLSVerify: {{ .Values.providerConfig.insecureSkipTLSVerify }}
+  credentials:
+    source: Secret
+    secretRef:
+      name: {{ .Values.providerConfig.secretName }}
+---
+# Where the TRaSH Guides are read. The release has its own, so that two charts never share one.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: {{ .Values.providerConfig.name }}-github
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+spec:
+  provider: github
+  allowedNamespaces: [{{ .Release.Namespace }}]
+  credentials:
+    source: Secret
+    secretRef:
+      name: {{ .Values.trash.githubSecretName }}

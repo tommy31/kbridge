@@ -1,0 +1,20 @@
+# The folders must exist in the container of Sonarr: it refuses a path that it cannot write to.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: tvshows
+  namespace: media
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    path: /tvshows
+---
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: animes
+  namespace: media
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    path: /animes

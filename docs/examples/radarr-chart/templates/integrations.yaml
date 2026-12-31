@@ -1,0 +1,46 @@
+# Radarr tests an enabled download client and indexer before it saves them: each must answer when this release is applied.
+# The secrets are read from Secrets of this namespace, which the secrets script creates with kbridge.io/allow-export.
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: DownloadClient
+metadata:
+  name: qbittorrent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    name: qBittorrent
+    implementation: QBittorrent
+    configContract: QBittorrentSettings
+    settings:
+      host: {{ .Values.downloadClient.host }}
+      port: {{ .Values.downloadClient.port }}
+      username: {{ .Values.downloadClient.username }}
+      movieCategory: {{ .Values.downloadClient.movieCategory }}
+    passwordSecretRef:
+      name: {{ .Values.downloadClient.passwordSecret }}
+      key: password
+---
+apiVersion: integration.radarr.kbridge.io/v1alpha1
+kind: Indexer
+metadata:
+  name: prowlarr
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    name: Prowlarr
+    implementation: Torznab
+    configContract: TorznabSettings
+    priority: 25
+    downloadClient: qBittorrent
+    settings:
+      baseUrl: {{ .Values.indexer.baseUrl }}
+      apiPath: /api
+      categories: [2000, 2040, 2045]
+    apiKeySecretRef:
+      name: {{ .Values.indexer.apiKeySecret }}
+      key: apiKey

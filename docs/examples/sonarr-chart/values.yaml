@@ -1,0 +1,41 @@
+# The instance that the resources manage. Its endpoint is HTTPS, followed by /api/v3.
+providerConfig:
+  name: sonarr
+  endpoint: https://sonarr.example.internal/api/v3
+  # Keep this false unless the certificate of Sonarr is not signed by a trusted authority.
+  insecureSkipTLSVerify: false
+  # The API key lives in this Secret of the controller namespace, under the key "value".
+  secretName: sonarr-api-key
+
+# The folders that hold the series, as Sonarr sees them.
+rootFolders:
+  - /tvshows
+  - /animes
+
+downloadClient:
+  host: qbittorrent.example.internal
+  port: 8080
+  tvCategory: sonarr
+
+indexer:
+  baseUrl: https://prowlarr.example.internal/1/
+  # The API key lives in this Secret of the release namespace, under the key "prowlarr-api-key".
+  apiKeySecret: media-keys
+
+# The quality profiles come from the TRaSH Guides, through the SonarrTrashProfiles type of kro.
+trash:
+  # The token that reads the guides lives in this Secret of the controller namespace, under the key "token".
+  githubSecretName: github-token
+  # Branch, tag or commit of the guides.
+  ref: master
+  # One address for each profile to install. The custom formats that a profile scores come with it.
+  templateUrls:
+    - https://raw.githubusercontent.com/TRaSH-Guides/Guides/refs/heads/master/docs/json/sonarr/quality-profiles/web-1080p.json
+  # Values that replace those of the guides, by the name of the profile.
+  qualityProfiles: []
+
+# The local DNS record of Sonarr follows its Ingress, through the IngressLocalDNS type of kro.
+dns:
+  enabled: true
+  # Name of the Ingress of Sonarr, in the release namespace.
+  ingress: sonarr

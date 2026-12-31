@@ -183,6 +183,96 @@ examples:
       - label: Movie
         path: examples/radarr-setup/movies.yaml
         lang: yaml
+  - id: radarr-chart
+    tags: [Radarr, GitHub, UniFi, kro]
+    title: A Helm chart for every resource of a Radarr, with TRaSH profiles and its DNS name
+    doc: radarr
+    text: One release installs the settings of a Radarr, its folders, qBittorrent and an indexer as kbridge resources. Two kro types do the rest. `RadarrTrashProfiles` keeps the quality profiles on the TRaSH Guides, and `IngressLocalDNS` keeps a record of the UniFi gateway on the host of its Ingress.
+    files:
+      - label: Values
+        path: examples/radarr-chart/values.yaml
+        lang: yaml
+      - label: TRaSH profiles
+        path: examples/radarr-chart/templates/trash-profiles.yaml
+        lang: yaml
+      - label: DNS
+        path: examples/radarr-chart/templates/dns.yaml
+        lang: yaml
+      - label: ProviderConfig
+        path: examples/radarr-chart/templates/providerconfig.yaml
+        lang: yaml
+      - label: Settings
+        path: examples/radarr-chart/templates/settings.yaml
+        lang: yaml
+      - label: Library
+        path: examples/radarr-chart/templates/library.yaml
+        lang: yaml
+      - label: Integrations
+        path: examples/radarr-chart/templates/integrations.yaml
+        lang: yaml
+  - id: sonarr-setup
+    tags: [Sonarr, GitHub, kro]
+    title: An empty Sonarr set up from Git, without its web interface
+    doc: sonarr
+    text: An empty Sonarr gets its root folders, a quality profile of the TRaSH Guides, qBittorrent, an indexer through Prowlarr and its settings from resources. One `SonarrTrashProfiles` names the profile, kbridge reads the guides from GitHub and kro creates the custom formats, then the profile that scores them.
+    files:
+      - label: TRaSH profiles
+        path: examples/sonarr-setup/trash-profiles.yaml
+        lang: yaml
+      - label: ResourceGraphDefinition
+        path: examples/kro/sonarr-trash-profiles-rgd.yaml
+        lang: yaml
+      - label: ProviderConfig
+        path: examples/sonarr-setup/providerconfig.yaml
+        lang: yaml
+      - label: GitHub
+        path: examples/sonarr-setup/github.yaml
+        lang: yaml
+      - label: Library
+        path: examples/sonarr-setup/library.yaml
+        lang: yaml
+      - label: Delay profile
+        path: examples/sonarr-setup/delay-profile.yaml
+        lang: yaml
+      - label: Integrations
+        path: examples/sonarr-setup/integrations.yaml
+        lang: yaml
+      - label: Settings
+        path: examples/sonarr-setup/settings.yaml
+        lang: yaml
+      - label: Secrets
+        path: examples/sonarr-setup/secrets.sh
+        lang: bash
+  - id: sonarr-chart
+    tags: [Sonarr, GitHub, UniFi, kro]
+    title: A Helm chart for every resource of a Sonarr, with TRaSH profiles and its DNS name
+    doc: sonarr
+    text: One release installs the settings of a Sonarr, its folders, qBittorrent and an indexer as kbridge resources. Two kro types do the rest. `SonarrTrashProfiles` keeps the quality profiles on the TRaSH Guides, and `IngressLocalDNS` keeps a record of the UniFi gateway on the host of its Ingress.
+    files:
+      - label: Values
+        path: examples/sonarr-chart/values.yaml
+        lang: yaml
+      - label: TRaSH profiles
+        path: examples/sonarr-chart/templates/trash-profiles.yaml
+        lang: yaml
+      - label: DNS
+        path: examples/sonarr-chart/templates/dns.yaml
+        lang: yaml
+      - label: ProviderConfig
+        path: examples/sonarr-chart/templates/providerconfig.yaml
+        lang: yaml
+      - label: Settings
+        path: examples/sonarr-chart/templates/settings.yaml
+        lang: yaml
+      - label: Library
+        path: examples/sonarr-chart/templates/library.yaml
+        lang: yaml
+      - label: Integrations
+        path: examples/sonarr-chart/templates/integrations.yaml
+        lang: yaml
+      - label: Delay profile
+        path: examples/sonarr-chart/templates/delay-profile.yaml
+        lang: yaml
   - id: radarr-trash
     tags: [Radarr, GitHub, kro]
     title: TRaSH Guides profiles in Radarr, in place of Configarr

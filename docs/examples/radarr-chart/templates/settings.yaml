@@ -1,0 +1,60 @@
+# The settings of Radarr. Each kind exists once in an instance: the resource takes the settings over,
+# applies the fields it holds and leaves the others as they are.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: HostConfig
+metadata:
+  name: host
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    instanceName: Radarr
+    analyticsEnabled: false
+    backupInterval: 7
+    backupRetention: 28
+---
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: NamingConfig
+metadata:
+  name: naming
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    renameMovies: true
+    replaceIllegalCharacters: true
+    standardMovieFormat: "{Movie CleanTitle} ({Release Year}) [{Quality Full}]"
+    movieFolderFormat: "{Movie CleanTitle} ({Release Year})"
+---
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: MediaManagementConfig
+metadata:
+  name: media-management
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    recycleBin: /data/.recycle
+    recycleBinCleanupDays: 14
+    importExtraFiles: true
+    extraFileExtensions: srt
+---
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: UIConfig
+metadata:
+  name: ui
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" . | nindent 4 }}
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    firstDayOfWeek: 1
+    timeFormat: "HH:mm"
+    theme: auto

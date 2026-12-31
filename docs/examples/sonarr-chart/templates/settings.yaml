@@ -1,0 +1,53 @@
+# These settings exist once in Sonarr, under the identifier 1: the annotation names it, so that kbridge takes
+# the block over instead of creating one. A field left out keeps the value of the application.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: NamingConfig
+metadata:
+  name: naming
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+  annotations:
+    kbridge.io/external-name: "1"
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    renameEpisodes: true
+    replaceIllegalCharacters: true
+    standardEpisodeFormat: '{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}'
+    dailyEpisodeFormat: '{Series Title} - {Air-Date} - {Episode Title} {Quality Full}'
+    animeEpisodeFormat: '{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}'
+    seriesFolderFormat: '{Series Title}'
+    seasonFolderFormat: Season {season}
+---
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: MediaManagementConfig
+metadata:
+  name: media-management
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+  annotations:
+    kbridge.io/external-name: "1"
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    copyUsingHardlinks: true
+    downloadPropersAndRepacks: preferAndUpgrade
+    deleteEmptyFolders: false
+    recycleBinCleanupDays: 7
+---
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: DownloadClientConfig
+metadata:
+  name: download-handling
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" . | nindent 4 }}
+  annotations:
+    kbridge.io/external-name: "1"
+spec:
+  providerConfigRef: {{ .Values.providerConfig.name }}
+  forProvider:
+    enableCompletedDownloadHandling: true
+    autoRedownloadFailed: true

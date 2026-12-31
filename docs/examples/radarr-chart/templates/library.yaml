@@ -1,0 +1,15 @@
+{{- range .Values.rootFolders }}
+---
+# A folder that holds movies. Its path cannot change once created.
+apiVersion: config.radarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: {{ . | trimPrefix "/" | replace "/" "-" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "radarr-config.labels" $ | nindent 4 }}
+spec:
+  providerConfigRef: {{ $.Values.providerConfig.name }}
+  forProvider:
+    path: {{ . }}
+{{- end }}

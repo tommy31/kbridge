@@ -1,0 +1,9 @@
+apiVersion: v2
+name: sonarr-config
+description: The kbridge resources of a Sonarr instance, packaged as a chart
+type: application
+version: 0.1.0
+
+keywords:
+  - sonarr
+  - kbridge

@@ -1,0 +1,15 @@
+{{- range .Values.rootFolders }}
+---
+# A folder that holds series. Its path cannot change once created.
+apiVersion: config.sonarr.kbridge.io/v1alpha1
+kind: RootFolder
+metadata:
+  name: {{ . | trimPrefix "/" | replace "/" "-" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "sonarr-config.labels" $ | nindent 4 }}
+spec:
+  providerConfigRef: {{ $.Values.providerConfig.name }}
+  forProvider:
+    path: {{ . }}
+{{- end }}

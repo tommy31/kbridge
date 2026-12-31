@@ -239,6 +239,45 @@ The order of the files does not matter. A resource that names an object Radarr d
 
 For quality profiles and custom formats that follow the TRaSH Guides, replace `profiles.yaml` with [TRaSH Guides profiles](trash-guides.md). For an instance that is already configured, [discovery](discovery.md) writes these resources from what it holds.
 
+## A chart of the setup
+
+[`examples/radarr-chart`](examples/radarr-chart/) is a Helm chart that installs every kbridge resource of a Radarr as one release. `values.yaml` holds what differs from one instance to another, and the templates hold the rest :
+
+| Template | Holds |
+|---|---|
+| [`providerconfig.yaml`](examples/radarr-chart/templates/providerconfig.yaml) | The `ProviderConfig` of Radarr, and one of GitHub for the guides. |
+| [`settings.yaml`](examples/radarr-chart/templates/settings.yaml) | The settings of Radarr. |
+| [`library.yaml`](examples/radarr-chart/templates/library.yaml) | One `RootFolder` for each folder of `rootFolders`. |
+| [`integrations.yaml`](examples/radarr-chart/templates/integrations.yaml) | qBittorrent, and an indexer through Prowlarr. |
+| [`trash-profiles.yaml`](examples/radarr-chart/templates/trash-profiles.yaml) | A `RadarrTrashProfiles` that installs the profiles of `trash.templateUrls`, with the custom formats they score. |
+| [`dns.yaml`](examples/radarr-chart/templates/dns.yaml) | An `IngressLocalDNS` that keeps a record of the UniFi gateway on the host of the Ingress of Radarr. |
+
+The last two are [kro](composing-with-kro.md) types. kbridge reads the [TRaSH Guides](trash-guides.md) from GitHub and kro turns them into custom formats and quality profiles, so a change of the guides reaches Radarr without a new release. For the name, kro reads the Ingress and kbridge writes the [record](unifi-dns.md#following-an-ingress-with-kro), which follows a new host or a new address.
+
+The chart needs kro in the cluster, and the `radarr`, `github` and `unifi` providers in kbridge. Install the two types once :
+
+```bash
+kubectl apply -f docs/examples/kro/rbac.yaml
+kubectl apply -f docs/examples/kro/radarr-trash-profiles-rgd.yaml
+kubectl apply -f docs/examples/kro/ingress-local-dns-rgd.yaml
+```
+
+The chart holds no secret. It names the Secrets that [`secrets.sh`](examples/radarr-setup/secrets.sh) creates, and the Secret of the GitHub token :
+
+```bash
+bash docs/examples/radarr-setup/secrets.sh
+bash docs/examples/secret-github.sh
+helm template radarr-config docs/examples/radarr-chart --namespace media
+helm upgrade --install radarr-config docs/examples/radarr-chart --namespace media --values my-values.yaml
+kubectl -n media get radarrtrashprofiles,ingresslocaldns,qualityprofiles.profile.radarr.kbridge.io
+```
+
+`helm template` shows the manifests before anything is installed. `my-values.yaml` only needs the values to change, since the defaults of `values.yaml` apply to the rest.
+
+The release namespace is the one that both `ProviderConfig` allow and the one of every resource, so install the chart where the Ingress of Radarr is.
+
+Set `dns.enabled` to `false` on a cluster without a UniFi gateway. The record uses the `unifi-home` `ProviderConfig`, which must allow the namespace of the release.
+
 ## Not managed
 
 Commands such as a search or a backup, the queue, the history, the blocklist, and the user name and password of the web interface.
