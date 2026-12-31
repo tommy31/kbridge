@@ -4,8 +4,6 @@ The `truenas` provider manages the storage of a TrueNAS system : datasets, NFS a
 
 The descriptors use the REST API of TrueNAS 25.04. **TrueNAS deprecates this API and plans to remove it** in favour of a WebSocket API that kbridge does not speak : the [deprecation notes](https://www.truenas.com/docs/scale/gettingstarted/deprecations) give the release. Check them before you upgrade TrueNAS.
 
-They follow the API specification and the source code of 25.04. On a real system, discovery has listed the shares, and existing datasets were adopted. Creates, updates, deletes and snapshot tasks passed scripted test cases only.
-
 ## Setup
 
 These five steps go from the chart to a first dataset. Paste each block after you replace the example values with yours.
@@ -34,7 +32,7 @@ unset TRUENAS_KEY
 
 ### 3. Create the ProviderConfig
 
-The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f`:
+The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The endpoint is the HTTPS address of TrueNAS followed by /api/v2.0.
@@ -108,7 +106,7 @@ kubectl -n web describe datasets.storage.truenas.kbridge.io media
 - TrueNAS 25.04.
 - An API key, created in the web interface for a user who may manage datasets and shares.
 - HTTPS with a trusted certificate, or one of the choices of [Self-hosted APIs](operating.md#self-hosted-apis).
-- HTTPS all the way to TrueNAS, which **revokes an API key that it receives over plain HTTP**. A reverse proxy or an Ingress that talks HTTP to TrueNAS causes this even when its own address is HTTPS. Make it use HTTPS to TrueNAS, or give the address of TrueNAS itself as `endpoint`.
+- Use HTTPS all the way to TrueNAS. TrueNAS **revokes an API key that it receives over plain HTTP**. A reverse proxy or an Ingress that talks HTTP to TrueNAS causes this even when its own address is HTTPS. Make it use HTTPS to TrueNAS, or set the address of TrueNAS itself as `endpoint`.
 
 ## Deleting a dataset
 
@@ -126,7 +124,7 @@ Even then, TrueNAS refuses to destroy a dataset that has children.
 | Field | Required | Mutable | Description |
 |---|---|---|---|
 | `name` | yes | no | Full path, which starts with the pool : `tank/media`. It is the external name of the resource. |
-| `shareType` | no | no | Use that TrueNAS prepares the permissions for : `GENERIC`, `NFS`, `SMB`, `MULTIPROTOCOL` or `APPS`. It is sent at creation, and never read back. |
+| `shareType` | no | no | The sharing use for which TrueNAS prepares permissions : `GENERIC`, `NFS`, `SMB`, `MULTIPROTOCOL` or `APPS`. It is sent at creation, and never read back. |
 | `comments` | no | yes | Free text. |
 | `compression` | no | yes | Such as `LZ4`, `ZSTD` or `OFF`. |
 | `recordSize` | no | yes | Such as `128K` or `1M`. |
@@ -135,7 +133,7 @@ Even then, TrueNAS refuses to destroy a dataset that has children.
 | `quota`, `refQuota` | no | yes | Limit in bytes with and without the children and snapshots; `0` for none, or at least 1 GiB. |
 | `allowDestroy` | no | yes | See [Deleting a dataset](#deleting-a-dataset). |
 
-- `name`: the parent must exist. The pool alone, `tank`, names its root dataset : kbridge manages the properties of an existing one, and never creates or destroys it.
+- `name` : the parent must exist. The pool alone, `tank`, names its root dataset : kbridge manages the properties of an existing one, and never creates or destroys it.
 
 `compression`, `recordSize`, `sync`, `atime` and `readOnly` also take `INHERIT`, which follows the parent.
 
@@ -158,7 +156,7 @@ Not managed : volumes, encryption, permissions and ACLs.
 
 ## SMB share fields
 
-`SMBShare.sharing.truenas.kbridge.io`: `name` and `path`, required, then `comment`, `readOnly`, `browsable`, `accessBasedEnumeration` and `enabled`. The share takes the default purpose of TrueNAS.
+`SMBShare.sharing.truenas.kbridge.io` : `name` and `path`, required, then `comment`, `readOnly`, `browsable`, `accessBasedEnumeration` and `enabled`. The share takes the default purpose of TrueNAS.
 
 ## Snapshot task fields
 
@@ -184,7 +182,7 @@ A create interrupted before kbridge recorded the number stops with `CreatePendin
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `truenas-dataset.yaml`
 

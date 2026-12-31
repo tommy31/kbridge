@@ -9,8 +9,6 @@ Four descriptors manage the network layer of a UniFi gateway, such as a UDM Pro,
 | `unifi/firewall-policy` | `Policy.firewall.unifi.kbridge.io` | A firewall policy from one zone to another. |
 | `unifi/traffic-matching-list` | `TrafficMatchingList.firewall.unifi.kbridge.io` | A named list of addresses or ports, which policies use. |
 
-The four descriptors have run against a real UDM Pro on Network 11.1.61 : each object was created, updated, reverted after a change made through the API of the gateway, and deleted, in a VLAN that nothing used. A policy under `Alert` reported a change and left it in place. The IPv6 settings of a network, ranges of addresses with `autoScaleEnabled`, schedules, and the other fields that the descriptors do not set have not been exercised.
-
 The gateway, the API key and the site ID are those of [UniFi DNS records](unifi-dns.md#prerequisites).
 
 ## Setup
@@ -41,7 +39,7 @@ unset UNIFI_KEY
 
 ### 3. Create the ProviderConfig
 
-`spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists. Save this file, set its values, then apply it with `kubectl apply -f`:
+`spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The endpoint is the address of the gateway followed by the path of the Network API.
@@ -112,12 +110,12 @@ A mistake in a network or in a policy cuts traffic, possibly the traffic between
 
 - Never manage the network that carries the cluster, nor the default network of the site. The `Network` kind refuses VLAN 1.
 - Set `deletionPolicy: Orphan` on a `Network` that carries real traffic : deleting the resource then leaves the VLAN in place.
-- Choose the [drift policy](#drift-policy) of each policy before an incident does.
+- Choose the [drift policy](#drift-policy) of each policy in advance, not during an incident.
 - Try a new graph on a VLAN that nothing uses.
 
 ## Policies that UniFi adds with a zone
 
-UniFi creates its own policies when a zone appears : creating a zone with one network added 23 `SYSTEM_DEFINED` policies, such as `Block All Traffic`, `Allow Return Traffic` and `Block Invalid Traffic`, one set for each pair of zones. kbridge neither creates nor manages them, and they disappear when the zone is deleted. Expect the policy count of the gateway to grow by that amount for each zone kbridge creates.
+UniFi creates its own policies when a zone appears. Each new zone comes with `SYSTEM_DEFINED` policies, such as `Block All Traffic`, `Allow Return Traffic` and `Block Invalid Traffic`, one set for each pair of zones. kbridge neither creates nor manages them, and they disappear when the zone is deleted.
 
 Delete a graph in reverse order : policies, then networks, then zones, then lists. UniFi refuses to delete a network that a policy uses.
 
@@ -136,7 +134,7 @@ System zones, such as `Internal` and `External`, and networks created in the Uni
 
 UniFi replaces a whole object on update. kbridge therefore reads the object first and sends it back with the fields of the spec on top : the IPv6 settings of a network, its other DHCP options, or the schedule of a policy stay as they are.
 
-A field left out of the spec is not managed : kbridge neither sets it nor reports a change made to it elsewhere. That includes `enabled`: a policy that someone disables on the gateway is not drift unless the spec says `enabled: true`. The `source` and `destination` of a policy are the exception : kbridge owns each of them as a whole, so a filter added in the UniFi interface counts as drift.
+A field left out of the spec is not managed : kbridge neither sets it nor reports a change made to it elsewhere. That includes `enabled` : a policy that someone disables on the gateway is not drift unless the spec says `enabled: true`. The `source` and `destination` of a policy are the exception : kbridge owns each of them as a whole, so a filter added in the UniFi interface counts as drift.
 
 ## Network fields
 
@@ -172,7 +170,7 @@ UniFi refuses to delete a network that something still uses.
 | `name` | yes | Name of the zone. |
 | `networks` | no | Names of the networks of the zone. Without it, the zone leaves its membership to the networks. |
 
-A network belongs to one zone. Set the membership on one side only, either `zone` on the `Network` or `networks` on the `Zone`: with both, the two resources revert each other.
+A network belongs to one zone. Set the membership on one side only, either `zone` on the `Network` or `networks` on the `Zone` : with both, the two resources revert each other.
 
 ## Policy fields
 
@@ -217,7 +215,7 @@ Not managed :
 
 ## Drift policy
 
-Both policies make sense for a firewall, and each resource chooses with `spec.driftPolicy`:
+Each resource chooses one of two drift policies with `spec.driftPolicy` :
 
 | Policy | Behaviour | Use it when |
 |---|---|---|
@@ -232,7 +230,7 @@ UniFi assigns the identifier of each object, and kbridge stores it in the `kbrid
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `unifi-network.yaml`
 
@@ -346,5 +344,3 @@ kubectl apply -f docs/examples/kro/rbac.yaml
 kubectl apply -f docs/examples/kro/lab-network-rgd.yaml
 kubectl apply -f docs/examples/kro/lab-network.yaml
 ```
-
-The test suite checks the templates of this example against the generated CRDs; the example has not run with kro against a gateway yet.

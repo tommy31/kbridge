@@ -1,6 +1,6 @@
 # Proxmox VE virtual machines
 
-The `proxmox/virtual-machine` descriptor manages QEMU guests of a Proxmox VE cluster as `VirtualMachine.compute.proxmox.kbridge.io` resources : it creates the guest from a cloud image or with an ISO, sets its CPU, memory, disk, network and cloud-init values, and starts or stops it as the spec says. It follows the API schema of Proxmox VE 9. It has run against a real Proxmox VE 9.2 node for a guest with an empty disk and an ISO : created, resized in memory, reverted after a change in the web interface, and deleted. Cloud images, cloud-init, starting a guest and the other fields follow the API schema and passed scripted test cases only.
+The `proxmox/virtual-machine` descriptor manages QEMU guests of a Proxmox VE cluster as `VirtualMachine.compute.proxmox.kbridge.io` resources : it creates the guest from a cloud image or with an ISO, sets its CPU, memory, disk, network and cloud-init values, and starts or stops it as the spec says. It follows the API schema of Proxmox VE 9.
 
 ## Setup
 
@@ -19,7 +19,7 @@ helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.
 
 ### 2. Store the credentials
 
-The Secret holds the whole `Authorization` header, and the token secret in it is the one that `pveum user token add` prints, as [Creating the API token](#creating-the-api-token) shows.
+The Secret holds the whole `Authorization` header. Its last part is the token secret that `pveum user token add` prints, as [Creating the API token](#creating-the-api-token) shows.
 
 ```bash
 # The Secret holds the whole Authorization header, which kbridge sends as it is.
@@ -30,7 +30,7 @@ unset PVE_SECRET
 
 ### 3. Create the ProviderConfig
 
-`spec.endpoint` is the address of any node followed by `/api2/json`. Save this file, set its values, then apply it with `kubectl apply -f`:
+`spec.endpoint` is the address of any node followed by `/api2/json`. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The endpoint is the address of any node of the cluster, followed by /api2/json.
@@ -119,7 +119,7 @@ kubectl -n web describe virtualmachines.compute.proxmox.kbridge.io k8s-cp-1
 
 - Proxmox VE 9.
 - The address of any node, which goes in `spec.endpoint` of the `ProviderConfig`, followed by `/api2/json`.
-- A decision on the certificate, as [Self-hosted APIs](operating.md#self-hosted-apis) explains : a new cluster has a self-signed one, which kbridge refuses.
+- A decision on the certificate, as [Self-hosted APIs](operating.md#self-hosted-apis) explains. A new cluster has a self-signed certificate, which kbridge refuses.
 - A storage for guest disks, such as `local-lvm`.
 - For a cloud image, a storage that accepts the `import` content, and the image on it. The web interface downloads one under *Storage > Import > Download from URL*.
 - For a clone, a template on the same node, without a cloud-init drive.
@@ -138,7 +138,7 @@ pveum acl modify /sdn/zones/localnetwork --users kbridge@pve --roles KbridgeGues
 pveum user token add kbridge@pve kbridge --privsep 0
 ```
 
-`VM.Audit` lets kbridge see the guests : without it every guest looks absent and creates fail. Store the token secret that the last command prints in the Secret of [Setup](#setup).
+`VM.Audit` lets kbridge see the guests. Without it, every guest looks absent and every create fails. Store the token secret that the last command prints in the Secret of [Setup](#setup).
 
 ## Existing guests
 
@@ -193,7 +193,7 @@ The external name is the `vmid`, so kbridge finds a guest again after an interru
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `proxmox-vm.yaml`
 

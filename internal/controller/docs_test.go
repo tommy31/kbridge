@@ -8,9 +8,8 @@ import (
 	"testing"
 )
 
-// setupPages lists the example files that each page under docs, or the README, repeats in its setup section.
+// setupPages lists the example files that each page under docs repeats in its setup section.
 var setupPages = map[string][]string{
-	"../README.md":                {"secret-aws.sh"},
 	"cloudflare-dns.md":           {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
 	"cloudflare-r2.md":            {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},
 	"cloudflare-secrets-store.md": {"secret-cloudflare.sh", "providerconfig-cloudflare.yaml"},

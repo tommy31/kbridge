@@ -30,7 +30,7 @@ spec:
 | `spec.selfHosted` | no | `true` for an API whose address differs for each installation, such as a UniFi gateway. |
 | `spec.endpoint` | no | Base URL used by resources without their own endpoint. HTTPS, no query, no fragment, no trailing slash. May hold `{param}` placeholders. |
 | `spec.allowedHosts` | unless `selfHosted` | Regular expressions anchored with `^` and `$`. A request whose host, with its port if any, matches none of them fails before it is sent. |
-| `spec.encoding` | yes | `json` or `xml`: the format of request and response bodies. |
+| `spec.encoding` | yes | `json` or `xml` : the format of request and response bodies. |
 | `spec.auth.type` | yes | `bearer`, `header`, `basic` or `awsSigV4`. See [Operating kbridge](operating.md#providerconfig) for the matching Secret keys. |
 | `spec.auth.header` | with `header` | Name of the header that carries the Secret's `value`. |
 | `spec.rateLimit.rps`, `burst` | yes | Request rate per `ProviderConfig`; `rps` > 0, `burst` >= 1. |
@@ -39,7 +39,7 @@ spec:
 | `spec.contentMD5` | no | Send a `Content-MD5` header with each body. S3 requires it for some calls. |
 | `spec.errorMessage` | no | String expression that builds the error message from `response`. Without it, or when it returns `""`, the message is `HTTP <status>`. |
 
-- `spec.selfHosted`: the `ProviderConfig` then gives the base URL in `spec.endpoint`, requests go to its host only, and the descriptor sets neither `endpoint` nor `allowedHosts`.
+- `spec.selfHosted` : the `ProviderConfig` then gives the base URL in `spec.endpoint`, requests go to its host only, and the descriptor sets neither `endpoint` nor `allowedHosts`.
 
 ## Resource
 
@@ -51,7 +51,7 @@ spec:
 | `spec.crd.version` | yes | `v1`, `v1beta1`, `v1alpha1` style. |
 | `spec.crd.kind` | yes | UpperCamelCase kind. The plural is derived from it. |
 | `spec.crd.immutable` | no | Top-level `forProvider` properties that cannot change after creation. The CRD enforces it with a validation rule, and kbridge never sends updates for them. |
-| `spec.crd.schema` | yes | OpenAPI v3 schema of `spec.forProvider`: an object with properties. |
+| `spec.crd.schema` | yes | OpenAPI v3 schema of `spec.forProvider` : an object with properties. |
 | `spec.endpoint` | no | Overrides the provider endpoint, for example `https://{bucket}.s3.{region}.amazonaws.com`. |
 | `spec.params` | no | Map of placeholder name to expression. Names are identifiers other than `id`. |
 | `spec.headers` | no | Map of header name to string expression, sent with every request of the resource. |
@@ -65,7 +65,7 @@ spec:
 | `spec.operations.delete` | yes | `steps`. |
 | `spec.discovery` | no | How to list the objects that exist. See [Discovery](#discovery). |
 
-- `spec.secretRefs`: kbridge adds each field to the schema as `{name, key}`, so do not declare it. See [Write-only values](#write-only-values).
+- `spec.secretRefs` : kbridge adds each field to the schema as `{name, key}`, so do not declare it. See [Write-only values](#write-only-values).
 
 ### Operations
 
@@ -97,7 +97,7 @@ Each operation runs its steps in order and stops at the first failure.
 | `absentOn` | no | Read steps only. These statuses mean the object does not exist : the read stops and reports it absent. |
 | `wait` | no | Not in read steps. Holds the step until the asynchronous work its call started is over. See [Asynchronous work](#asynchronous-work). |
 
-- `path`: placeholders are allowed before the query only, and the query is literal, as in `/?versioning`. `{id}` is the external identifier, unavailable in `create`.
+- `path` : placeholders are allowed before the query only, and the query is literal, as in `/?versioning`. `{id}` is the external identifier, unavailable in `create`.
 
 A step result is a map :
 
@@ -190,7 +190,7 @@ spec:
 | `id` | no | External name of the object, from `spec`, the item. Default : `create.id`. Needed when the API assigns the identifier. |
 | `forProvider` | yes | `spec.forProvider` of the resource, from `observed`, `spec` and `id`. `null` leaves the object out. |
 | `name` | no | Name of the resource. Default : `id`. kbridge lowercases it and replaces the characters that a resource name cannot hold. |
-| `scope.items` | with `scope` | List of maps. The listing runs once for each, with the map as `spec`: one zone or one region at a time, for example. |
+| `scope.items` | with `scope` | List of maps. The listing runs once for each, with the map as `spec` : one zone or one region at a time, for example. |
 | `scope.steps` | no | Calls that `scope.items` reads. |
 | `endpoint` | no | Endpoint of the listing when it differs from the one of the resource. Not for a self-hosted provider. |
 
@@ -217,7 +217,7 @@ Test cases of one resource, run by `kbridge test` and by `make test`. The file s
 | `spec.cases[].calls[].respond` | yes | `status`, `headers` and `body`. A string body is sent as is, for example an XML document; any other body is encoded in the provider encoding. |
 | `spec.cases[].want` | no | Expected outcome. Without `error`, the operation must succeed. |
 
-- `operation`: `discover` lists the objects and reads each one. `sync` reads, creates when absent, compares, updates the mutable fields that differ and reads again, as one controller sync under `Reapply`. It fails when an immutable field differs or a field still differs after the update.
+- `operation` : `discover` lists the objects and reads each one. `sync` reads, creates when absent, compares, updates the mutable fields that differ and reads again, as one controller sync under `Reapply`. It fails when an immutable field differs or a field still differs after the update.
 - `expect` optionally takes `host`, `headers` (an empty value means absent), `body` (the whole decoded body) or `bodyContains` (keys that must be present, recursively).
 - `want` takes `id` (create, sync), `observed` or `absent` (read, sync), `changed` (sync), `discovered` (discover : a list of `id`, `name`, `forProvider` or `error`, in order), or `error`, a substring of the expected error.
 
@@ -236,7 +236,7 @@ Expressions use [CEL](https://cel.dev). They are type-checked at load time, and 
 | `steps` | map | steps, `observe`, `id` | Results of the named steps already run in the current operation. |
 | `changed` | list(string) | `update` | Mutable fields to converge. |
 | `observed` | map | `update` | Observed state before the update. |
-| `response` | map | provider `errorMessage`, `wait` | Failed response for `errorMessage`, step or poll result for `wait`: `status`, `headers`, `body`. |
+| `response` | map | provider `errorMessage`, `wait` | Failed response for `errorMessage`, step or poll result for `wait` : `status`, `headers`, `body`. |
 | `secrets` | map(string) | `create` and `update` steps | Value of each `secretRefs` field set in the spec. Validation refuses it anywhere else, so that a value never reaches the status, a URL or another call. |
 
 Extensions : optional values (`spec.?field.orValue(x)`, `?"key": spec.?field` in map literals), the string and list libraries, two-variable comprehensions (`transformList`, `transformMap`, `transformMapEntry`), `toList(x)`, `merge(a, b)`, `urlEncode(s)` and `urlDecode(s)`. `toList` returns lists unchanged, `[]` for `null`, and wraps any other value in a list. `merge` returns the entries of the map `a` with those of `b` on top, without descending into nested maps : an update of an API that replaces whole objects uses it to send back the fields the spec does not hold. `urlEncode(s)` percent-encodes a string, with `%20` for a space, for the APIs that take an encoded value inside a body field, and `urlDecode(s)` reverses it.

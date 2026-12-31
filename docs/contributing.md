@@ -145,8 +145,8 @@ Under "Deployment branches and tags", allow only the branch `main` for `main` an
 In Cloudflare :
 
 - Disconnect Workers Builds from the `kbridge` Worker (Settings, Builds, Disconnect). Otherwise every push on `main` still deploys production, and every other branch still gets a preview.
-- Nothing is created by hand. The first push on `main` creates the `kbridge-main` Worker and its custom domain. The deploy fails if a DNS record already exists for `main.kbridge.no-sla.site`: delete that record first.
-- The `kbridge` Worker and its custom domain stay as they are.
+- Nothing is created by hand. The first push on `main` creates the `kbridge-main` Worker and its custom domain. The deploy fails if a DNS record already exists for `main.kbridge.no-sla.site` : delete that record first.
+- Leave the `kbridge` Worker and its custom domain unchanged.
 
 ### Release
 
@@ -177,15 +177,15 @@ For the `main` environment, revert the commit on `main` and push : the CI deploy
 1. `check`, on every run : formatting, then `make vet lint cover test-worker test-release-notes test-chart`.
 2. `site-main`, on `main` only, and `site-production`, on new `v*` tags only : deploy the site, as [Site deployment](#site-deployment) describes.
 3. `image`, on `v*` tags only : builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance and publishes it to `ghcr.io/tommy31/kbridge`. Pull requests and `main` build no image.
-4. `chart`, after `image`: packages `charts/kbridge` at the version of the tag and publishes it to `oci://ghcr.io/tommy31/charts/kbridge`.
-5. `release`, after `image` and `chart`: publishes a GitHub release for the tag, with a note generated from the commits since the previous release.
+4. `chart`, after `image` : packages `charts/kbridge` at the version of the tag and publishes it to `oci://ghcr.io/tommy31/charts/kbridge`.
+5. `release`, after `image` and `chart` : publishes a GitHub release for the tag, with a note generated from the commits since the previous release.
 
 | Tag | Image tags |
 |---|---|
 | `v1.2.3` | `1.2.3`, `1.2`, `latest`, `sha-<commit>` |
 | `v1.2.3-RC1.<commit>` (pre-release) | `1.2.3-RC1.<commit>`, `sha-<commit>` |
 
-To release a version, tag a commit of `main`:
+To release a version, tag a commit of `main` :
 
 ```bash
 git tag v0.1.0

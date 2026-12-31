@@ -4,12 +4,12 @@ A provider account often holds objects long before kbridge is installed : guests
 
 Discovery only reads the provider API. It never creates, changes or deletes an external object. The resources it creates then follow their own policies, and the defaults keep the objects as they are :
 
-- `driftPolicy: Alert`: kbridge reports a difference, and does not revert it;
-- `deletionPolicy: Orphan`: deleting the resource leaves the object in place.
+- `driftPolicy: Alert` : kbridge reports a difference, and does not revert it;
+- `deletionPolicy: Orphan` : deleting the resource leaves the object in place.
 
 ## Turn it on
 
-Set `spec.discovery` in the `ProviderConfig`:
+Set `spec.discovery` in the `ProviderConfig` :
 
 ```yaml
 apiVersion: kbridge.io/v1alpha1
@@ -61,7 +61,7 @@ The controller checks the workloads every 10 minutes. A `Job` deleted by hand th
 
 ## Status
 
-Each pass that creates resources records how it ended in the `Discovered` condition of the `ProviderConfig`:
+Each pass that creates resources records how it ended in the `Discovered` condition of the `ProviderConfig` :
 
 ```bash
 kubectl get providerconfigs
@@ -107,7 +107,7 @@ A resource that comes from Git is different : change it there.
 
 ## Leave an object out
 
-When you delete a discovered resource, its object still exists, so the next pass creates the resource again. To leave the object out for good, read its identifier before you delete the resource, and add it to `exclude`:
+When you delete a discovered resource, its object still exists, so the next pass creates the resource again. To leave the object out for good, read its identifier before you delete the resource, and add it to `exclude` :
 
 ```bash
 kubectl -n infra get virtualmachines.compute.proxmox.kbridge.io legacy-105 \
@@ -136,7 +136,7 @@ A pass that leaves an object out because of an error logs it, goes on with the o
   --provider-config proxmox-lab --target-namespace infra > discovered.yaml
 ```
 
-The file suits a GitOps repository : review it, commit it, and leave `spec.discovery` unset. `--apply` creates the resources instead, and `--apply --watch` does what `Continuous` mode does. The [README](../README.md#kbridge-discover) lists every flag.
+The file suits a GitOps repository : review it, commit it, and leave `spec.discovery` unset. `--apply` creates the resources instead, and `--apply --watch` does what `Continuous` mode does. [Commands](commands.md#kbridge-discover) lists every flag.
 
 ## What each provider discovers
 
@@ -151,7 +151,7 @@ The credentials need the right to list the objects, in addition to what the reso
 | `cloudflare/dns-record` | Types other than `A`, `AAAA`, `CNAME`, `TXT`, `MX` and `NS`; zones after the first 50; records after the first 5,000 of a zone. | `Zone: Read`. Only the zones that the token sees are listed. |
 | `unifi/dns-record` | Types other than `A`, `AAAA`, `CNAME`, `TXT` and `MX`. | None. |
 | `unifi/network` | Networks that the gateway does not manage. Only the DHCP mode is taken over, not the other DHCP settings. | None. |
-| `unifi/firewall-zone`, `unifi/traffic-matching-list` | Nothing more than the line below. | None. |
+| `unifi/firewall-zone`, `unifi/traffic-matching-list` | Nothing beyond the rule for every `unifi` resource. | None. |
 | `unifi/firewall-policy` | Policies with a protocol or a filter that the kind cannot express. | None. |
 | `home-assistant/automation`, `home-assistant/scene` | Objects that the editors of the interface cannot reach, such as those of a package. | None. |
 | `home-assistant/script` | The same, and the scripts whose entity ID was renamed. | None. |
@@ -166,6 +166,6 @@ For a discovered Proxmox VE guest, `state` stays unset, so kbridge never starts 
 
 `cloudflare/secrets-store-secret` has no discovery : the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.
 
-Discovery has listed the virtual machines and storages of a real Proxmox VE cluster, the shares of a real TrueNAS system, and the automations, scripts and scenes of a real Home Assistant instance. For the other resources it passed scripted test cases only : preview the result before you turn it on.
+Preview the result before you turn discovery on for these resources, as [Preview](#preview) shows.
 
 To add discovery to a descriptor, see the [descriptor reference](descriptor-reference.md#discovery).

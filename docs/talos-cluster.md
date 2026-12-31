@@ -7,7 +7,7 @@ This example deploys a whole Kubernetes cluster from one `TalosCluster` resource
 - Proxmox VE guests cloned from a Talos template;
 - a Job that configures Talos, bootstraps etcd and stores the access to the cluster in Secrets.
 
-kro orders these steps and kbridge talks to UniFi and Proxmox VE. It ran end to end on a UDM Pro (Network 11.1.61) and Proxmox VE 9 with Talos v1.14.3 : one control plane reached `Ready` with Kubernetes v1.37.0, with OrbStack on a workstation as the management cluster.
+kro orders these steps and kbridge talks to UniFi and Proxmox VE.
 
 ## Files
 
@@ -43,7 +43,7 @@ kubectl apply -f docs/examples/talos-cluster/talos-cluster.yaml
 kubectl -n talos-lab get talosclusters.kro.run lab -w
 ```
 
-The instance turns `ACTIVE` once the Job has seen every node `Ready`. The kubeconfig of the new cluster is then in the Secret `talos-lab-kubeconfig`:
+The instance turns `ACTIVE` once the Job has seen every node `Ready`. The kubeconfig of the new cluster is then in the Secret `talos-lab-kubeconfig` :
 
 ```bash
 kubectl -n talos-lab get secret talos-lab-kubeconfig -o jsonpath='{.data.kubeconfig}' | base64 -d > talos-lab.kubeconfig

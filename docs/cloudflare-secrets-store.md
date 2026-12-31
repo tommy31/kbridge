@@ -1,6 +1,6 @@
 # Cloudflare Secrets Store
 
-The `cloudflare/secrets-store-secret` descriptor manages secrets of the Cloudflare Secrets Store as `StoreSecret.secretsstore.cloudflare.kbridge.io` resources. Workers and AI Gateway read these secrets through a binding. The value comes from a Kubernetes Secret : it never appears in the resource. The descriptor has run against the real Cloudflare API, driven by the kro example below on a local cluster.
+The `cloudflare/secrets-store-secret` descriptor manages secrets of the Cloudflare Secrets Store as `StoreSecret.secretsstore.cloudflare.kbridge.io` resources. Workers and AI Gateway read these secrets through a binding. The value comes from a Kubernetes Secret : it never appears in the resource.
 
 ## Setup
 
@@ -30,7 +30,7 @@ unset CF_TOKEN
 
 ### 3. Create the ProviderConfig
 
-`allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret. Save this file, set its values, then apply it with `kubectl apply -f`:
+`allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
@@ -121,7 +121,7 @@ printf '%s' "$VALUE" | kubectl -n web create secret generic api-key --from-file=
 kubectl -n web annotate secret api-key kbridge.io/allow-export=true
 ```
 
-Without the annotation, the resource stops with `SecretError`: creating a `StoreSecret` is not enough to export a Secret its author cannot read.
+Without the annotation, the resource stops with `SecretError` : creating a `StoreSecret` is not enough to export a Secret its author cannot read.
 
 kbridge reads the Secret on every sync, every two minutes for this kind, without a cache. When the Secret changes, it sends the new value at the next sync; annotate the resource to send it at once. It stores the version of the Secret in `status.secretVersions`, never the value.
 
@@ -149,7 +149,7 @@ Cloudflare assigns the secret ID at creation, and kbridge stores it in the `kbri
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `cloudflare-store-secret.yaml`
 
@@ -190,7 +190,7 @@ secret_name = "API_KEY"
 
 ## API behaviour to expect
 
-Seen on the real API :
+Cloudflare responds as follows :
 
 | Situation | Cloudflare answer | What kbridge does |
 |---|---|---|

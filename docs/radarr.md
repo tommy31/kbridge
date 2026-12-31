@@ -2,13 +2,13 @@
 
 The `radarr` provider manages a Radarr instance : its settings, its indexers, download clients and other integrations, its profiles and custom formats, and the movies of its library.
 
-The descriptors use the API v3 of Radarr, and follow its specification and its source code. **They have not run against a real instance yet** : they passed scripted test cases only. Preview a [discovery](discovery.md) and try a change on one resource before you rely on them.
+The descriptors use the API v3 of Radarr.
 
 The [`sonarr` provider](sonarr.md) has the same kinds under the same names, with the same fields wherever the two APIs agree.
 
 ## Setup
 
-These five steps go from the chart to a first tag. Paste each block after you replace the example values with yours.
+These five steps go from the chart to a first tag. Replace the example values with yours before you paste each block.
 
 ### 1. Install the provider
 
@@ -34,7 +34,7 @@ unset RADARR_KEY
 
 ### 3. Create the ProviderConfig
 
-The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f`:
+The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The endpoint is the HTTPS address of Radarr followed by /api/v3.
@@ -140,7 +140,7 @@ Create the named object first. kbridge does not order the resources : a resource
 
 `HostConfig`, `UIConfig`, `NamingConfig`, `MediaManagementConfig`, `IndexerConfig`, `DownloadClientConfig`, `ImportListConfig`, `MetadataConfig` and `QualityDefinition` describe settings that Radarr always has. The first sync takes them over, and applies the fields of the spec. A field left out keeps its value. Deleting the resource leaves the settings as they are : the API has no call that resets them.
 
-Keep one resource of each kind for each `ProviderConfig`: two would overwrite each other. `HostConfig` leaves out the address, the port, the authentication and the API key of the instance, which a mistake would lock kbridge out of.
+Keep one resource of each kind for each `ProviderConfig` : two would overwrite each other. `HostConfig` leaves out the address, the port, the authentication and the API key of the instance, which a mistake would lock kbridge out of.
 
 `Metadata` follows the same rule for each consumer, and the default `DelayProfile` can be adopted with its identifier, `1`, but never deleted.
 
@@ -156,15 +156,15 @@ Keep one resource of each kind for each `ProviderConfig`: two would overwrite ea
 | `<setting>SecretRef` | no | yes | Value of a setting that the API never returns, such as `apiKeySecretRef` for `apiKey`. |
 | `tags` | no | yes | Labels of tags. |
 
-- `settings`: a setting left out keeps its value. A setting that the implementation does not have fails the sync.
-- `<setting>SecretRef`: see [Write-only values](descriptor-reference.md#write-only-values). Each kind lists the ones it takes in `secretRefs` of its descriptor.
+- `settings` : a setting left out keeps its value. A setting that the implementation does not have fails the sync.
+- `<setting>SecretRef` : see [Write-only values](descriptor-reference.md#write-only-values). Each kind lists the ones it takes in `secretRefs` of its descriptor.
 
 Then come the fields of each kind :
 
-- `Indexer`: `enableRss`, `enableAutomaticSearch`, `enableInteractiveSearch`, `priority`, and `downloadClient`, the name of a client or an empty text for any.
-- `DownloadClient`: `enabled`, `priority`, `removeCompletedDownloads`, `removeFailedDownloads`.
-- `Notification`: the events, `onGrab`, `onDownload`, `onUpgrade`, `onRename`, `onMovieAdded`, `onMovieDelete`, `onMovieFileDelete`, `onMovieFileDeleteForUpgrade`, and those of the health checks and updates.
-- `ImportList`: `rootFolder` and `qualityProfile`, both required, then `enabled`, `enableAuto`, `monitor`, `searchOnAdd`, `minimumAvailability`.
+- `Indexer` : `enableRss`, `enableAutomaticSearch`, `enableInteractiveSearch`, `priority`, and `downloadClient`, the name of a client or an empty text for any.
+- `DownloadClient` : `enabled`, `priority`, `removeCompletedDownloads`, `removeFailedDownloads`.
+- `Notification` : the events, `onGrab`, `onDownload`, `onUpgrade`, `onRename`, `onMovieAdded`, `onMovieDelete`, `onMovieFileDelete`, `onMovieFileDeleteForUpgrade`, and those of the health checks and updates.
+- `ImportList` : `rootFolder` and `qualityProfile`, both required, then `enabled`, `enableAuto`, `monitor`, `searchOnAdd`, `minimumAvailability`.
 
 Radarr masks a secret setting when it returns it, so kbridge cannot compare it : a value changed in the interface stays until the Secret changes. A secret setting written in `settings` works, but shows in the spec.
 
@@ -190,7 +190,7 @@ forProvider:
 - `cutoff` names the entry at which upgrades stop.
 - `formatScores` gives a score to custom formats, by name. A format left out scores 0. Without the field, the scores stay as they are.
 - `minFormatScore`, `cutoffFormatScore` and `minUpgradeFormatScore` are those of the interface.
-`language` names the language that a release must have, as `/language` lists them : `English`, `Original` or `Any`, for example.
+- `language` names the language that a release must have, as `/language` lists them : `English`, `Original` or `Any`, for example.
 
 Radarr refuses to delete a profile that a movie or an import list uses.
 
@@ -220,7 +220,7 @@ A create interrupted before kbridge recorded the number stops with `CreatePendin
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `radarr-tag.yaml`
 
@@ -461,7 +461,7 @@ spec:
 
 ### `radarr-auto-tagging.yaml`
 
-Radarr adds the tag anime to what has one of these genres. The tag must exist.
+Tags movies of these genres with `anime`. The tag must exist.
 
 ```yaml
 # Radarr adds the tag anime to what has one of these genres. The tag must exist.
@@ -484,7 +484,7 @@ spec:
 
 ### `radarr-delay-profile.yaml`
 
-What carries the tag anime prefers torrents, and waits an hour before it takes a Usenet release.
+Movies with the tag `anime` prefer torrents, and wait an hour before they take a Usenet release.
 
 ```yaml
 # What carries the tag anime prefers torrents, and waits an hour before it takes a Usenet release.
@@ -503,7 +503,7 @@ spec:
 
 ### `radarr-download-client-config.yaml`
 
-The settings shared by every download client. They exist once : the resource takes them over.
+The settings that every download client shares.
 
 ```yaml
 # The settings shared by every download client. They exist once: the resource takes them over.
@@ -521,7 +521,7 @@ spec:
 
 ### `radarr-host-config.yaml`
 
-The general settings of Radarr. They exist once : the resource takes them over.
+The general settings of Radarr, which exist once.
 
 ```yaml
 # The general settings of Radarr. They exist once: the resource takes them over.
@@ -546,7 +546,7 @@ spec:
 
 ### `radarr-import-list-config.yaml`
 
-What Radarr does with what leaves an import list. The settings exist once : the resource takes them over.
+What Radarr does with what leaves an import list.
 
 ```yaml
 # What Radarr does with what leaves an import list. The settings exist once: the resource takes them over.
@@ -609,7 +609,7 @@ spec:
 
 ### `radarr-indexer-config.yaml`
 
-The settings shared by every indexer. They exist once : the resource takes them over.
+The settings that every indexer shares.
 
 ```yaml
 # The settings shared by every indexer. They exist once: the resource takes them over.
@@ -648,7 +648,7 @@ spec:
 
 ### `radarr-metadata-config.yaml`
 
-The country whose age ratings Radarr shows. The settings exist once : the resource takes them over.
+The country whose age ratings Radarr shows.
 
 ```yaml
 # The country whose age ratings Radarr shows. The settings exist once: the resource takes them over.
@@ -665,7 +665,7 @@ spec:
 
 ### `radarr-metadata.yaml`
 
-Radarr writes the metadata files that Kodi reads, without the images. The consumer exists already : the resource takes it over.
+Metadata files that Kodi reads, written without the images.
 
 ```yaml
 # Radarr writes the metadata files that Kodi reads, without the images. The consumer exists already: the resource takes it over.
@@ -685,7 +685,7 @@ spec:
 
 ### `radarr-quality-definition.yaml`
 
-Sizes of one quality, in megabytes per minute. A maximum of 0 means no limit. The quality exists already : the resource takes it over.
+Sizes of one quality, in megabytes per minute, where a maximum of 0 means no limit.
 
 ```yaml
 # Sizes of one quality, in megabytes per minute. A maximum of 0 means no limit. The quality exists already: the resource takes it over.
@@ -743,7 +743,7 @@ spec:
 
 ### `radarr-ui-config.yaml`
 
-The week starts on Monday and the clock shows 24 hours. The settings exist once : the resource takes them over.
+The week starts on Monday and the clock shows 24 hours.
 
 ```yaml
 # The week starts on Monday and the clock shows 24 hours. The settings exist once: the resource takes them over.

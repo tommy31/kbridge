@@ -1,6 +1,6 @@
 # UniFi DNS records
 
-The `unifi/dns-record` descriptor manages the local DNS records of a UniFi gateway, such as a UDM Pro, as `Record.dns.unifi.kbridge.io` resources. It uses the official UniFi Network API and has run against a real UDM Pro on Network 11.1.61 : an A record created, updated, reverted after a change in the UniFi interface, and deleted. The other record types follow the API specification and have not run against a gateway yet.
+The `unifi/dns-record` descriptor manages the local DNS records of a UniFi gateway, such as a UDM Pro, as `Record.dns.unifi.kbridge.io` resources. It uses the official UniFi Network API.
 
 ## Setup
 
@@ -30,7 +30,7 @@ unset UNIFI_KEY
 
 ### 3. Create the ProviderConfig
 
-`spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists. Save this file, set its values, then apply it with `kubectl apply -f`:
+`spec.endpoint` is the address of the gateway followed by `/proxy/network/integration/v1`, and `values.siteId` is the site ID that [Prerequisites](#prerequisites) shows how to list once the Secret exists. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The endpoint is the address of the gateway followed by the path of the Network API.
@@ -102,7 +102,7 @@ kubectl -n web describe records.dns.unifi.kbridge.io nas
 
 - UniFi Network 10.1 or later, which serves DNS policies in its [official API](https://developer.ui.com).
 - The address of the gateway, which goes in `spec.endpoint` of the `ProviderConfig`, followed by `/proxy/network/integration/v1`.
-- A decision on the certificate. A new gateway has a self-signed certificate for the name `unifi.local`, which kbridge refuses. Install a trusted certificate on the gateway, or set `insecureSkipTLSVerify: true` in the `ProviderConfig` on a network you trust, as [Self-hosted APIs](operating.md#self-hosted-apis) explains.
+- Trust the gateway certificate. A new gateway has a self-signed certificate for the name `unifi.local`, which kbridge refuses. Install a trusted certificate on the gateway, or set `insecureSkipTLSVerify: true` in the `ProviderConfig` on a network you trust, as [Self-hosted APIs](operating.md#self-hosted-apis) explains.
 - An API key, created in the Network application under *Settings > Control Plane > Integrations*. It goes in the Secret of [Setup](#setup).
 - The site ID, which the API lists with that key once the Secret exists :
 
@@ -139,7 +139,7 @@ When someone deletes the record and the drift policy is `Reapply`, kbridge creat
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `unifi-dns-record.yaml`
 
@@ -182,5 +182,3 @@ kubectl apply -f docs/examples/kro/ingress-local-dns.yaml
 [`rbac.yaml`](examples/kro/rbac.yaml) lets kro read Ingresses, without write access, when kro runs with `rbac.mode=aggregation`. See [Composing with kro](composing-with-kro.md) for the installation.
 
 The record type is immutable. When the load balancer switches between a host name and an IP address, the API server refuses the change from CNAME to A : delete and create the instance again to change the type.
-
-The test suite checks the template of this example against the generated CRD; the example has not run with kro against a gateway yet.

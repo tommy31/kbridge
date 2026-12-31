@@ -26,7 +26,7 @@ kro cannot tell on its own when a kbridge resource has reached its external obje
 
 The `observedGeneration` check makes a condition count only once kbridge has processed the latest spec. `readyWhen` can reference only the resource itself, by its id.
 
-Under the `Alert` drift policy, drift sets `Synced` to `False` and keeps it there until someone fixes the external object or the spec. A `readyWhen` on `Synced` then blocks every dependent resource for that time : use `Ready` alone when dependents only need the object to exist.
+Under the `Alert` drift policy, drift sets `Synced` to `False` and keeps it there until someone fixes the external object or the spec. A `readyWhen` on `Synced` then blocks every dependent resource for as long as the drift lasts : use `Ready` alone when dependents only need the object to exist.
 
 ## One example per resource
 
@@ -46,8 +46,6 @@ Each shipped resource has a short graph that passes instance values into the kbr
 | Sonarr tag and series | [`series-request-rgd.yaml`](examples/kro/series-request-rgd.yaml) | `tvdbId`, `tag` | title, path |
 | Radarr tag and movie | [`movie-request-rgd.yaml`](examples/kro/movie-request-rgd.yaml) | `tmdbId`, `tag` | title, path |
 | UniFi network, zone, policy and list | [`lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) | `name`, `vlanId`, `gateway`, `dhcpStart`, `dhcpStop` | zone ID, network ID |
-
-The test suite checks the kbridge templates of every example against the generated CRDs.
 
 ## Example : a WebStorage API
 

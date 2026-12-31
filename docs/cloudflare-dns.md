@@ -1,6 +1,6 @@
 # Cloudflare DNS records
 
-The `cloudflare/dns-record` descriptor manages DNS records of a Cloudflare zone as `Record.dns.cloudflare.kbridge.io` resources. It has run against the real Cloudflare API, driven by the `IngressDNS` example below on a local cluster.
+The `cloudflare/dns-record` descriptor manages DNS records of a Cloudflare zone as `Record.dns.cloudflare.kbridge.io` resources.
 
 ## Setup
 
@@ -30,7 +30,7 @@ unset CF_TOKEN
 
 ### 3. Create the ProviderConfig
 
-`allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret. Save this file, set its values, then apply it with `kubectl apply -f`:
+`allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
@@ -141,7 +141,7 @@ When someone deletes the record and the drift policy is `Reapply`, kbridge creat
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `cloudflare-dns-record.yaml`
 
@@ -171,7 +171,7 @@ spec:
 
 ## API behaviour to expect
 
-Seen on the real API, on a Free zone :
+Cloudflare responds as follows on a Free zone :
 
 | Situation | Cloudflare answer | What kbridge does |
 |---|---|---|
@@ -201,8 +201,8 @@ kubectl -n web annotate ingress web dns.kbridge.io/proxied=false --overwrite
 
 [`rbac.yaml`](examples/kro/rbac.yaml) lets kro read Ingresses, without write access, when kro runs with `rbac.mode=aggregation`. See [Composing with kro](composing-with-kro.md) for the installation.
 
-On a local cluster with kro 0.10, a change of the load balancer, the host or the annotation reached Cloudflare within two seconds. kro also resyncs periodically, which catches a missed change later.
+kro also resyncs periodically, so a missed change is caught later.
 
 The record type is immutable. When the load balancer switches between a host name and an IP address, the API server refuses the change from CNAME to A : the instance reports `type is immutable` and the record keeps its previous content. Delete and create the instance again to change the type.
 
-For every Ingress of a cluster, rather than chosen ones, external-dns is the dedicated tool. It only touches the records it owns, so it can share a zone with kbridge.
+To publish every Ingress of a cluster, use external-dns instead. It only touches the records it owns, so it can share a zone with kbridge.

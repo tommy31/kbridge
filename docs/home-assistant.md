@@ -2,7 +2,7 @@
 
 The `home-assistant` provider manages the automations, scripts and scenes of a Home Assistant instance as `Automation`, `Script` and `Scene` resources of the group `automation.homeassistant.kbridge.io`. They stay editable in the interface, where kbridge detects a change as drift.
 
-The descriptors use the calls that the editors of the interface make (`/api/config/<kind>/config/<id>`). Home Assistant does not document them, so a release may change them. They follow the source code of Home Assistant 2026.12. Discovery and reads have run against a real instance of that release; creates, updates and deletes passed scripted test cases only.
+The descriptors use the calls that the editors of the interface make (`/api/config/<kind>/config/<id>`). Home Assistant does not document them, so a release may change them. The descriptors target Home Assistant 2026.12.
 
 ## Setup
 
@@ -21,7 +21,7 @@ helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.
 
 ### 2. Store the credentials
 
-The token is a long-lived access token of an **administrator**, created in the user profile under *Security > Long-lived access tokens* : the other users cannot reach these calls.
+The token is a long-lived access token of an **administrator**, created in the user profile under *Security > Long-lived access tokens*. Other users cannot reach these calls.
 
 ```bash
 # The long-lived token goes in the controller namespace and reaches kubectl on its standard input, never on a command line.
@@ -32,7 +32,7 @@ unset HA_TOKEN
 
 ### 3. Create the ProviderConfig
 
-The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f`:
+The `ProviderConfig` names the Secret, and `allowedNamespaces` lists the namespaces whose resources may use it. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The endpoint is the HTTPS address of Home Assistant followed by /api.
@@ -145,7 +145,7 @@ kubectl -n web describe scripts.automation.homeassistant.kbridge.io good-night
 ## Behaviour to expect
 
 - A field left out is not managed. On an update, kbridge reads the object first and sends back the settings that the spec does not hold.
-- Home Assistant keeps the text it receives, so kbridge compares the lists as written. The interface may rewrite one when you save it, for example `platform` to `trigger`: kbridge then reports drift, or restores its own form.
+- Home Assistant keeps the text it receives, so kbridge compares the lists as written. The interface may rewrite one when you save it, for example `platform` to `trigger`. kbridge then reports drift, or restores its own form.
 - Home Assistant checks an automation before it stores it. A refused one leaves the resource with `Synced=False` and the message of Home Assistant.
 - The specs are plain text in Kubernetes. Keep secrets out of them : `!secret` does not work in a resource.
 - kbridge does not turn an automation on or off, which is a state and not a setting.
@@ -154,7 +154,7 @@ kubectl -n web describe scripts.automation.homeassistant.kbridge.io good-night
 
 Devices, entities, areas, labels and helpers such as `input_boolean` are out of reach. Home Assistant changes them through its WebSocket API only, which kbridge does not speak.
 
-A device could not be created from a resource in any case : its integration adds it, often after a pairing or a login. An automation, a script or a scene can still use the devices and entities that exist, by `device_id` or `entity_id`.
+A device cannot be created from a resource in any case, because its integration adds it, often after a pairing or a login. An automation, a script or a scene can still use the devices and entities that exist, by `device_id` or `entity_id`.
 
 ## Existing objects
 
@@ -162,7 +162,7 @@ A device could not be created from a resource in any case : its integration adds
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `home-assistant-automation.yaml`
 

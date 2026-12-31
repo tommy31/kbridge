@@ -33,7 +33,7 @@ Expose the fields users manage, with the API's own constraints (`pattern`, `enum
 
 ### Read and observe
 
-`observe` decides what drift means. Return exactly the managed fields, with the same names, shapes and types as `forProvider`:
+`observe` decides what drift means. Return exactly the managed fields, with the same names, shapes and types as `forProvider` :
 
 ```yaml
 observe: >-
@@ -54,7 +54,7 @@ Send only what the API needs to create the object. kbridge reads the object back
 
 ### Update
 
-Write one step per field or group of fields, each guarded by `when` on `changed`:
+Write one step per field or group of fields, each guarded by `when` on `changed` :
 
 ```yaml
 - method: PATCH
@@ -93,7 +93,7 @@ Validation reports every problem as `file: field path: message`, for example `pr
 
 ## 5. Test
 
-Tests are YAML : a `ResourceTest` document next to the descriptor, under `providers/<provider>/tests/`, lists cases. Each case runs one operation of the real engine against scripted HTTP calls : the request each call must be, and the response the API gives. No Go, no cluster and no cloud account are needed, and the cases check the paths, headers, encodings and signatures as well as the expressions.
+Tests are YAML : a `ResourceTest` document next to the descriptor, under `providers/<provider>/tests/`, lists cases. Each case runs one operation of the real engine against scripted HTTP calls : the request each call must be, and the response the API gives. The tests need no Go toolchain, no cluster and no cloud account. The cases check the paths, headers, encodings and signatures as well as the expressions.
 
 ```yaml
 apiVersion: kbridge.io/v1alpha1

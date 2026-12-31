@@ -79,7 +79,7 @@ kbridge trusts the system certificate authorities only, so it refuses the self-s
 
 A `ProviderConfig` of such a provider can also set `insecureSkipTLSVerify: true`, which accepts a self-signed certificate. The connection stays encrypted, but nothing proves who answers : whoever can intercept it reads the credentials. Keep it for a trusted network, and prefer a trusted certificate or `SSL_CERT_DIR`.
 
-Create a dedicated Proxmox VE user and its token on a node. The role covers storage management only, and [Proxmox VE virtual machines](proxmox-vm.md#creating-the-api-token) lists what guests need; `Datastore.Audit` lets kbridge see every storage, without it every storage looks absent and creates fail :
+Create a dedicated Proxmox VE user and its token on a node. The role covers storage management only, and [Proxmox VE virtual machines](proxmox-vm.md#creating-the-api-token) lists what guests need; `Datastore.Audit` lets kbridge see every storage. Without it, every storage looks absent and every create fails :
 
 ```bash
 pveum user add kbridge@pve --comment "kbridge controller"
@@ -147,8 +147,8 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | False | `APIError` | The provider API refused a request. The message holds the status and the provider's error. |
 | False | `ReconcileError` | Any other failure, such as a network error. |
 
-- `ExternallyDeleted`: remove the `kbridge.io/external-name` annotation, or switch to `Reapply`, to create the object again.
-- `AdoptionError`: the annotation names no field or one the spec does not set, several objects match, or the object is already managed.
+- `ExternallyDeleted` : remove the `kbridge.io/external-name` annotation, or switch to `Reapply`, to create the object again.
+- `AdoptionError` : the annotation names no field or one the spec does not set, several objects match, or the object is already managed.
 
 ## Sync cycle
 
@@ -178,7 +178,7 @@ A failed sync records no event : its reason and message are in the `Synced` cond
 
 ## Drift
 
-A spec change is intent : kbridge applies it, with no drift report. A difference found without a spec change is drift.
+A spec change is intended, so kbridge applies it without reporting drift. A difference found without a spec change is drift.
 
 kbridge compares only the top-level fields present both in `spec.forProvider` and in the observed state. A field left out of `forProvider` is not managed. Values must match exactly; numbers compare by value. A map compares as a whole, so a tag added on the provider side is drift.
 
@@ -237,7 +237,7 @@ While the resource has no external name, kbridge lists the objects of the provid
 
 - One object has the same value for every named field : kbridge records its identifier, emits `Adopted`, and converges the object to the spec. Here the record keeps its identifier and gets the content and the TTL of the spec.
 - No object has them : kbridge creates the object, as without the annotation.
-- Several objects have them, or the only one is already managed by another resource of the same `ProviderConfig`: kbridge changes nothing and reports `AdoptionError`. Name more fields, or set `kbridge.io/external-name`.
+- Several objects have them, or the only one is already managed by another resource of the same `ProviderConfig` : kbridge changes nothing and reports `AdoptionError`. Name more fields, or set `kbridge.io/external-name`.
 
 The annotation is a permission to take over an object that something else made, and with `deletionPolicy: Delete` to delete it with the resource. Name fields that tell the object apart from every other one.
 

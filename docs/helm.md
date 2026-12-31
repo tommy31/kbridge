@@ -78,7 +78,7 @@ unset CF_TOKEN
 
 ### 5. Create the ProviderConfig
 
-The `ProviderConfig` names the Secret and lists the namespaces whose resources may use it. Save this file, set `accountId`, then apply it with `kubectl apply -f`:
+The `ProviderConfig` names the Secret and lists the namespaces whose resources may use it. Save this file, set `accountId`, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
@@ -149,10 +149,10 @@ kubectl -n web describe records.dns.cloudflare.kbridge.io www
 ```
 
 - `no matches for kind`, when you apply a manifest : the provider is not in `providers`. Add it and run the `helm upgrade` of step 2 again.
-- `ProviderConfigError`: the `ProviderConfig` does not exist, belongs to another provider, or does not list the namespace of the resource in `allowedNamespaces`.
-- `CredentialsError`: the Secret is missing from the `kbridge` namespace, or lacks the key that the provider reads.
-- `APIError`: the API refused the request. The message holds its answer, most often a token without the right permission.
-- `AlreadyExists`: the object exists and kbridge did not create it. [Adoption](operating.md#adoption) takes it over.
+- `ProviderConfigError` : the `ProviderConfig` does not exist, belongs to another provider, or does not list the namespace of the resource in `allowedNamespaces`.
+- `CredentialsError` : the Secret is missing from the `kbridge` namespace, or lacks the key that the provider reads.
+- `APIError` : the API refused the request. The message holds its answer, most often a token without the right permission.
+- `AlreadyExists` : the object exists and kbridge did not create it. [Adoption](operating.md#adoption) takes it over.
 
 [Status](operating.md#status) lists every reason.
 
@@ -172,7 +172,7 @@ Install one release per cluster : the CRDs, the `ClusterRole` and its binding ar
 
 ## Uninstalling
 
-Delete the managed resources first, so that kbridge deletes the external objects whose `deletionPolicy` is `Delete`, or leaves them when it is `Orphan`:
+Delete the managed resources first, so that kbridge deletes the external objects whose `deletionPolicy` is `Delete`, or leaves them when it is `Orphan` :
 
 ```bash
 kubectl -n web delete records.dns.cloudflare.kbridge.io --all
@@ -205,7 +205,7 @@ The CRDs stay in the cluster, as [CRDs](#crds) explains.
 
 ## CRDs
 
-The CRDs are templates of the chart, not files of its `crds/` directory, so that `helm upgrade` upgrades them : the controller checks at startup that the CRD of every resource serves the version it expects.
+The CRDs are templates of the chart, so `helm upgrade` upgrades them. At startup, the controller checks that the CRD of every resource serves the version it expects.
 
 Every CRD carries `helm.sh/resource-policy: keep`, so `helm uninstall` leaves them in the cluster. Deleting a CRD deletes its resources, and kbridge then deletes the external objects whose `deletionPolicy` is `Delete`. To remove kbridge completely, delete the managed resources first, then the CRDs :
 

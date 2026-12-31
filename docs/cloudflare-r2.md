@@ -1,6 +1,6 @@
 # Cloudflare R2 buckets
 
-The `cloudflare/r2-bucket` descriptor manages R2 buckets as `Bucket.r2.cloudflare.kbridge.io` resources. It has run against the real Cloudflare API : this page describes that setup and the behaviour of the API that kbridge relies on.
+The `cloudflare/r2-bucket` descriptor manages R2 buckets as `Bucket.r2.cloudflare.kbridge.io` resources. This page covers the setup and the behaviour of the API that kbridge relies on.
 
 ## Setup
 
@@ -30,7 +30,7 @@ unset CF_TOKEN
 
 ### 3. Create the ProviderConfig
 
-`allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret. Save this file, set its values, then apply it with `kubectl apply -f`:
+`allowedNamespaces` lists the namespaces whose resources may use the token, and `values.accountId` is your account ID, which is not a secret. Save this file, set its values, then apply it with `kubectl apply -f` :
 
 ```yaml
 # The API token comes from the Secret kbridge/cloudflare-token (key token); descriptors read the account from values.accountId.
@@ -106,17 +106,17 @@ kubectl -n web describe buckets.r2.cloudflare.kbridge.io uploads
 | `name` | yes | no | Bucket name : 3 to 63 lowercase letters, digits and hyphens, unique in the account. |
 | `jurisdiction` | no | no | `default`, `eu`, `us`, `fedramp` or `fedramp-high`. |
 | `locationHint` | no | no | `apac`, `eeur`, `enam`, `weur`, `wnam` or `oc`. Never compared. |
-| `storageClass` | no | yes | `Standard` or `InfrequentAccess`: the default class of new objects. |
+| `storageClass` | no | yes | `Standard` or `InfrequentAccess` : the default class of new objects. |
 
-- `jurisdiction`: a bucket in a jurisdiction is only reachable through it, so kbridge sends the `cf-r2-jurisdiction` header on every request.
-- `locationHint`: Cloudflare treats it as a preference, and a bucket asked for `weur` can land in `eeur`. kbridge therefore never compares it, and it never causes drift.
-- `storageClass`: changing it leaves existing objects in their class. Infrequent Access costs less to store but bills reads and has a minimum storage duration : see Cloudflare's R2 pricing.
+- `jurisdiction` : a bucket in a jurisdiction is only reachable through it, so kbridge sends the `cf-r2-jurisdiction` header on every request.
+- `locationHint` : Cloudflare treats it as a preference, and a bucket asked for `weur` can land in `eeur`. kbridge therefore never compares it, and it never causes drift.
+- `storageClass` : changing it leaves existing objects in their class. Infrequent Access costs less to store but bills reads and has a minimum storage duration : see Cloudflare's R2 pricing.
 
 `status.atProvider` holds `jurisdiction` and `storageClass` as Cloudflare reports them.
 
 ## Examples
 
-These files are in [`docs/examples`](examples/), and the test suite validates each of them against the generated CRDs.
+These files are in [`docs/examples`](examples/).
 
 ### `r2-bucket-minimal.yaml`
 
