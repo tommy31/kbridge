@@ -1,13 +1,13 @@
 apiVersion: kbridge.io/v1alpha1
 kind: Resource
 metadata:
-  name: naming-settings
+  name: naming-config
 spec:
   provider: holyarrs
   crd:
-    group: settings.holyarrs.kbridge.io
+    group: config.holyarrs.kbridge.io
     version: v1alpha1
-    kind: NamingSettings
+    kind: NamingConfig
     # Each field is the one of the API with its name in camel case: file_pattern is filePattern.
     schema:
       type: object

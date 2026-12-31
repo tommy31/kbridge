@@ -1,0 +1,19 @@
+# One Indexer of Prowlarr, read through its Torznab address. The API key comes from a Secret.
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: Source
+metadata:
+  name: prowlarr-movies
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: Prowlarr movies
+    format: torznab
+    protocol: torrent
+    url: http://prowlarr.example.internal:9696/1/api
+    apiKeySecretRef:
+      name: prowlarr
+      key: api-key
+    kinds: [movie]
+    minSeeders: 2
+    allowLocalNetwork: true

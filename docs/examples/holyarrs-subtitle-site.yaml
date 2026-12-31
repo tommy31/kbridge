@@ -1,0 +1,13 @@
+# A subtitle site that needs no account.
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: SubtitleSite
+metadata:
+  name: podnapisi
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: Podnapisi
+    kind: podnapisi
+    enabled: true
+    priority: 25

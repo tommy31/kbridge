@@ -1,0 +1,148 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: media-server
+spec:
+  provider: holyarrs
+  crd:
+    group: integration.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: MediaServer
+    # The application tells a media server what it imported, renamed or deleted.
+    immutable: [name, kind]
+    schema:
+      type: object
+      required: [name, kind, url]
+      properties:
+        # Unique among the objects of this kind. The name identifies the object, so a new name is a new object.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        # The API does not change the kind of a media server.
+        kind:
+          type: string
+          enum: [plex, jellyfin, emby, subsonic]
+        url:
+          type: string
+          maxLength: 2048
+          pattern: '^https?://'
+        # Sign-in name of a Subsonic-style server. The API never returns it, so a change made in the application is not seen.
+        username:
+          type: string
+          maxLength: 255
+        enabled:
+          type: boolean
+        onImport:
+          type: boolean
+        onRename:
+          type: boolean
+        onDelete:
+          type: boolean
+        # Start of a path of the application, and in pathTo the same folder as the media server sees it.
+        pathFrom:
+          type: string
+          maxLength: 4096
+        pathTo:
+          type: string
+          maxLength: 4096
+        allowLocalNetwork:
+          type: boolean
+        # Where the browsers open the server, for Jellyfin and Emby.
+        webUrl:
+          type: string
+          maxLength: 2048
+        # Subsonic-style servers only: sends the password itself instead of the salted token.
+        plainPassword:
+          type: boolean
+  # Each one sets the field of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  # tokenSecretRef: The Plex token, the Jellyfin or Emby API key, or the password of a Subsonic-style server. The API never returns it.
+  secretRefs: [tokenSecretRef]
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.media_servers.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /media-servers
+      # The API has no call that reads one object. A list reads in the order of the spec, then the items that the spec lacks.
+      observe: >-
+        steps.list.body.media_servers.filter(o, o.name == spec.name).map(o, dyn({
+          "name": o.name,
+          "kind": o.kind,
+          "url": o.url,
+          "enabled": o.enabled,
+          "onImport": o.on_import,
+          "onRename": o.on_rename,
+          "onDelete": o.on_delete,
+          "pathFrom": o.path_from,
+          "pathTo": o.path_to,
+          "allowLocalNetwork": o.allow_local_network,
+          "webUrl": o.web_url,
+          "plainPassword": o.plain_password
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /media-servers
+          body: >-
+            {
+              "name": spec.name,
+              "kind": spec.kind,
+              "url": spec.url,
+              ?"token": secrets.?tokenSecretRef,
+              ?"username": spec.?username,
+              ?"enabled": spec.?enabled,
+              ?"on_import": spec.?onImport,
+              ?"on_rename": spec.?onRename,
+              ?"on_delete": spec.?onDelete,
+              ?"path_from": spec.?pathFrom,
+              ?"path_to": spec.?pathTo,
+              ?"allow_local_network": spec.?allowLocalNetwork,
+              ?"web_url": spec.?webUrl,
+              ?"plain_password": spec.?plainPassword
+            }
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /media-servers
+        # The API resets some fields that a change leaves out, so a field that the spec does not hold is sent back as it is.
+        - method: PUT
+          path: /media-servers/{object}
+          body: >-
+            steps.list.body.media_servers.filter(o, o.name == spec.name).map(o, dyn({
+              "name": spec.name,
+              "url": spec.?url.orValue(o.url),
+              ?"token": secrets.?tokenSecretRef,
+              ?"username": spec.?username,
+              "enabled": spec.?enabled.orValue(o.enabled),
+              "on_import": spec.?onImport.orValue(o.on_import),
+              "on_rename": spec.?onRename.orValue(o.on_rename),
+              "on_delete": spec.?onDelete.orValue(o.on_delete),
+              "path_from": spec.?pathFrom.orValue(o.path_from),
+              "path_to": spec.?pathTo.orValue(o.path_to),
+              "allow_local_network": spec.?allowLocalNetwork.orValue(o.allow_local_network),
+              "web_url": spec.?webUrl.orValue(o.web_url),
+              "plain_password": spec.?plainPassword.orValue(o.plain_password)
+            }))[0]
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /media-servers
+        - method: DELETE
+          path: /media-servers/{object}
+          when: steps.list.body.media_servers.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /media-servers
+    items: 'steps.list.body.media_servers.map(o, {"name": o.name})'
+    # An empty text and an empty list are left out: they are what the API gives to a field that was never set.
+    forProvider: 'observed.transformMapEntry(k, v, v == "" || v == [] ? {} : {k: v})'

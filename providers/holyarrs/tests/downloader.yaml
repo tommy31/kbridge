@@ -1,0 +1,116 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: downloader
+spec:
+  resource: holyarrs/downloader
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create
+      operation: create
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      secrets: {"secretSecretRef": "dummy-password"}
+      calls:
+        - expect: {method: POST, path: /api/v1/downloaders, body: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "dummy-password", "category": "holyarrs", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "tags": ["kids"]}}
+          respond: {status: 201, body: {"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}}
+      want: {id: "qBittorrent"}
+
+    - name: create reports a name that is taken
+      operation: create
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      secrets: {"secretSecretRef": "dummy-password"}
+      calls:
+        - expect: {method: POST, path: /api/v1/downloaders}
+          respond: {status: 409, body: {error: "another Downloader has that name"}}
+      want: {error: "another Downloader has that name"}
+
+    - name: read finds the object by its name
+      operation: read
+      id: "qBittorrent"
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 5, "name": "Another one", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}, {"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+      want:
+        observed: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+
+    - name: read a missing object
+      operation: read
+      id: "qBittorrent"
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": []}}
+      want: {absent: true}
+
+    - name: sync creates a missing object
+      operation: sync
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      secrets: {"secretSecretRef": "dummy-password"}
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": []}}
+        - expect: {method: POST, path: /api/v1/downloaders, body: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "dummy-password", "category": "holyarrs", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "tags": ["kids"]}}
+          respond: {status: 201, body: {"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}}
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+      want: {id: "qBittorrent"}
+
+    - name: sync sends back the fields that the spec does not hold
+      operation: sync
+      id: "qBittorrent"
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 2, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      secrets: {"secretSecretRef": "dummy-password"}
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+        - expect: {method: PUT, path: /api/v1/downloaders/4, body: {"name": "qBittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "dummy-password", "category": "holyarrs", "priority": 2, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "tags": ["kids"]}}
+          respond: {status: 200, body: {"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 2, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}}
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 2, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+      want: {changed: [priority]}
+
+    - name: delete
+      operation: delete
+      id: "qBittorrent"
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+        - expect: {method: DELETE, path: /api/v1/downloaders/4}
+          respond: {status: 204}
+      want: {}
+
+    - name: delete an object that went away between the two calls
+      operation: delete
+      id: "qBittorrent"
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+        - expect: {method: DELETE, path: /api/v1/downloaders/4}
+          respond: {status: 404, body: {error: "no such Downloader"}}
+      want: {}
+
+    - name: delete a missing object sends nothing
+      operation: delete
+      id: "qBittorrent"
+      spec: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": []}}
+      want: {}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+        - expect: {method: GET, path: /api/v1/downloaders}
+          respond: {status: 200, body: {"downloaders": [{"id": 4, "name": "qBittorrent", "kind": "qbittorrent", "protocol": "torrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "secret": "••••••••", "category": "holyarrs", "category_movies": "", "category_shows": "", "category_music": "", "priority": 1, "path_map": [{"theirs": "/downloads", "ours": "/downloads"}], "allow_local_network": true, "writable": true, "writable_locked": false, "clear_finished": true, "after_seeding": {"remove": false, "ratio": null, "minutes": null, "delete_files": false}, "category_after_import": "", "own_only": false, "tags": ["kids"], "health": {"state": "working", "label": "Working", "text": ""}, "active_downloads": 0}]}}
+      want:
+        discovered:
+          - id: "qBittorrent"
+            forProvider: {"name": "qBittorrent", "kind": "qbittorrent", "url": "http://qbittorrent.example.internal:8080", "username": "admin", "category": "holyarrs", "priority": 1, "pathMap": [{"theirs": "/downloads", "ours": "/downloads"}], "allowLocalNetwork": true, "tags": ["kids"]}

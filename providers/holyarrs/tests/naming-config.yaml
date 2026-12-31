@@ -1,9 +1,9 @@
 apiVersion: kbridge.io/v1alpha1
 kind: ResourceTest
 metadata:
-  name: naming-settings
+  name: naming-config
 spec:
-  resource: holyarrs/naming-settings
+  resource: holyarrs/naming-config
   endpoint: https://holyarrs.example.internal/api/v1
   cases:
     - name: create takes over the settings and sends those of the spec

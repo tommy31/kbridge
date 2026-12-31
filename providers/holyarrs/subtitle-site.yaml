@@ -1,0 +1,122 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: subtitle-site
+spec:
+  provider: holyarrs
+  crd:
+    group: integration.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: SubtitleSite
+    # A site that the application asks for subtitles.
+    immutable: [name, kind]
+    schema:
+      type: object
+      required: [name, kind]
+      properties:
+        # Unique among the objects of this kind. The name identifies the object, so a new name is a new object.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        # The API does not change the kind of a subtitle site.
+        kind:
+          type: string
+          enum: [opensubtitles, subdl, titlovi, podnapisi, gestdown, addic7ed, yifysubtitles, tvsubtitles, soustitreseu, supersubtitles, bsplayer, napiprojekt, napisy24, assrt, plugin]
+        # The application also pauses a site that fails: a paused site reads as enabled.
+        enabled:
+          type: boolean
+        url:
+          type: string
+          maxLength: 2048
+        # Account on the site. The API never returns it, so a change made in the application is not seen.
+        username:
+          type: string
+          maxLength: 255
+        # The lowest number is asked first; 25 when left out at creation.
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 100
+        # Takes the subtitles that a machine made.
+        machineMade:
+          type: boolean
+        allowLocalNetwork:
+          type: boolean
+  # Each one sets the field of its name without the suffix: kbridge sends it again when the referenced Secret changes.
+  secretRefs: [apiKeySecretRef, passwordSecretRef]
+  # The API names an object by a number that a new installation assigns again, so the name identifies it.
+  params:
+    object: string(steps.list.body.sites.filter(o, o.name == spec.name)[0].ID)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /subtitle-sites
+      # The API has no call that reads one object. A list reads in the order of the spec, then the items that the spec lacks.
+      observe: >-
+        steps.list.body.sites.filter(o, o.name == spec.name).map(o, dyn({
+          "name": o.name,
+          "kind": o.kind,
+          "enabled": o.state != "disabled",
+          "url": o.url,
+          "priority": o.priority,
+          "machineMade": o.machine_made,
+          "allowLocalNetwork": o.allow_local_network
+        }))[?0].orValue(null)
+    create:
+      steps:
+        - method: POST
+          path: /subtitle-sites
+          body: >-
+            {
+              "name": spec.name,
+              "kind": spec.kind,
+              ?"enabled": spec.?enabled,
+              ?"url": spec.?url,
+              ?"api_key": secrets.?apiKeySecretRef,
+              ?"username": spec.?username,
+              ?"password": secrets.?passwordSecretRef,
+              ?"priority": spec.?priority,
+              ?"machine_made": spec.?machineMade,
+              ?"allow_local_network": spec.?allowLocalNetwork
+            }
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /subtitle-sites
+        # The API resets some fields that a change leaves out, so a field that the spec does not hold is sent back as it is.
+        - method: PUT
+          path: /subtitle-sites/{object}
+          body: >-
+            steps.list.body.sites.filter(o, o.name == spec.name).map(o, dyn({
+              "name": spec.name,
+              "enabled": spec.?enabled.orValue(o.state != "disabled"),
+              "url": spec.?url.orValue(o.url),
+              ?"api_key": secrets.?apiKeySecretRef,
+              ?"username": spec.?username,
+              ?"password": secrets.?passwordSecretRef,
+              "priority": spec.?priority.orValue(o.priority),
+              "machine_made": spec.?machineMade.orValue(o.machine_made),
+              "allow_local_network": spec.?allowLocalNetwork.orValue(o.allow_local_network)
+            }))[0]
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /subtitle-sites
+        - method: DELETE
+          path: /subtitle-sites/{object}
+          when: steps.list.body.sites.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /subtitle-sites
+    items: 'steps.list.body.sites.map(o, {"name": o.name})'
+    # An empty text and an empty list are left out: they are what the API gives to a field that was never set.
+    forProvider: 'observed.transformMapEntry(k, v, v == "" || v == [] ? {} : {k: v})'

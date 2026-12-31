@@ -1,0 +1,17 @@
+# The link of the webhook is a credential for the application: it comes from a Secret and is never read back.
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: Alert
+metadata:
+  name: ops-webhook
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: Ops webhook
+    kind: webhook
+    enabled: true
+    moments: [health, download_failed, needs_decision]
+    urlSecretRef:
+      name: ops-webhook
+      key: url
+    webhookAuth: none

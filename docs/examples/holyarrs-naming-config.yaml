@@ -1,7 +1,7 @@
 # These settings exist once: the first sync takes them over, and the fields left out keep their value.
 # Deleting the resource leaves them as they are.
-apiVersion: settings.holyarrs.kbridge.io/v1alpha1
-kind: NamingSettings
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: NamingConfig
 metadata:
   name: naming
   namespace: web

@@ -1,0 +1,91 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: pick-rules
+spec:
+  provider: holyarrs
+  crd:
+    group: profile.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: PickRuleSet
+    # Pick rules are the Quality Rules of the application: which release wins.
+    immutable: [name]
+    schema:
+      type: object
+      required: [name, kinds, body]
+      properties:
+        # Unique among the Pick rules. The name identifies them, so a new name is a new object.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        kinds:
+          type: array
+          minItems: 1
+          maxItems: 3
+          x-kubernetes-list-type: set
+          items: {type: string, enum: [movie, show, music]}
+        # The rules under the names of the API, as GET /pick-rules/{id} returns them: steps, good_enough_at, traits, must_have,
+        # never, min_points, size_limits, protocol, language, order, upgrade_min_points, proper_policy.
+        # The creation needs all of them. Afterwards a part left out keeps its value, and a part given replaces the whole part.
+        body:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+  # The API names Pick rules by a number that a new installation assigns again, so the name identifies them.
+  params:
+    rules: string(steps.list.body.pick_rules.filter(o, o.name == spec.name)[0].id)
+  operations:
+    read:
+      steps:
+        - name: list
+          method: GET
+          path: /pick-rules
+        # The list does not hold the rules themselves.
+        - name: get
+          when: steps.list.body.pick_rules.exists(o, o.name == spec.name)
+          method: GET
+          path: /pick-rules/{rules}
+          absentOn: [404]
+      # The parts read are those of the spec, or all of them for a discovery.
+      observe: >-
+        !steps.list.body.pick_rules.exists(o, o.name == spec.name) ? null : dyn({
+          "name": steps.get.body.name,
+          "kinds": spec.?kinds.orValue([]).filter(i, i in steps.get.body.kinds)
+            + steps.get.body.kinds.filter(i, !(i in spec.?kinds.orValue([]))),
+          "body": steps.get.body.body.transformMapEntry(k, v, !has(spec.body) || k in spec.body ? {k: v} : {})
+        })
+    create:
+      steps:
+        - method: POST
+          path: /pick-rules
+          body: '{"name": spec.name, "kinds": spec.kinds, "body": spec.body}'
+      id: spec.name
+    update:
+      steps:
+        - name: list
+          method: GET
+          path: /pick-rules
+        - name: current
+          method: GET
+          path: /pick-rules/{rules}
+        # The API replaces the whole rules, so the parts that the spec does not hold are sent back.
+        - method: PUT
+          path: /pick-rules/{rules}
+          body: '{"name": spec.name, "kinds": spec.kinds, "body": merge(steps.current.body.body, spec.body)}'
+    delete:
+      steps:
+        - name: list
+          method: GET
+          path: /pick-rules
+        - method: DELETE
+          path: /pick-rules/{rules}
+          when: steps.list.body.pick_rules.exists(o, o.name == spec.name)
+          accept: [404]
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /pick-rules
+    # The Pick rules that the application ships are left out.
+    items: 'steps.list.body.pick_rules.filter(o, !o.preset).map(o, {"name": o.name})'
+    forProvider: observed
