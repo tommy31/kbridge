@@ -34,7 +34,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     file = "cloudflare-r2"
     title = "Cloudflare R2 buckets"
     group = "Providers"
-    summary = "Token, ProviderConfig, bucket fields, examples and the R2 API behaviour kbridge relies on."
+    summary = "Token, ProviderConfig, bucket fields, examples and the R2 API behavior that kbridge relies on."
   [[params.docs]]
     file = "cloudflare-secrets-store"
     title = "Cloudflare Secrets Store"
@@ -90,6 +90,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     title = "Descriptor reference"
     group = "Reference"
     summary = "Every field of Provider and Resource descriptors, and the expression variables."
+  [[params.docs]]
+    file = "commands"
+    title = "Commands"
+    group = "Reference"
+    summary = "Every kbridge command and its flags: validate, test, gen, run, discover and list."
   [[params.docs]]
     file = "contributing"
     title = "Contributing"
@@ -236,7 +241,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     kro = "examples/kro/lab-network-rgd.yaml"
     auth = "API key header"
     encoding = "JSON"
-    calls = "Zone, network and list lists to translate names, read only when the policy uses them"
+    calls = "Zone, network and list lookups to translate names, read only when the policy uses them"
   [[params.providers]]
     id = "unifi-list"
     category = "UniFi"
@@ -491,7 +496,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
 [markup]
   [markup.highlight]
     noClasses = true
-    style = "github-dark"
+    style = "github"
   [markup.tableOfContents]
     startLevel = 2
     endLevel = 3
@@ -507,7 +512,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     source = "../docs"
     target = "content/docs"
     files = ["! examples/**"]
-  # This mount holds the pages of the site itself, such as the roadmap.
+  # This mount holds the pages of the site itself, such as the examples.
   [[module.mounts]]
     source = "content"
     target = "content"

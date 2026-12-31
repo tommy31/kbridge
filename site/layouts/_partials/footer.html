@@ -2,8 +2,7 @@
   <div class="container footer-inner">
     <div class="footer-brand">
       <a class="brand" href="{{ "/" | relURL }}">
-        <img src="{{ "favicon.svg" | relURL }}" alt="" width="24" height="24">
-        <span>kbridge</span>
+        <img src="{{ "kbridge.svg" | relURL }}" alt="kbridge" width="98" height="28">
       </a>
       <p>Any HTTP API, one Kubernetes controller. kbridge is in early development.</p>
     </div>
@@ -17,7 +16,6 @@
       </div>
       <div>
         <h4>Project</h4>
-        <a href="{{ "/roadmap/" | relURL }}">Roadmap</a>
         <a href="{{ site.Params.repo }}" rel="noopener">Source code</a>
         <a href="{{ site.Params.repo }}/issues" rel="noopener">Issues</a>
         <a href="{{ printf "%s/tree/%s/providers" site.Params.repo site.Params.branch }}" rel="noopener">Shipped descriptors</a>

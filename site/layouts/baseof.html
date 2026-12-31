@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ if .IsHome }}{{ site.Title }} · Any HTTP API, one Kubernetes controller{{ else }}{{ partial "page-title.html" . }} · {{ site.Title }}{{ end }}</title>
   <meta name="description" content="{{ site.Params.description }}">
-  <meta name="color-scheme" content="dark">
-  <link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="{{ "favicon.png" | relURL }}" type="image/png" sizes="32x32">
+  <link rel="icon" href="{{ "favicon.svg" | relURL }}?v=2" type="image/svg+xml" sizes="any">
   {{ with resources.Get "css/main.css" | minify | fingerprint }}
   <link rel="stylesheet" href="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}">
   {{ end }}

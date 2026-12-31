@@ -41,8 +41,18 @@ document.querySelectorAll('[data-tabs]').forEach((group) => {
       if (button.closest('.selector-list') && shown && window.matchMedia('(max-width: 900px)').matches) {
         shown.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+      // The address names the resource of the list, so that a link opens it.
+      if (button.closest('.selector-list')) history.replaceState(null, '', '#' + button.dataset.tab);
     });
   });
+  // A link to a resource of the list opens its panel.
+  const linked = buttons.find((b) => b.closest('.selector-list') && '#' + b.dataset.tab === location.hash);
+  if (linked) {
+    linked.click();
+    // The list scrolls to the opened resource, without moving the page.
+    const list = linked.closest('.selector-list');
+    list.scrollTop += linked.getBoundingClientRect().top - list.getBoundingClientRect().top - 72;
+  }
 });
 
 // The search field filters the items of its list and hides the groups left without a match.
