@@ -1,30 +1,79 @@
 {{ define "main" }}
-<section class="section container examples">
-  <div class="section-head">
-    <p class="eyebrow">{{ .Title }}</p>
-    <h1>{{ .Params.headline }}</h1>
-    {{ .Content }}
+<section class="section container providers-page examples">
+  <div class="page-head">
+    <h1>{{ .Title }}</h1>
+    <p>{{ .Params.headline }} {{ .Content | plainify }}</p>
   </div>
-  {{ range $e := .Params.examples }}
-  <article class="selector-panel example" id="{{ $e.id }}">
-    <h2>{{ $e.title }}</h2>
-    {{ $.RenderString (dict "display" "block") $e.text }}
-    <p><a href="{{ printf "/docs/%s/" $e.doc | relURL }}">Prerequisites, usage and parameters →</a></p>
-    <div class="subtabs" data-tabs>
-      <div class="subtabs-bar" role="tablist">
-        {{ range $i, $f := $e.files }}
-        <button type="button" role="tab" data-tab="{{ $e.id }}-{{ $i }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}">{{ $f.label }}</button>
+  {{- $examples := .Params.examples }}
+  {{- $tags := slice }}
+  {{- range $examples }}{{ range .tags }}{{ $tags = $tags | append . }}{{ end }}{{ end }}
+  {{- $tags = $tags | uniq }}
+  {{- $providers := slice }}
+  {{- range site.Params.providers }}{{ $providers = $providers | append .category }}{{ end }}
+  {{- $providers = $providers | uniq }}
+  <div class="selector" data-tabs data-filter-scope="tag">
+    <div class="selector-side">
+      <div class="chips" role="group" aria-label="Filter by tag">
+        <button type="button" class="chip" data-chip="" aria-pressed="true">All <span>{{ len $examples }}</span></button>
+        {{ range $tag := $tags }}
+        {{- $count := 0 }}{{ range $examples }}{{ if in .tags $tag }}{{ $count = add $count 1 }}{{ end }}{{ end }}
+        <button type="button" class="chip" data-chip="{{ urlize $tag }}" aria-pressed="false">{{ $tag }} <span>{{ $count }}</span></button>
         {{ end }}
       </div>
-      {{ range $i, $f := $e.files }}
-      {{ $file := resources.Get $f.path }}
-      {{ if not $file }}{{ errorf "%s: example %q names %q, which is not in docs/" $.File.Path $e.id $f.path }}{{ end }}
-      <div class="pane-code tall" role="tabpanel" data-panel="{{ $e.id }}-{{ $i }}"{{ if ne $i 0 }} hidden{{ end }}>
-        {{ transform.Highlight $file.Content $f.lang }}
+      <label class="sr-only" for="example-search">Search the examples</label>
+      <input class="selector-search" id="example-search" type="search" placeholder="Search: dns, vlan, cluster…" autocomplete="off" data-filter>
+      <label class="sr-only" for="example-jump">Example</label>
+      <select class="selector-jump" id="example-jump" data-jump>
+        {{ range $examples }}
+        <option value="{{ .id }}" data-tags="{{ delimit (apply (.tags | default slice) "urlize" ".") " " }}">{{ .title }}</option>
+        {{ end }}
+      </select>
+      <div class="selector-list" role="tablist">
+        <div class="selector-group" data-filter-group>
+          {{ range $i, $e := $examples }}
+          <button type="button" role="tab" data-tab="{{ $e.id }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}"
+            data-tags="{{ delimit (apply ($e.tags | default slice) "urlize" ".") " " }}"
+            data-filter-text="{{ lower (delimit (slice $e.title (delimit ($e.tags | default slice) " ") $e.text) " ") }}">
+            <strong>{{ $e.title }}</strong>
+          </button>
+          {{ end }}
+        </div>
+        <p class="selector-empty" data-filter-empty hidden>No example matches.</p>
       </div>
-      {{ end }}
     </div>
-  </article>
-  {{ end }}
+    {{ range $i, $e := $examples }}
+    <article class="selector-panel example" role="tabpanel" data-panel="{{ $e.id }}"{{ if ne $i 0 }} hidden{{ end }}>
+      <header class="panel-head">
+        <div>
+          <h2>{{ $e.title }}</h2>
+        </div>
+        <a class="panel-doc" href="{{ printf "/docs/%s/" $e.doc | relURL }}">Read the docs →</a>
+      </header>
+      {{ with $e.tags }}
+      <ul class="badges">
+        {{ range . }}
+        {{ if in $providers . }}<li><a href="{{ printf "/providers/?provider=%s" (urlize .) | relURL }}">{{ . }}</a></li>{{ else }}<li>{{ . }}</li>{{ end }}
+        {{ end }}
+      </ul>
+      {{ end }}
+      <div class="panel-lead">{{ $.RenderString (dict "display" "block") $e.text }}</div>
+      <div class="subtabs" data-tabs>
+        <div class="subtabs-bar" role="tablist">
+          {{ range $j, $f := $e.files }}
+          <button type="button" role="tab" data-tab="{{ $e.id }}-{{ $j }}" aria-selected="{{ if eq $j 0 }}true{{ else }}false{{ end }}">{{ $f.label }}</button>
+          {{ end }}
+          <button class="copy subtabs-copy" type="button" data-copy-visible>Copy</button>
+        </div>
+        {{ range $j, $f := $e.files }}
+        {{ $file := resources.Get $f.path }}
+        {{ if not $file }}{{ errorf "%s: example %q names %q, which is not in docs/" $.File.Path $e.id $f.path }}{{ end }}
+        <div class="pane-code tall" role="tabpanel" data-panel="{{ $e.id }}-{{ $j }}"{{ if ne $j 0 }} hidden{{ end }}>
+          {{ transform.Highlight $file.Content $f.lang }}
+        </div>
+        {{ end }}
+      </div>
+    </article>
+    {{ end }}
+  </div>
 </section>
 {{ end }}
