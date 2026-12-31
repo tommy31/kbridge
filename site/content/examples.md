@@ -108,21 +108,33 @@ examples:
       - label: ProviderConfigs
         path: examples/radarr-copy/providerconfigs.yaml
         lang: yaml
-  - id: sonarr-copy
+  - id: sonarr-setup
     tags: [Sonarr]
-    title: The configuration of a Sonarr, copied to another
+    title: An empty Sonarr set up from Git, without its web interface
     doc: sonarr
-    text: Discovery reads every object of a Sonarr and writes one resource for each. A short rewrite points them to a second instance, which receives the same root folders, naming, quality definitions, profiles, custom formats and metadata consumers. In a test on an empty Sonarr, 149 resources were in place after about 11 minutes. The first instance is only read.
+    text: An empty Sonarr gets its root folders, six custom formats of the TRaSH Guides, a quality profile that scores them, qBittorrent, an indexer through Prowlarr and its settings from plain resources. They are applied together, in any order. Sonarr refuses the profile while a format is missing, and kbridge sends it again at its next pass.
     files:
-      - label: Commands
-        path: examples/sonarr-copy/copy.sh
+      - label: ProviderConfig
+        path: examples/sonarr-setup/providerconfig.yaml
+        lang: yaml
+      - label: Custom formats
+        path: examples/sonarr-setup/custom-formats.yaml
+        lang: yaml
+      - label: Quality profile
+        path: examples/sonarr-setup/quality-profile.yaml
+        lang: yaml
+      - label: Library
+        path: examples/sonarr-setup/library.yaml
+        lang: yaml
+      - label: Integrations
+        path: examples/sonarr-setup/integrations.yaml
+        lang: yaml
+      - label: Settings
+        path: examples/sonarr-setup/settings.yaml
+        lang: yaml
+      - label: Secrets
+        path: examples/sonarr-setup/secrets.sh
         lang: bash
-      - label: Rewrite
-        path: examples/sonarr-copy/copy.yq
-        lang: yaml
-      - label: ProviderConfigs
-        path: examples/sonarr-copy/providerconfigs.yaml
-        lang: yaml
   - id: radarr-trash
     tags: [Radarr, GitHub, kro]
     title: TRaSH Guides profiles in Radarr, in place of Configarr

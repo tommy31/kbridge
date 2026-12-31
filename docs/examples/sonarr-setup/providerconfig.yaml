@@ -1,0 +1,14 @@
+# The endpoint is the HTTPS address of Sonarr followed by /api/v3.
+# The API key comes from the Secret kbridge/sonarr-api-key (key value), which secrets.sh creates.
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: sonarr
+spec:
+  provider: sonarr
+  allowedNamespaces: [media]
+  endpoint: https://sonarr.example.internal/api/v3
+  credentials:
+    source: Secret
+    secretRef:
+      name: sonarr-api-key
