@@ -395,7 +395,7 @@ The zones come first, then the networks once every zone is ready, then the polic
 | `providerConfig` | `unifi-home` | `ProviderConfig` of the gateway. |
 | `networks[].name` | required | Name of the zone and of the network. |
 | `networks[].vlanId` | required | 2 to 4009. |
-| `networks[].gateway` | required | Address of the gateway on the network ; the network is its /24. |
+| `networks[].gateway` | required | Address of the gateway on the network, which is its /24. |
 | `networks[].dhcpStart`, `dhcpStop` | required | Range of the leased addresses. |
 | `networks[].internet` | `true` | Whether the network reaches the internet. |
 | `rules[].name` | required | Name of the policy on the gateway. |
