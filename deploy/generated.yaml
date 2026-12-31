@@ -2177,9 +2177,25 @@ spec:
                 type: string
               forProvider:
                 properties:
+                  allowedHosts:
+                    type: string
                   analyticsEnabled:
                     type: boolean
                   applicationUrl:
+                    type: string
+                  authenticationMethod:
+                    enum:
+                    - none
+                    - basic
+                    - forms
+                    - external
+                    - oidc
+                    type: string
+                  authenticationRequired:
+                    enum:
+                    - enabled
+                    - disabledForLocalAddresses
+                    - disabledForLocalhost
                     type: string
                   backupFolder:
                     type: string
@@ -2249,6 +2265,8 @@ spec:
                     - socks5
                     type: string
                   proxyUsername:
+                    type: string
+                  trustedNetworks:
                     type: string
                   updateAutomatically:
                     type: boolean
@@ -5213,9 +5231,25 @@ spec:
                 type: string
               forProvider:
                 properties:
+                  allowedHosts:
+                    type: string
                   analyticsEnabled:
                     type: boolean
                   applicationUrl:
+                    type: string
+                  authenticationMethod:
+                    enum:
+                    - none
+                    - basic
+                    - forms
+                    - external
+                    - oidc
+                    type: string
+                  authenticationRequired:
+                    enum:
+                    - enabled
+                    - disabledForLocalAddresses
+                    - disabledForLocalhost
                     type: string
                   backupFolder:
                     type: string
@@ -5285,6 +5319,8 @@ spec:
                     - socks5
                     type: string
                   proxyUsername:
+                    type: string
+                  trustedNetworks:
                     type: string
                   updateAutomatically:
                     type: boolean

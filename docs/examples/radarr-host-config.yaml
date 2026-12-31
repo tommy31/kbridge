@@ -9,6 +9,9 @@ spec:
   providerConfigRef: radarr
   forProvider:
     instanceName: Radarr Home
+    authenticationRequired: disabledForLocalAddresses
+    allowedHosts: radarr.example.internal
+    trustedNetworks: 10.42.0.0/16
     analyticsEnabled: false
     backupRetention: 28
     proxyEnabled: true
