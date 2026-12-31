@@ -1,0 +1,90 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: import-folder-config
+spec:
+  resource: holyarrs/import-folder-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings
+      operation: create
+      spec: {extraFolders: [/data/imports]}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/import-folders, body: {extra_folders: [/data/imports]}}
+          respond: {status: 200, body: &applied {library_folders: [], downloader_folders: [], extra_folders: [/data/imports], watch_folders: []}}
+      want: {id: import-folders}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {extraFolders: [/data/imports]}
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/import-folders, body: {extra_folders: [/data/imports]}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: *applied}
+      want: {id: import-folders}
+
+    - name: read gives the extra folders only
+      operation: read
+      id: import-folders
+      spec: {extraFolders: [/data/imports]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: &current {library_folders: [], downloader_folders: [], extra_folders: [], watch_folders: []}}
+      want:
+        observed: {extraFolders: []}
+
+    - name: sync changes the extra folders
+      operation: sync
+      id: import-folders
+      spec: {extraFolders: [/data/imports]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/import-folders, body: {extra_folders: [/data/imports]}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: *applied}
+      want: {changed: [extraFolders]}
+
+    - name: sync sends nothing when the folders match
+      operation: sync
+      id: import-folders
+      spec: {extraFolders: [/data/imports]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {extraFolders: [/data/imports]}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: import-folders
+      spec: {extraFolders: [/data/imports]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused folder reports the sentence of the API
+      operation: update
+      id: import-folders
+      spec: {extraFolders: [/config/imports]}
+      changed: [extraFolders]
+      calls:
+        - expect: {method: PUT, path: /api/v1/settings/import-folders}
+          respond: {status: 400, body: {error: "each extra import folder is a full path, such as /data/imports or D:\\Imports (not / or a whole drive, and not inside or around the config folder), with no . or .. parts (32 at most)"}}
+      want: {error: each extra import folder is a full path}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/import-folders}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: import-folders
+            name: import-folders
+            forProvider: {extraFolders: []}

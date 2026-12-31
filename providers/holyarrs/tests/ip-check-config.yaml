@@ -1,0 +1,108 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: ip-check-config
+spec:
+  resource: holyarrs/ip-check-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends back those that the spec lacks
+      operation: create
+      spec: {"setting": "warn"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: &current {"setting": "show", "own": ["203.0.113.10"], "own_state": "ok", "downloaders": []}}
+        - expect: {method: PUT, path: /api/v1/settings/ip-check, body: {"setting": "warn", "own": ["203.0.113.10"], "own_state": "ok", "downloaders": []}}
+          respond: {status: 200, body: &applied {"setting": "warn", "own": ["203.0.113.10"], "own_state": "ok", "downloaders": []}}
+      want: {id: ip-check}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"setting": "warn"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/ip-check, body: {"setting": "warn", "own": ["203.0.113.10"], "own_state": "ok", "downloaders": []}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *applied}
+      want: {id: ip-check}
+
+    - name: read gives the managed settings under their camel case names
+      operation: read
+      id: ip-check
+      spec: {"setting": "warn"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *current}
+      want:
+        observed: {"setting": "show"}
+
+    - name: read leaves out a setting that the descriptor does not know
+      operation: read
+      id: ip-check
+      spec: {"setting": "warn"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: {"setting": "show", "own": ["203.0.113.10"], "own_state": "ok", "downloaders": [], "added_later": true}}
+      want:
+        observed: {"setting": "show"}
+
+    - name: sync changes the field that differs
+      operation: sync
+      id: ip-check
+      spec: {"setting": "warn"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/ip-check, body: {"setting": "warn", "own": ["203.0.113.10"], "own_state": "ok", "downloaders": []}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *applied}
+      want: {changed: ["setting"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: ip-check
+      spec: {"setting": "warn"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *applied}
+      want:
+        observed: {"setting": "warn"}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: ip-check
+      spec: {"setting": "warn"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused value reports the sentence of the API
+      operation: update
+      id: ip-check
+      spec: {"setting": "warn"}
+      changed: ["setting"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/ip-check}
+          respond: {status: 400, body: {"error": "setting is \"show\", \"warn\" or \"off\""}}
+      want: {error: "setting is \"show\", \"warn\" or \"off\""}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/ip-check}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: ip-check
+            name: ip-check
+            forProvider: {"setting": "show"}

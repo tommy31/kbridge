@@ -22,9 +22,10 @@ spec:
   operations:
     read:
       steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
         - name: get
           method: GET
-          path: /settings/alerts
+          path: /settings/{id}
       observe: >-
         steps.get.body.transformMapEntry(k, v, !(k in [
             "pack_alerts", "each_limit"

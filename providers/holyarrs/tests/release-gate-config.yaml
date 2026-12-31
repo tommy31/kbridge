@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": false}}
       want: {id: release-gate}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"bulkSearchRespectsGate": false, "releaseGate": "released"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/release-gate, body: {"release_gate": "released", "gate_delay_days": 0, "bulk_search_respects_gate": false}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/release-gate}
+          respond: {status: 200, body: *applied}
+      want: {id: release-gate}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: release-gate

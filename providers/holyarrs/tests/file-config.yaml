@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"holding_days": 7, "delete_at_once": true, "min_free_mb": 100, "skip_free_space_check": false, "unkeep_deleted_movies": false, "unkeep_deleted_episodes": false, "look_again_deleted_movies": false, "look_again_deleted_episodes": false, "unkeep_deleted_tracks": false, "look_again_deleted_tracks": true, "id_files": "off"}}
       want: {id: files}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"deleteAtOnce": true, "holdingDays": 7}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/files, body: {"holding_days": 7, "delete_at_once": true, "min_free_mb": 100, "skip_free_space_check": false, "unkeep_deleted_movies": false, "unkeep_deleted_episodes": false, "look_again_deleted_movies": false, "look_again_deleted_episodes": false, "unkeep_deleted_tracks": false, "look_again_deleted_tracks": true, "id_files": "off"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/files}
+          respond: {status: 200, body: *applied}
+      want: {id: files}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: files

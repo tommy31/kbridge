@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": true}}
       want: {id: music}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"musicbrainzAllowLocalNetwork": true, "albumChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/music, body: {"album_choice": "all", "new_albums": "all", "album_types": ["album", "ep"], "secondary_types": ["studio"], "release_statuses": ["official"], "pressing_rule": "common", "musicbrainz_url": "", "cache_hours": 24, "musicbrainz_allow_local_network": true}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/music}
+          respond: {status: 200, body: *applied}
+      want: {id: music}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: music

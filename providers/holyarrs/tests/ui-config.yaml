@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"autoplay_trailers": false, "signin_library_art": false, "discreet_signin": false, "artwork_cache_gb": 5, "history_routine_days": 30, "history_other_days": 0, "count_install": true, "log_level": "info"}}
       want: {id: ui}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"autoplayTrailers": false, "signinLibraryArt": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/ui, body: {"autoplay_trailers": false, "signin_library_art": false, "discreet_signin": false, "artwork_cache_gb": 5, "history_routine_days": 30, "history_other_days": 0, "count_install": true, "log_level": "info"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/ui}
+          respond: {status: 200, body: *applied}
+      want: {id: ui}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: ui

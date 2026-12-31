@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"languages": [], "show_languages": null, "search_movies": false, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}}}
       want: {id: subtitles}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"searchMovies": false, "languages": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/subtitles, body: {"languages": [], "show_languages": null, "search_movies": false, "search_shows": true, "pass_mark_movie": 70, "pass_mark_episode": 90, "use_built_in": true, "ignore_picture_tracks": false, "hi_suffix": "hi", "search_hours": 6, "better": true, "better_hours": 12, "better_days": 7, "batch": 100, "adaptive": true, "sync_from_fps": 25, "sync_to_fps": 23.976, "sync_step_ms": 500, "clean": {"*": {"ads": true, "hi": false, "tags": false, "emoji": false, "ocr": false, "caps": false, "spacing": false, "overlap": false}}}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/subtitles}
+          respond: {status: 200, body: *applied}
+      want: {id: subtitles}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: subtitles

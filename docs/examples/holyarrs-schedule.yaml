@@ -1,0 +1,11 @@
+# The application defines its tasks: the resource takes this one over, and deleting it leaves the task as it is.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: Schedule
+metadata:
+  name: search-missing
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    kind: search_missing
+    everySeconds: 43200

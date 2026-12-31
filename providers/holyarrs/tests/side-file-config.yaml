@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"on": true, "types": ["srt"]}}
       want: {id: side-files}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"on": true, "types": ["srt"]}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/side-files, body: {"on": true, "types": ["srt"]}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/side-files}
+          respond: {status: 200, body: *applied}
+      want: {id: side-files}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: side-files

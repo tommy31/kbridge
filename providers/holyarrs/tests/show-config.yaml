@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"season_choice": "all", "new_seasons": "all", "episode_order": "aired", "details_source": "tmdb", "keep_specials": true, "episode_wait_minutes": 0}}
       want: {id: shows}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"keepSpecials": true, "seasonChoice": "all"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/shows, body: {"season_choice": "all", "new_seasons": "all", "episode_order": "aired", "details_source": "tmdb", "keep_specials": true, "episode_wait_minutes": 0}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/shows}
+          respond: {status: 200, body: *applied}
+      want: {id: shows}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: shows

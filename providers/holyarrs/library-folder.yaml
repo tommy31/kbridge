@@ -27,6 +27,10 @@ spec:
         label:
           type: string
           maxLength: 255
+        # Name of the Pick rules that a title added to this folder gets. An empty name clears the choice.
+        defaultPickRules:
+          type: string
+          maxLength: 255
   # The API names a folder by a number that a new installation assigns again, so the path identifies it.
   params:
     folder: string(steps.list.body.library_folders.filter(f, f.path == spec.path)[0].id)
@@ -36,24 +40,53 @@ spec:
         - name: list
           method: GET
           path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
       # The API has no call that reads one folder.
       observe: >-
         steps.list.body.library_folders.filter(f, f.path == spec.path)
-          .map(f, dyn({"path": f.path, "kind": f.kind, "label": f.label}))[?0].orValue(null)
+          .map(f, dyn({
+            "path": f.path,
+            "kind": f.kind,
+            "label": f.label,
+            "defaultPickRules": f.default_pick_rules_id == null ? ""
+              : steps.rules.body.pick_rules.filter(o, o.id == f.default_pick_rules_id)[0].name
+          }))[?0].orValue(null)
     create:
       steps:
+        - name: rules
+          method: GET
+          path: /pick-rules
         - method: POST
           path: /library-folders
-          body: '{"path": spec.path, "kind": spec.kind, ?"label": spec.?label}'
+          body: >-
+            {
+              "path": spec.path,
+              "kind": spec.kind,
+              ?"label": spec.?label,
+              ?"default_pick_rules_id": spec.?defaultPickRules.orValue("") == "" ? optional.none()
+                : optional.of(steps.rules.body.pick_rules.filter(o, o.name == spec.defaultPickRules)[0].id)
+            }
       id: spec.path
     update:
       steps:
         - name: list
           method: GET
           path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+        # The label is sent back when the spec has none, and the number 0 clears the Pick rules.
         - method: PUT
           path: /library-folders/{folder}
-          body: '{"label": spec.label}'
+          body: >-
+            {
+              "label": spec.?label.orValue(steps.list.body.library_folders.filter(f, f.path == spec.path)[0].label),
+              ?"default_pick_rules_id": !has(spec.defaultPickRules) ? optional.none()
+                : optional.of(spec.defaultPickRules == "" ? 0
+                  : steps.rules.body.pick_rules.filter(o, o.name == spec.defaultPickRules)[0].id)
+            }
     # Deleting a Library folder removes it from the settings and leaves its files.
     delete:
       steps:
@@ -74,6 +107,7 @@ spec:
       {
         "path": observed.path,
         "kind": observed.kind,
-        ?"label": observed.label != "" ? optional.of(observed.label) : optional.none()
+        ?"label": observed.label != "" ? optional.of(observed.label) : optional.none(),
+        ?"defaultPickRules": observed.defaultPickRules != "" ? optional.of(observed.defaultPickRules) : optional.none()
       }
     name: 'spec.path.split("/").filter(p, p != "").join("-")'

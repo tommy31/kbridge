@@ -1,0 +1,152 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: ask-config
+spec:
+  resource: holyarrs/ask-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: create takes over the settings and sends each path and name as its number
+      operation: create
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: &current {"movies_per_week": 10, "shows_per_week": 10, "music_per_week": 10, "library_folder_id": 0, "pick_rules_id": 0, "search_on_approve": true, "show_library_folder_id": 0, "show_pick_rules_id": 0, "music_library_folder_id": 0, "music_pick_rules_id": 0, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "show_four_k_library_folder_id": 0, "show_four_k_pick_rules_id": 0, "anime_library_folder_id": 0, "show_anime_library_folder_id": 0, "anime_pick_rules_id": 0, "show_anime_pick_rules_id": 0, "anime_four_k": "", "show_anime_four_k": "", "anime_four_k_library_folder_id": 0, "show_anime_four_k_library_folder_id": 0, "anime_four_k_pick_rules_id": 0, "show_anime_four_k_pick_rules_id": 0, "plex_watchlists": false, "plex_watchlists_everyone": false, "plex_watchlist_add": false, "media_favourites": false, "plex_friends": false, "owner_auto_approve": true, "owner_auto_approve_shows": true, "qualities": {"movie": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}], "show": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}]}, "pick_many": false, "streaming_region": "", "streaming_services": [], "skip_on_services": false}}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: &folders {"library_folders": [{"id": 3, "path": "/media/movies", "kind": "movie", "label": "Movies", "default_pick_rules_id": null}, {"id": 4, "path": "/media/shows", "kind": "show", "label": "Shows", "default_pick_rules_id": null}]}}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: &rules {"pick_rules": [{"id": 1, "name": "Standard", "preset": true}, {"id": 2, "name": "4K", "preset": true}]}}
+        - expect: {method: PUT, path: /api/v1/settings/asks, body: {"movies_per_week": 5, "shows_per_week": 10, "music_per_week": 10, "library_folder_id": 3, "pick_rules_id": 2, "search_on_approve": true, "show_library_folder_id": 0, "show_pick_rules_id": 0, "music_library_folder_id": 0, "music_pick_rules_id": 0, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "show_four_k_library_folder_id": 0, "show_four_k_pick_rules_id": 0, "anime_library_folder_id": 0, "show_anime_library_folder_id": 0, "anime_pick_rules_id": 0, "show_anime_pick_rules_id": 0, "anime_four_k": "", "show_anime_four_k": "", "anime_four_k_library_folder_id": 0, "show_anime_four_k_library_folder_id": 0, "anime_four_k_pick_rules_id": 0, "show_anime_four_k_pick_rules_id": 0, "plex_watchlists": false, "plex_watchlists_everyone": false, "plex_watchlist_add": false, "media_favourites": false, "plex_friends": false, "owner_auto_approve": true, "owner_auto_approve_shows": true, "qualities": {"movie": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}], "show": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}]}, "pick_many": false, "streaming_region": "", "streaming_services": [], "skip_on_services": false}}
+          respond: {status: 200, body: &applied {"movies_per_week": 5, "shows_per_week": 10, "music_per_week": 10, "library_folder_id": 3, "pick_rules_id": 2, "search_on_approve": true, "show_library_folder_id": 0, "show_pick_rules_id": 0, "music_library_folder_id": 0, "music_pick_rules_id": 0, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "show_four_k_library_folder_id": 0, "show_four_k_pick_rules_id": 0, "anime_library_folder_id": 0, "show_anime_library_folder_id": 0, "anime_pick_rules_id": 0, "show_anime_pick_rules_id": 0, "anime_four_k": "", "show_anime_four_k": "", "anime_four_k_library_folder_id": 0, "show_anime_four_k_library_folder_id": 0, "anime_four_k_pick_rules_id": 0, "show_anime_four_k_pick_rules_id": 0, "plex_watchlists": false, "plex_watchlists_everyone": false, "plex_watchlist_add": false, "media_favourites": false, "plex_friends": false, "owner_auto_approve": true, "owner_auto_approve_shows": true, "qualities": {"movie": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}], "show": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}]}, "pick_many": false, "streaming_region": "", "streaming_services": [], "skip_on_services": false}}
+      want: {id: asks}
+
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/settings/asks, body: {"movies_per_week": 5, "shows_per_week": 10, "music_per_week": 10, "library_folder_id": 3, "pick_rules_id": 2, "search_on_approve": true, "show_library_folder_id": 0, "show_pick_rules_id": 0, "music_library_folder_id": 0, "music_pick_rules_id": 0, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "show_four_k_library_folder_id": 0, "show_four_k_pick_rules_id": 0, "anime_library_folder_id": 0, "show_anime_library_folder_id": 0, "anime_pick_rules_id": 0, "show_anime_pick_rules_id": 0, "anime_four_k": "", "show_anime_four_k": "", "anime_four_k_library_folder_id": 0, "show_anime_four_k_library_folder_id": 0, "anime_four_k_pick_rules_id": 0, "show_anime_four_k_pick_rules_id": 0, "plex_watchlists": false, "plex_watchlists_everyone": false, "plex_watchlist_add": false, "media_favourites": false, "plex_friends": false, "owner_auto_approve": true, "owner_auto_approve_shows": true, "qualities": {"movie": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}], "show": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}]}, "pick_many": false, "streaming_region": "", "streaming_services": [], "skip_on_services": false}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {id: asks}
+
+    - name: read gives the paths and the names behind the numbers
+      operation: read
+      id: asks
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {"moviesPerWeek": 5, "showsPerWeek": 10, "musicPerWeek": 10, "libraryFolder": "/media/movies", "pickRules": "4K", "searchOnApprove": true, "showLibraryFolder": "", "showPickRules": "", "musicLibraryFolder": "", "musicPickRules": "", "fourKLibraryFolder": "", "fourKPickRules": "", "showFourKLibraryFolder": "", "showFourKPickRules": "", "animeLibraryFolder": "", "showAnimeLibraryFolder": "", "animePickRules": "", "showAnimePickRules": "", "animeFourK": "", "showAnimeFourK": "", "animeFourKLibraryFolder": "", "showAnimeFourKLibraryFolder": "", "animeFourKPickRules": "", "showAnimeFourKPickRules": "", "plexWatchlists": false, "plexWatchlistsEveryone": false, "plexWatchlistAdd": false, "mediaFavourites": false, "plexFriends": false, "ownerAutoApprove": true, "ownerAutoApproveShows": true, "pickMany": false, "streamingRegion": "", "skipOnServices": false}
+
+    - name: read gives an empty value for a choice left to the application
+      operation: read
+      id: asks
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {"moviesPerWeek": 10, "showsPerWeek": 10, "musicPerWeek": 10, "libraryFolder": "", "pickRules": "", "searchOnApprove": true, "showLibraryFolder": "", "showPickRules": "", "musicLibraryFolder": "", "musicPickRules": "", "fourKLibraryFolder": "", "fourKPickRules": "", "showFourKLibraryFolder": "", "showFourKPickRules": "", "animeLibraryFolder": "", "showAnimeLibraryFolder": "", "animePickRules": "", "showAnimePickRules": "", "animeFourK": "", "showAnimeFourK": "", "animeFourKLibraryFolder": "", "showAnimeFourKLibraryFolder": "", "animeFourKPickRules": "", "showAnimeFourKPickRules": "", "plexWatchlists": false, "plexWatchlistsEveryone": false, "plexWatchlistAdd": false, "mediaFavourites": false, "plexFriends": false, "ownerAutoApprove": true, "ownerAutoApproveShows": true, "pickMany": false, "streamingRegion": "", "skipOnServices": false}
+
+    - name: sync changes the fields that differ
+      operation: sync
+      id: asks
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/settings/asks, body: {"movies_per_week": 5, "shows_per_week": 10, "music_per_week": 10, "library_folder_id": 3, "pick_rules_id": 2, "search_on_approve": true, "show_library_folder_id": 0, "show_pick_rules_id": 0, "music_library_folder_id": 0, "music_pick_rules_id": 0, "four_k_library_folder_id": 0, "four_k_pick_rules_id": 0, "show_four_k_library_folder_id": 0, "show_four_k_pick_rules_id": 0, "anime_library_folder_id": 0, "show_anime_library_folder_id": 0, "anime_pick_rules_id": 0, "show_anime_pick_rules_id": 0, "anime_four_k": "", "show_anime_four_k": "", "anime_four_k_library_folder_id": 0, "show_anime_four_k_library_folder_id": 0, "anime_four_k_pick_rules_id": 0, "show_anime_four_k_pick_rules_id": 0, "plex_watchlists": false, "plex_watchlists_everyone": false, "plex_watchlist_add": false, "media_favourites": false, "plex_friends": false, "owner_auto_approve": true, "owner_auto_approve_shows": true, "qualities": {"movie": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}], "show": [{"id": "standard", "name": "", "label": "", "hidden": false, "pick_rules_id": 0, "library_folder_id": 0, "extra": false, "ready": true, "folder_id": 0, "own_copy": false}, {"id": "4k", "name": "", "label": "", "hidden": false, "pick_rules_id": 2, "library_folder_id": 0, "extra": true, "ready": true, "folder_id": 0, "own_copy": false}]}, "pick_many": false, "streaming_region": "", "streaming_services": [], "skip_on_services": false}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want: {changed: ["libraryFolder", "moviesPerWeek", "pickRules"]}
+
+    - name: sync sends nothing when the settings match
+      operation: sync
+      id: asks
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        observed: {"moviesPerWeek": 5, "showsPerWeek": 10, "musicPerWeek": 10, "libraryFolder": "/media/movies", "pickRules": "4K", "searchOnApprove": true, "showLibraryFolder": "", "showPickRules": "", "musicLibraryFolder": "", "musicPickRules": "", "fourKLibraryFolder": "", "fourKPickRules": "", "showFourKLibraryFolder": "", "showFourKPickRules": "", "animeLibraryFolder": "", "showAnimeLibraryFolder": "", "animePickRules": "", "showAnimePickRules": "", "animeFourK": "", "showAnimeFourK": "", "animeFourKLibraryFolder": "", "showAnimeFourKLibraryFolder": "", "animeFourKPickRules": "", "showAnimeFourKPickRules": "", "plexWatchlists": false, "plexWatchlistsEveryone": false, "plexWatchlistAdd": false, "mediaFavourites": false, "plexFriends": false, "ownerAutoApprove": true, "ownerAutoApproveShows": true, "pickMany": false, "streamingRegion": "", "skipOnServices": false}
+
+    - name: delete leaves the settings as they are
+      operation: delete
+      id: asks
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *applied}
+      want: {}
+
+    - name: a refused folder reports the sentence of the API
+      operation: update
+      id: asks
+      spec: {"libraryFolder": "/media/movies", "pickRules": "4K", "moviesPerWeek": 5, "searchOnApprove": true}
+      changed: ["libraryFolder", "moviesPerWeek", "pickRules"]
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+        - expect: {method: PUT, path: /api/v1/settings/asks}
+          respond: {status: 400, body: {"error": "no movie Library folder"}}
+      want: {error: "no movie Library folder"}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/settings/asks}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v1/library-folders}
+          respond: {status: 200, body: *folders}
+        - expect: {method: GET, path: /api/v1/pick-rules}
+          respond: {status: 200, body: *rules}
+      want:
+        discovered:
+          - id: asks
+            name: asks
+            forProvider: {"moviesPerWeek": 10, "showsPerWeek": 10, "musicPerWeek": 10, "libraryFolder": "", "pickRules": "", "searchOnApprove": true, "showLibraryFolder": "", "showPickRules": "", "musicLibraryFolder": "", "musicPickRules": "", "fourKLibraryFolder": "", "fourKPickRules": "", "showFourKLibraryFolder": "", "showFourKPickRules": "", "animeLibraryFolder": "", "showAnimeLibraryFolder": "", "animePickRules": "", "showAnimePickRules": "", "animeFourK": "", "showAnimeFourK": "", "animeFourKLibraryFolder": "", "showAnimeFourKLibraryFolder": "", "animeFourKPickRules": "", "showAnimeFourKPickRules": "", "plexWatchlists": false, "plexWatchlistsEveryone": false, "plexWatchlistAdd": false, "mediaFavourites": false, "plexFriends": false, "ownerAutoApprove": true, "ownerAutoApproveShows": true, "pickMany": false, "streamingRegion": "", "skipOnServices": false}

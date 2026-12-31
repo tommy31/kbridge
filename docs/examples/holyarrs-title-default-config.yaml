@@ -1,0 +1,17 @@
+# A Library folder is named by its path and Pick rules by their name: kbridge sends their numbers.
+# These settings exist once: the first sync takes them over, and the fields left out keep their value.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: TitleDefaultConfig
+metadata:
+  name: title-defaults
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    movie:
+      libraryFolder: /media/movies
+      pickRules: Standard
+      searchOnAdd: true
+    show:
+      libraryFolder: /media/shows
+      keepUpToDate: true

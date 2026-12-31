@@ -63,9 +63,10 @@ spec:
   operations:
     read:
       steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
         - name: get
           method: GET
-          path: /settings/subtitles
+          path: /settings/{id}
       observe: >-
         steps.get.body.transformMapEntry(k, v, !(k in [
             "languages", "search_movies", "search_shows", "pass_mark_movie", "pass_mark_episode", "use_built_in",

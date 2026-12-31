@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"feed_check_minutes": 15, "missing_search_count": 20, "missing_search_better": true, "try_next_downloader": true, "missing_search_shows": true, "season_pack_upgrade": "all", "season_pack_prefer": "rank", "multi_season_packs": false, "missing_search_music": true, "music_discography_packs": false, "album_track_tolerance": 0, "album_extra_files": 0, "artist_search_cap": 200, "refuse_early_releases": true, "early_release_grace_hours": 24, "refuse_tiny_releases": true, "turn_down_wrong_audio": false, "name_shows_audio": false, "import_min_video_mb": 0, "import_min_track_kb": 0, "import_size_floors": true, "hold_unknown_releases": false, "episode_default_minutes": 20, "minimum_age_minutes": 0, "retention_days": 0, "maximum_size_mb": 0}}
       want: {id: search}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"missingSearchBetter": true, "feedCheckMinutes": 15}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/search, body: {"feed_check_minutes": 15, "missing_search_count": 20, "missing_search_better": true, "try_next_downloader": true, "missing_search_shows": true, "season_pack_upgrade": "all", "season_pack_prefer": "rank", "multi_season_packs": false, "missing_search_music": true, "music_discography_packs": false, "album_track_tolerance": 0, "album_extra_files": 0, "artist_search_cap": 200, "refuse_early_releases": true, "early_release_grace_hours": 24, "refuse_tiny_releases": true, "turn_down_wrong_audio": false, "name_shows_audio": false, "import_min_video_mb": 0, "import_min_track_kb": 0, "import_size_floors": true, "hold_unknown_releases": false, "episode_default_minutes": 20, "minimum_age_minutes": 0, "retention_days": 0, "maximum_size_mb": 0}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/search}
+          respond: {status: 200, body: *applied}
+      want: {id: search}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: search

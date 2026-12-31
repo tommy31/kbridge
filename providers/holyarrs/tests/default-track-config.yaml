@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"enabled": true, "audio": [], "subtitles": []}}
       want: {id: default-tracks}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"enabled": true, "audio": []}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/default-tracks, body: {"enabled": true, "audio": [], "subtitles": []}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/default-tracks}
+          respond: {status: 200, body: *applied}
+      want: {id: default-tracks}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: default-tracks

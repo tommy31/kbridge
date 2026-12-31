@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": true, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest"}}
       want: {id: health}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"updateCheckLocal": true, "everyMinutes": 5}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/health, body: {"every_minutes": 5, "flap_guard": 2, "low_space_mb": 1024, "full_warn_days": 14, "update_check_url": "", "update_check_local": true, "update_prerelease": false, "update_check_every_days": 1, "update_check_default": "https://api.github.com/repos/HolyArrs/HolyArrs/releases/latest"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/health}
+          respond: {status: 200, body: *applied}
+      want: {id: health}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: health

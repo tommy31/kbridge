@@ -121,7 +121,8 @@ Four API groups hold the kinds : `library`, `integration`, `profile` and `config
 | `SubtitleSite` | [`subtitle-site.yaml`](../providers/holyarrs/subtitle-site.yaml) | A site that HolyArrs asks for subtitles. |
 | `Alert` | [`alert.yaml`](../providers/holyarrs/alert.yaml) | A message sent at chosen moments : Discord, email, webhook, Telegram, ntfy, Gotify or Pushover. |
 | `PickRuleSet` | [`pick-rules.yaml`](../providers/holyarrs/pick-rules.yaml) | Quality Rules, which the API calls Pick rules. See [Quality Rules](#quality-rules). |
-| `NamingConfig` and 17 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
+| `NamingConfig` and 22 other `*Config` kinds | `*-config.yaml` | The settings pages of the application. See [Settings that exist once](#settings-that-exist-once). |
+| `Schedule` | [`schedule.yaml`](../providers/holyarrs/schedule.yaml) | One task that the application runs at an interval. See [Schedules](#schedules). |
 
 The schema of each kind is in its descriptor, and `kubectl explain` shows it once the CRDs are installed.
 
@@ -129,7 +130,7 @@ A field of the API keeps its name, written in camel case : `file_pattern` is `fi
 
 ## Names instead of identifiers
 
-HolyArrs links its objects by numbers, and a new installation assigns them again from 1. A resource never holds one : the name identifies a Downloader, a Source, a media server, a subtitle site, an Alert and Quality Rules, and the path identifies a Library folder. kbridge looks the number up at each write.
+HolyArrs links its objects by numbers, and a new installation assigns them again from 1. A resource never holds one : the name identifies a Downloader, a Source, a media server, a subtitle site, an Alert and Quality Rules, and the path identifies a Library folder. kbridge looks the number up at each write. A field that points at another object holds that path or that name too : `defaultPickRules` of a Library folder, and the `*LibraryFolder` and `*PickRules` fields of the settings.
 
 Four things follow :
 
@@ -196,6 +197,7 @@ A `PickRuleSet` holds `name`, `kinds` and `body`, the rules themselves under the
 | `path` | yes | no | A folder that exists in the application. It is used once, and cannot sit inside or around another Library folder. |
 | `kind` | yes | no | `movie`, `show` or `music`. |
 | `label` | no | yes | Name shown in the application. |
+| `defaultPickRules` | no | yes | Name of the Quality Rules that a title added to this folder gets. An empty name clears the choice. |
 
 The path names the folder. HolyArrs gives each folder a number, which a new installation assigns again : kbridge looks it up at each write, so a resource finds its folder after the application was reinstalled. See [Names instead of identifiers](#names-instead-of-identifiers).
 
@@ -227,6 +229,11 @@ Keep one resource of each kind for each `ProviderConfig` : two would overwrite e
 | `UIConfig` | `ui` | [`ui-config.yaml`](../providers/holyarrs/ui-config.yaml) | The interface, the artwork cache, the history and the log level. |
 | `WatchHistoryConfig` | `watch-history` | [`watch-history-config.yaml`](../providers/holyarrs/watch-history-config.yaml) | Whether the application reads what was watched on the media servers. |
 | `ThemeConfig` | `theme` | [`theme-config.yaml`](../providers/holyarrs/theme-config.yaml) | The theme that everyone gets unless they chose their own. |
+| `IPCheckConfig` | `ip-check` | [`ip-check-config.yaml`](../providers/holyarrs/ip-check-config.yaml) | Whether the Status page shows the public address of the application and of its Downloaders. |
+| `AskConfig` | `asks` | [`ask-config.yaml`](../providers/holyarrs/ask-config.yaml) | What a person may ask for, where an approved title goes and which lists add titles by themselves. |
+| `TitleDefaultConfig` | `title-defaults` | [`title-default-config.yaml`](../providers/holyarrs/title-default-config.yaml) | The Library folder, the Quality Rules and the searches that a new movie or show gets. |
+| `ImportFolderConfig` | `import-folders` | [`import-folder-config.yaml`](../providers/holyarrs/import-folder-config.yaml) | The folders that an import may read besides the Library folders and those of the Downloaders. |
+| `BackupConfig` | `backups` | [`backup-config.yaml`](../providers/holyarrs/backup-config.yaml) | How often the application backs itself up and how many backups it keeps. Read at `/api/v1/backups`. |
 
 A field is the one of the API with its name in camel case, and `kubectl explain` lists them. `GET /api/v1/settings/<block>` shows the values of an instance.
 
@@ -255,6 +262,37 @@ Some fields of a block are left out, because the API ignores a change of them or
 - `DownloaderConfig` : `fail_dangerous`, `remove_delete_files`, `remove_turn_down`, `remove_search_again`, `downloads_sync`.
 - `HealthConfig` : `update_check_default`.
 - `SubtitleConfig` : `show_languages`, `clean`.
+- `AskConfig` : `qualities`, `streaming_services`.
+- `ImportFolderConfig` : every list but `extra_folders`, which is the only one that the API takes.
+- `IPCheckConfig` : the addresses, which the application finds by itself.
+
+### Settings that name folders and rules
+
+`AskConfig` and `TitleDefaultConfig` point at Library folders and at Quality Rules. A field that ends in `LibraryFolder` holds the path of a Library folder, and one that ends in `PickRules` the name of Quality Rules : `library_folder_id` of the API is `libraryFolder`. An empty value leaves the choice to the application, which then takes the first Library folder of the kind and the Quality Rules of that folder.
+
+```yaml
+# A Library folder is named by its path and Pick rules by their name: kbridge sends their numbers.
+# These settings exist once: the first sync takes them over, and the fields left out keep their value.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: TitleDefaultConfig
+metadata:
+  name: title-defaults
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    movie:
+      libraryFolder: /media/movies
+      pickRules: Standard
+      searchOnAdd: true
+    show:
+      libraryFolder: /media/shows
+      keepUpToDate: true
+```
+
+- The folder and the rules must exist before the sync : create the `LibraryFolder` and the `PickRuleSet` in the same commit, and the resource succeeds once they are there.
+- HolyArrs refuses a folder of the wrong kind with `that Library folder is gone or is not for this kind`.
+- `movie` and `show` of a `TitleDefaultConfig` are compared field by field : a field that the spec leaves out keeps its value.
 
 ### Naming
 
@@ -286,7 +324,33 @@ The fields of `NamingConfig` follow the three parts of **Settings > Naming** :
 
 ### Settings not managed yet
 
-The requests (`asks`), the defaults of a new title (`title-defaults`), the import folders, the metadata keys, the proxy, the keys of Trakt, SIMKL and MDBList, the translator of subtitles, the Old-app API, the sign-in settings, the backups and the schedules have no kind yet : they hold credentials, or name other objects by their number.
+The metadata keys, the proxy, the keys of Trakt, SIMKL and MDBList, the translator of subtitles, the Old-app API and the sign-in settings have no kind yet : they hold credentials, or lock the application when they are wrong.
+
+## Schedules
+
+A `Schedule` is one task that HolyArrs runs at an interval, named by its `kind` : `refresh_titles`, `feed_check`, `search_missing` and the others that `GET /api/v1/schedules` lists.
+
+| Field | Required | Mutable | Description |
+|---|---|---|---|
+| `kind` | yes | no | Name of the task. |
+| `everySeconds` | no | yes | Interval. Each task has its own bounds and step, which the list gives as `min_s`, `max_s` and `step_s`. |
+| `enabled` | no | yes | Only `refresh_titles` and `rescan_library` can be turned off. |
+
+```yaml
+# The application defines its tasks: the resource takes this one over, and deleting it leaves the task as it is.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: Schedule
+metadata:
+  name: search-missing
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    kind: search_missing
+    everySeconds: 43200
+```
+
+The application defines its tasks : a resource takes one over, never creates one, and deleting it leaves the task as it is. HolyArrs refuses the switch of a task that cannot be turned off, so kbridge sends `enabled` only when it differs.
 
 ## API behaviour to expect
 

@@ -110,9 +110,10 @@ spec:
   operations:
     read:
       steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
         - name: get
           method: GET
-          path: /settings/naming
+          path: /settings/{id}
       # The answer also carries examples and the words a pattern can hold: only the settings are read.
       observe: >-
         steps.get.body.naming.transformMapEntry(k, v, !(k in [

@@ -1,0 +1,58 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: import-folder-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: ImportFolderConfig
+    # The folders that an import may read besides the Library folders and the folders of the Downloaders.
+    # Not managed: library_folders, downloader_folders and watch_folders, which the API does not take.
+    schema:
+      type: object
+      required: [extraFolders]
+      properties:
+        extraFolders:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            minLength: 2
+            maxLength: 4096
+            pattern: '^/'
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+      observe: '{"extraFolders": steps.get.body.extra_folders}'
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - method: PUT
+          path: /settings/import-folders
+          body: '{"extra_folders": spec.extraFolders}'
+      id: '"import-folders"'
+    update:
+      steps:
+        - method: PUT
+          path: /settings/import-folders
+          body: '{"extra_folders": spec.extraFolders}'
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/import-folders
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/import-folders
+    items: '[{"settings": "import-folders"}]'
+    id: '"import-folders"'
+    forProvider: observed
+    name: '"import-folders"'

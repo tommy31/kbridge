@@ -1,0 +1,187 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: ask-config
+spec:
+  provider: holyarrs
+  crd:
+    group: config.holyarrs.kbridge.io
+    version: v1alpha1
+    kind: AskConfig
+    # What a person may ask for, where an approved title goes and which lists add titles by themselves.
+    # Each field is the one of the API with its name in camel case, without the Id that ends a reference.
+    # A field that ends in LibraryFolder holds the path of a Library folder, and one that ends in PickRules the name of
+    # Pick rules. An empty value leaves the choice to the application.
+    # Not managed: qualities, streaming_services.
+    schema:
+      type: object
+      properties:
+        moviesPerWeek:
+          type: integer
+          minimum: 0
+        showsPerWeek:
+          type: integer
+          minimum: 0
+        musicPerWeek:
+          type: integer
+          minimum: 0
+        libraryFolder:
+          type: string
+          maxLength: 4096
+        pickRules:
+          type: string
+          maxLength: 255
+        searchOnApprove:
+          type: boolean
+        showLibraryFolder:
+          type: string
+          maxLength: 4096
+        showPickRules:
+          type: string
+          maxLength: 255
+        musicLibraryFolder:
+          type: string
+          maxLength: 4096
+        musicPickRules:
+          type: string
+          maxLength: 255
+        fourKLibraryFolder:
+          type: string
+          maxLength: 4096
+        fourKPickRules:
+          type: string
+          maxLength: 255
+        showFourKLibraryFolder:
+          type: string
+          maxLength: 4096
+        showFourKPickRules:
+          type: string
+          maxLength: 255
+        animeLibraryFolder:
+          type: string
+          maxLength: 4096
+        showAnimeLibraryFolder:
+          type: string
+          maxLength: 4096
+        animePickRules:
+          type: string
+          maxLength: 255
+        showAnimePickRules:
+          type: string
+          maxLength: 255
+        animeFourK:
+          type: string
+          enum: ["", "on", "off"]
+        showAnimeFourK:
+          type: string
+          enum: ["", "on", "off"]
+        animeFourKLibraryFolder:
+          type: string
+          maxLength: 4096
+        showAnimeFourKLibraryFolder:
+          type: string
+          maxLength: 4096
+        animeFourKPickRules:
+          type: string
+          maxLength: 255
+        showAnimeFourKPickRules:
+          type: string
+          maxLength: 255
+        plexWatchlists:
+          type: boolean
+        plexWatchlistsEveryone:
+          type: boolean
+        plexWatchlistAdd:
+          type: boolean
+        mediaFavourites:
+          type: boolean
+        plexFriends:
+          type: boolean
+        ownerAutoApprove:
+          type: boolean
+        ownerAutoApproveShows:
+          type: boolean
+        pickMany:
+          type: boolean
+        streamingRegion:
+          type: string
+          maxLength: 16
+        skipOnServices:
+          type: boolean
+  operations:
+    read:
+      steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
+        - name: get
+          method: GET
+          path: /settings/{id}
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+      observe: >-
+        steps.get.body.transformMapEntry(k, v, !(k in [
+            "movies_per_week", "shows_per_week", "music_per_week", "library_folder_id", "pick_rules_id",
+            "search_on_approve", "show_library_folder_id", "show_pick_rules_id", "music_library_folder_id",
+            "music_pick_rules_id", "four_k_library_folder_id", "four_k_pick_rules_id",
+            "show_four_k_library_folder_id", "show_four_k_pick_rules_id", "anime_library_folder_id",
+            "show_anime_library_folder_id", "anime_pick_rules_id", "show_anime_pick_rules_id", "anime_four_k",
+            "show_anime_four_k", "anime_four_k_library_folder_id", "show_anime_four_k_library_folder_id",
+            "anime_four_k_pick_rules_id", "show_anime_four_k_pick_rules_id", "plex_watchlists",
+            "plex_watchlists_everyone", "plex_watchlist_add", "media_favourites", "plex_friends",
+            "owner_auto_approve", "owner_auto_approve_shows", "pick_many", "streaming_region", "skip_on_services"
+          ]) ? {} : {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k.endsWith("library_folder_id") ? (v == 0 ? dyn("") : steps.folders.body.library_folders.filter(o, o.id == v)[0].path)
+              : k.endsWith("pick_rules_id") ? (v == 0 ? dyn("") : steps.rules.body.pick_rules.filter(o, o.id == v)[0].name) : v})
+    # These settings exist once and always: the first sync takes them over and applies the spec.
+    create:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/asks
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+        # The settings that the spec does not hold are sent back, and each path or name is sent as its number.
+        - method: PUT
+          path: /settings/asks
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, !(f in spec) ? {} : {k: k.endsWith("library_folder_id") ? (spec[f] == "" ? dyn(0) : steps.folders.body.library_folders.filter(o, o.path == spec[f])[0].id)
+              : k.endsWith("pick_rules_id") ? (spec[f] == "" ? dyn(0) : steps.rules.body.pick_rules.filter(o, o.name == spec[f])[0].id) : spec[f]}))
+      id: '"asks"'
+    update:
+      steps:
+        - name: current
+          method: GET
+          path: /settings/asks
+        - name: folders
+          method: GET
+          path: /library-folders
+        - name: rules
+          method: GET
+          path: /pick-rules
+        - method: PUT
+          path: /settings/asks
+          body: >-
+            merge(steps.current.body, steps.current.body.transformMapEntry(k, v, {(k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_")[0] + (k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_").slice(1, size((k.endsWith("_id") ? k.substring(0, size(k) - 3) : k).split("_"))).map(p, p.substring(0, 1).upperAscii() + p.substring(1)).join(""): k})
+              .transformMapEntry(f, k, !(f in spec) ? {} : {k: k.endsWith("library_folder_id") ? (spec[f] == "" ? dyn(0) : steps.folders.body.library_folders.filter(o, o.path == spec[f])[0].id)
+              : k.endsWith("pick_rules_id") ? (spec[f] == "" ? dyn(0) : steps.rules.body.pick_rules.filter(o, o.name == spec[f])[0].id) : spec[f]}))
+    delete:
+      steps:
+        # The API has no call that resets these settings, so they stay as they are.
+        - method: GET
+          path: /settings/asks
+  discovery:
+    steps:
+      - name: get
+        method: GET
+        path: /settings/asks
+    items: '[{"settings": "asks"}]'
+    id: '"asks"'
+    forProvider: observed
+    name: '"asks"'

@@ -1028,6 +1028,263 @@ metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: holyarrs
+    kbridge.io/resource: ask-config
+  name: askconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: AskConfig
+    listKind: AskConfigList
+    plural: askconfigs
+    singular: askconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  animeFourK:
+                    enum:
+                    - ""
+                    - "on"
+                    - "off"
+                    type: string
+                  animeFourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  animeFourKPickRules:
+                    maxLength: 255
+                    type: string
+                  animeLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  animePickRules:
+                    maxLength: 255
+                    type: string
+                  fourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  fourKPickRules:
+                    maxLength: 255
+                    type: string
+                  libraryFolder:
+                    maxLength: 4096
+                    type: string
+                  mediaFavourites:
+                    type: boolean
+                  moviesPerWeek:
+                    minimum: 0
+                    type: integer
+                  musicLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  musicPerWeek:
+                    minimum: 0
+                    type: integer
+                  musicPickRules:
+                    maxLength: 255
+                    type: string
+                  ownerAutoApprove:
+                    type: boolean
+                  ownerAutoApproveShows:
+                    type: boolean
+                  pickMany:
+                    type: boolean
+                  pickRules:
+                    maxLength: 255
+                    type: string
+                  plexFriends:
+                    type: boolean
+                  plexWatchlistAdd:
+                    type: boolean
+                  plexWatchlists:
+                    type: boolean
+                  plexWatchlistsEveryone:
+                    type: boolean
+                  searchOnApprove:
+                    type: boolean
+                  showAnimeFourK:
+                    enum:
+                    - ""
+                    - "on"
+                    - "off"
+                    type: string
+                  showAnimeFourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showAnimeFourKPickRules:
+                    maxLength: 255
+                    type: string
+                  showAnimeLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showAnimePickRules:
+                    maxLength: 255
+                    type: string
+                  showFourKLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showFourKPickRules:
+                    maxLength: 255
+                    type: string
+                  showLibraryFolder:
+                    maxLength: 4096
+                    type: string
+                  showPickRules:
+                    maxLength: 255
+                    type: string
+                  showsPerWeek:
+                    minimum: 0
+                    type: integer
+                  skipOnServices:
+                    type: boolean
+                  streamingRegion:
+                    maxLength: 16
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: backup-config
+  name: backupconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: BackupConfig
+    listKind: BackupConfigList
+    plural: backupconfigs
+    singular: backupconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  preset:
+                    enum:
+                    - balanced
+                    - light
+                    - careful
+                    - "off"
+                    type: string
+                required:
+                - preset
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
     kbridge.io/resource: default-track-config
   name: defaulttrackconfigs.config.holyarrs.kbridge.io
 spec:
@@ -1615,6 +1872,172 @@ metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: holyarrs
+    kbridge.io/resource: import-folder-config
+  name: importfolderconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: ImportFolderConfig
+    listKind: ImportFolderConfigList
+    plural: importfolderconfigs
+    singular: importfolderconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  extraFolders:
+                    items:
+                      maxLength: 4096
+                      minLength: 2
+                      pattern: ^/
+                      type: string
+                    maxItems: 32
+                    type: array
+                required:
+                - extraFolders
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: ip-check-config
+  name: ipcheckconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: IPCheckConfig
+    listKind: IPCheckConfigList
+    plural: ipcheckconfigs
+    singular: ipcheckconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  setting:
+                    enum:
+                    - show
+                    - warn
+                    - "off"
+                    type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
     kbridge.io/resource: library-folder
   name: libraryfolders.library.holyarrs.kbridge.io
 spec:
@@ -1664,6 +2087,9 @@ spec:
                 type: string
               forProvider:
                 properties:
+                  defaultPickRules:
+                    maxLength: 255
+                    type: string
                   kind:
                     enum:
                     - movie
@@ -2524,6 +2950,95 @@ spec:
                     - released
                     type: string
                 type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: schedule
+  name: schedules.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Schedule
+    listKind: ScheduleList
+    plural: schedules
+    singular: schedule
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  enabled:
+                    type: boolean
+                  everySeconds:
+                    minimum: 60
+                    type: integer
+                  kind:
+                    pattern: ^[a-z][a-z0-9_]{0,63}$
+                    type: string
+                required:
+                - kind
+                type: object
+                x-kubernetes-validations:
+                - message: kind is immutable
+                  rule: has(oldSelf.kind) == has(self.kind) && (!has(self.kind) ||
+                    self.kind == oldSelf.kind)
               providerConfigRef:
                 description: Name of the ProviderConfig that holds the credentials.
                 minLength: 1
@@ -3421,6 +3936,123 @@ spec:
                     - dark
                     - system
                     type: string
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: holyarrs
+    kbridge.io/resource: title-default-config
+  name: titledefaultconfigs.config.holyarrs.kbridge.io
+spec:
+  group: config.holyarrs.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: TitleDefaultConfig
+    listKind: TitleDefaultConfigList
+    plural: titledefaultconfigs
+    singular: titledefaultconfig
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  movie:
+                    properties:
+                      fourK:
+                        type: boolean
+                      fourKLibraryFolder:
+                        maxLength: 4096
+                        type: string
+                      fourKPickRules:
+                        maxLength: 255
+                        type: string
+                      keepUpToDate:
+                        type: boolean
+                      libraryFolder:
+                        maxLength: 4096
+                        type: string
+                      pickRules:
+                        maxLength: 255
+                        type: string
+                      searchOnAdd:
+                        type: boolean
+                    type: object
+                  show:
+                    properties:
+                      fourK:
+                        type: boolean
+                      fourKLibraryFolder:
+                        maxLength: 4096
+                        type: string
+                      fourKPickRules:
+                        maxLength: 255
+                        type: string
+                      keepUpToDate:
+                        type: boolean
+                      libraryFolder:
+                        maxLength: 4096
+                        type: string
+                      pickRules:
+                        maxLength: 255
+                        type: string
+                      searchOnAdd:
+                        type: boolean
+                    type: object
                 type: object
               providerConfigRef:
                 description: Name of the ProviderConfig that holds the credentials.
@@ -11933,20 +12565,26 @@ rules:
   - config.holyarrs.kbridge.io
   resources:
   - alertconfigs
+  - askconfigs
+  - backupconfigs
   - defaulttrackconfigs
   - downloaderconfigs
   - fileconfigs
   - healthconfigs
+  - importfolderconfigs
+  - ipcheckconfigs
   - musicconfigs
   - namingconfigs
   - plexartworkconfigs
   - plexlabelconfigs
   - releasegateconfigs
+  - schedules
   - searchconfigs
   - showconfigs
   - sidefileconfigs
   - subtitleconfigs
   - themeconfigs
+  - titledefaultconfigs
   - trailerconfigs
   - uiconfigs
   - watchhistoryconfigs
@@ -11960,20 +12598,26 @@ rules:
   - config.holyarrs.kbridge.io
   resources:
   - alertconfigs/status
+  - askconfigs/status
+  - backupconfigs/status
   - defaulttrackconfigs/status
   - downloaderconfigs/status
   - fileconfigs/status
   - healthconfigs/status
+  - importfolderconfigs/status
+  - ipcheckconfigs/status
   - musicconfigs/status
   - namingconfigs/status
   - plexartworkconfigs/status
   - plexlabelconfigs/status
   - releasegateconfigs/status
+  - schedules/status
   - searchconfigs/status
   - showconfigs/status
   - sidefileconfigs/status
   - subtitleconfigs/status
   - themeconfigs/status
+  - titledefaultconfigs/status
   - trailerconfigs/status
   - uiconfigs/status
   - watchhistoryconfigs/status
@@ -11985,20 +12629,26 @@ rules:
   - config.holyarrs.kbridge.io
   resources:
   - alertconfigs/finalizers
+  - askconfigs/finalizers
+  - backupconfigs/finalizers
   - defaulttrackconfigs/finalizers
   - downloaderconfigs/finalizers
   - fileconfigs/finalizers
   - healthconfigs/finalizers
+  - importfolderconfigs/finalizers
+  - ipcheckconfigs/finalizers
   - musicconfigs/finalizers
   - namingconfigs/finalizers
   - plexartworkconfigs/finalizers
   - plexlabelconfigs/finalizers
   - releasegateconfigs/finalizers
+  - schedules/finalizers
   - searchconfigs/finalizers
   - showconfigs/finalizers
   - sidefileconfigs/finalizers
   - subtitleconfigs/finalizers
   - themeconfigs/finalizers
+  - titledefaultconfigs/finalizers
   - trailerconfigs/finalizers
   - uiconfigs/finalizers
   - watchhistoryconfigs/finalizers
@@ -12008,20 +12658,26 @@ rules:
   - config.holyarrs.kbridge.io
   resources:
   - alertconfigs
+  - askconfigs
+  - backupconfigs
   - defaulttrackconfigs
   - downloaderconfigs
   - fileconfigs
   - healthconfigs
+  - importfolderconfigs
+  - ipcheckconfigs
   - musicconfigs
   - namingconfigs
   - plexartworkconfigs
   - plexlabelconfigs
   - releasegateconfigs
+  - schedules
   - searchconfigs
   - showconfigs
   - sidefileconfigs
   - subtitleconfigs
   - themeconfigs
+  - titledefaultconfigs
   - trailerconfigs
   - uiconfigs
   - watchhistoryconfigs
@@ -12881,11 +13537,15 @@ rules:
   - storesecrets.secretsstore.cloudflare.kbridge.io
   - alerts.integration.holyarrs.kbridge.io
   - alertconfigs.config.holyarrs.kbridge.io
+  - askconfigs.config.holyarrs.kbridge.io
+  - backupconfigs.config.holyarrs.kbridge.io
   - defaulttrackconfigs.config.holyarrs.kbridge.io
   - downloaders.integration.holyarrs.kbridge.io
   - downloaderconfigs.config.holyarrs.kbridge.io
   - fileconfigs.config.holyarrs.kbridge.io
   - healthconfigs.config.holyarrs.kbridge.io
+  - importfolderconfigs.config.holyarrs.kbridge.io
+  - ipcheckconfigs.config.holyarrs.kbridge.io
   - libraryfolders.library.holyarrs.kbridge.io
   - mediaservers.integration.holyarrs.kbridge.io
   - musicconfigs.config.holyarrs.kbridge.io
@@ -12894,6 +13554,7 @@ rules:
   - plexartworkconfigs.config.holyarrs.kbridge.io
   - plexlabelconfigs.config.holyarrs.kbridge.io
   - releasegateconfigs.config.holyarrs.kbridge.io
+  - schedules.config.holyarrs.kbridge.io
   - searchconfigs.config.holyarrs.kbridge.io
   - showconfigs.config.holyarrs.kbridge.io
   - sidefileconfigs.config.holyarrs.kbridge.io
@@ -12901,6 +13562,7 @@ rules:
   - subtitleconfigs.config.holyarrs.kbridge.io
   - subtitlesites.integration.holyarrs.kbridge.io
   - themeconfigs.config.holyarrs.kbridge.io
+  - titledefaultconfigs.config.holyarrs.kbridge.io
   - trailerconfigs.config.holyarrs.kbridge.io
   - uiconfigs.config.holyarrs.kbridge.io
   - watchhistoryconfigs.config.holyarrs.kbridge.io

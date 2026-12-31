@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"movies": true, "shows": false, "quality": 1080, "language": ""}}
       want: {id: trailers}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"movies": true, "shows": false}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/trailers, body: {"movies": true, "shows": false, "quality": 1080, "language": ""}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/trailers}
+          respond: {status: 200, body: *applied}
+      want: {id: trailers}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: trailers

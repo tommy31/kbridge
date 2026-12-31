@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"example": "Dune - Part Two (2024) 1080p BluRay.mkv", "example_folder": "Dune - Part Two (2024)", "naming": {"absolute_digits": 3, "adopt_scan_limit": 5000, "air_date_style": "dash", "album_folder_pattern": "{album} ({year})", "anime_pattern": "{title} - {episode} - {absolute} - {episode_title} {quality}", "artist_folder_pattern": "{artist}", "colon": "smart", "daily_pattern": "{title} - {air_date} - {episode_title} {quality}", "disc_folder_pattern": "Disc {disc}", "disc_folders": false, "episode_pattern": "{title} - {episode} - {episode_title} {quality}", "file_pattern": "{title} ({year}) [{quality}]", "folder_pattern": "{title} ({year})", "group_by_genre": false, "group_by_letter": false, "illegal": "replace", "letter_keep_articles": false, "multi_disc_track_pattern": "{disc}-{track} - {track_title}", "multi_episode_style": "range", "music_adopt_scan_limit": 50, "music_colon": "smart", "music_illegal": "replace", "music_read_tags": true, "music_rename_on_import": true, "rename_on_import": true, "season_folder_pattern": "Season {season}", "season_folders": false, "show_colon": "smart", "show_folder_pattern": "{title} ({year})", "show_group_by_letter": false, "show_illegal": "replace", "show_rename_on_import": true, "specials_folder": "Specials", "title_language": "", "track_pattern": "{track} - {track_title}"}, "words": {"title": "the title"}}}
       want: {id: naming}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"filePattern": "{title} ({year}) [{quality}]", "seasonFolders": false, "colon": "smart"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/naming, body: {"file_pattern": "{title} ({year}) [{quality}]", "season_folders": false, "colon": "smart"}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/naming}
+          respond: {status: 200, body: *applied}
+      want: {id: naming}
+
     - name: read gives the settings under their camel case names, without the examples
       operation: read
       id: naming

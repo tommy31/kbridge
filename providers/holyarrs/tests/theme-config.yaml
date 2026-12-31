@@ -16,6 +16,18 @@ spec:
           respond: {status: 200, body: &applied {"id": "holyarrs", "mode": "system", "accent": "", "colour_blind": true}}
       want: {id: theme}
 
+    - name: sync of a new resource takes the settings over
+      operation: sync
+      spec: {"colourBlind": true, "id": "holyarrs"}
+      calls:
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *current}
+        - expect: {method: PUT, path: /api/v1/settings/theme, body: {"id": "holyarrs", "mode": "system", "accent": "", "colour_blind": true}}
+          respond: {status: 200, body: *applied}
+        - expect: {method: GET, path: /api/v1/settings/theme}
+          respond: {status: 200, body: *applied}
+      want: {id: theme}
+
     - name: read gives the managed settings under their camel case names
       operation: read
       id: theme

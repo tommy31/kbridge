@@ -41,9 +41,10 @@ spec:
   operations:
     read:
       steps:
+        # The identifier is the name of the block. A new resource has none yet, so kbridge creates it, which takes the settings over.
         - name: get
           method: GET
-          path: /settings/files
+          path: /settings/{id}
       observe: >-
         steps.get.body.transformMapEntry(k, v, !(k in [
             "holding_days", "delete_at_once", "min_free_mb", "skip_free_space_check", "unkeep_deleted_movies",

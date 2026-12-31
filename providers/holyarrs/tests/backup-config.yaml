@@ -1,0 +1,71 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: backup-config
+spec:
+  resource: holyarrs/backup-config
+  endpoint: https://holyarrs.example.internal/api/v1
+  cases:
+    - name: sync of a new resource takes the setting over without a read
+      operation: sync
+      spec: {preset: careful}
+      calls:
+        - expect: {method: PUT, path: /api/v1/backups/settings, body: {preset: careful}}
+          respond: {status: 200, body: {preset: careful}}
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 200, body: &careful {"backups": [{"name": "holyarrs-2026-12-31T11-37-58.862Z.zip", "size": 63403}], "key_kit": {"needed": true, "fingerprint": "f142ff7f", "level": "recommend"}, "key_note": "The master key (holyarrs.key, or the file named by HOLYARRS_MASTER_KEY_FILE) is not in this backup. Keep a copy of it somewhere safe: without it the passwords and keys stored in this backup cannot be read.", "preset": "careful", "restore_waiting": false}}
+      want: {id: backups}
+
+    - name: read gives the setting without the list of backups
+      operation: read
+      id: backups
+      spec: {preset: careful}
+      calls:
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 200, body: &balanced {"backups": [{"name": "holyarrs-2026-12-31T11-37-58.862Z.zip", "size": 63403}], "key_kit": {"needed": true, "fingerprint": "f142ff7f", "level": "recommend"}, "key_note": "The master key (holyarrs.key, or the file named by HOLYARRS_MASTER_KEY_FILE) is not in this backup. Keep a copy of it somewhere safe: without it the passwords and keys stored in this backup cannot be read.", "preset": "balanced", "restore_waiting": false}}
+      want:
+        observed: {preset: balanced}
+
+    - name: sync changes the preset
+      operation: sync
+      id: backups
+      spec: {preset: careful}
+      calls:
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 200, body: *balanced}
+        - expect: {method: PUT, path: /api/v1/backups/settings, body: {preset: careful}}
+          respond: {status: 200, body: {preset: careful}}
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 200, body: *careful}
+      want: {changed: [preset]}
+
+    - name: delete leaves the setting as it is
+      operation: delete
+      id: backups
+      spec: {preset: careful}
+      calls:
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 200, body: *careful}
+      want: {}
+
+    - name: a refused key reports the sentence of the API
+      operation: read
+      id: backups
+      spec: {preset: careful}
+      calls:
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 401, body: {error: sign in first}}
+      want: {error: sign in first}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 200, body: *balanced}
+        - expect: {method: GET, path: /api/v1/backups}
+          respond: {status: 200, body: *balanced}
+      want:
+        discovered:
+          - id: backups
+            name: backups
+            forProvider: {preset: balanced}
