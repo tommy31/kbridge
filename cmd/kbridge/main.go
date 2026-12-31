@@ -30,6 +30,7 @@ import (
 	"kbridge/internal/api"
 	"kbridge/internal/controller"
 	"kbridge/internal/descriptor"
+	"kbridge/internal/discovery"
 	"kbridge/internal/gen"
 	"kbridge/internal/outbound"
 	"kbridge/internal/providertest"
@@ -300,28 +301,27 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Namespace: o.namespace, Workers: o.workers, CredentialsTTL: credentialsTTL,
 		Transport: outbound.DefaultTransport(), InsecureTransport: outbound.InsecureTransport(),
 	}
-	if discoverable(set) {
-		opts.Discovery, err = ownWorkload(ctx, reader, o.namespace, os.Getenv("POD_NAME"), o.selection)
+	workloads := discovery.WorkloadSetup{Namespace: o.namespace}
+	if discovery.Enabled(set) {
+		workloads.Options, err = ownWorkload(ctx, reader, o.namespace, os.Getenv("POD_NAME"), o.selection)
 		if err != nil {
 			// The controllers still run, as outside a cluster; a ProviderConfig that sets spec.discovery reports the error in its status.
 			logger.WarnContext(ctx, "discovery workloads unavailable", "error", err.Error())
-			opts.Discovery, opts.DiscoveryUnavailable = nil, err
+			workloads.Options, workloads.Unavailable = nil, err
 		}
 	}
 	if err := controller.Setup(mgr, set, opts); err != nil {
+		return err
+	}
+	if err := discovery.SetupWorkloads(mgr, set, workloads); err != nil {
 		return err
 	}
 	logger.InfoContext(ctx, "starting controllers", "resources", len(set.Resources), "namespace", o.namespace)
 	return mgr.Start(ctx)
 }
 
-// discoverable reports whether an enabled resource describes a discovery.
-func discoverable(set *descriptor.Set) bool {
-	return slices.ContainsFunc(set.Resources, func(r *descriptor.Resource) bool { return r.Spec.Discovery != nil })
-}
-
 // ownWorkload copies the image, identity and security settings of the controller pod for the discovery workloads.
-func ownWorkload(ctx context.Context, reader client.Reader, namespace, podName string, selection []string) (*controller.WorkloadOptions, error) {
+func ownWorkload(ctx context.Context, reader client.Reader, namespace, podName string, selection []string) (*discovery.WorkloadOptions, error) {
 	if podName == "" {
 		return nil, errors.New("POD_NAME is not set; the deployment passes it from metadata.name")
 	}
@@ -337,7 +337,7 @@ func ownWorkload(ctx context.Context, reader client.Reader, namespace, podName s
 		c = pod.Spec.Containers[i]
 	}
 	volumes, mounts := mountedVolumes(pod.Spec.Volumes, c.VolumeMounts)
-	return &controller.WorkloadOptions{
+	return &discovery.WorkloadOptions{
 		Image: c.Image, ImagePullPolicy: c.ImagePullPolicy, ImagePullSecrets: pod.Spec.ImagePullSecrets,
 		ServiceAccount: pod.Spec.ServiceAccountName, PodSecurityContext: pod.Spec.SecurityContext,
 		SecurityContext: c.SecurityContext, Args: selection,
@@ -370,7 +370,7 @@ func mountedVolumes(volumes []corev1.Volume, mounts []corev1.VolumeMount) ([]cor
 
 // discoverOptions holds the flags of the discover command.
 type discoverOptions struct {
-	controller.DiscoverOptions
+	discovery.DiscoverOptions
 	kubeconfig string
 	watch      bool
 	level      slog.Level
@@ -428,7 +428,7 @@ func discover(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return fmt.Errorf("create client: %w", err)
 	}
 	o.Transport, o.InsecureTransport = outbound.DefaultTransport(), outbound.InsecureTransport()
-	d, err := controller.NewDiscoverer(c, set, o.DiscoverOptions)
+	d, err := discovery.NewDiscoverer(c, set, o.DiscoverOptions)
 	if err != nil {
 		return err
 	}
@@ -456,7 +456,7 @@ func discover(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 }
 
 // report prints the resources of a dry pass, or logs what an applied pass did; a pass with failures returns an error.
-func report(ctx context.Context, logger *slog.Logger, stdout io.Writer, o discoverOptions, res controller.DiscoveryResult) error {
+func report(ctx context.Context, logger *slog.Logger, stdout io.Writer, o discoverOptions, res discovery.Result) error {
 	for _, err := range res.Errors {
 		logger.ErrorContext(ctx, "external object not taken over", "error", err.Error())
 	}

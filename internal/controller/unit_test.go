@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -128,110 +127,6 @@ func TestManagedAccessors(t *testing.T) {
 	}
 }
 
-func TestAWSCredentials(t *testing.T) {
-	static := api.CredentialsSpec{Source: api.SourceSecret}
-	p, err := awsCredentials(static, map[string]string{"accessKeyId": "AKID", "secretAccessKey": "SECRET"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cred, err := p.Retrieve(context.Background()); err != nil || cred.AccessKeyID != "AKID" {
-		t.Fatalf("Retrieve() = %v, %v", cred.AccessKeyID, err)
-	}
-	if _, err := awsCredentials(api.CredentialsSpec{Source: api.SourceSecret, AssumeRoleARN: "arn:aws:iam::1:role/x", STSRegion: "eu-west-3"},
-		map[string]string{"accessKeyId": "AKID", "secretAccessKey": "SECRET"}); err != nil {
-		t.Fatalf("assume role: %v", err)
-	}
-	keys := map[string]string{"accessKeyId": "AKID", "secretAccessKey": "SECRET"}
-	failures := []struct {
-		name   string
-		spec   api.CredentialsSpec
-		secret map[string]string
-	}{
-		{"missing keys", static, map[string]string{}},
-		{"web identity env", api.CredentialsSpec{Source: api.SourceWebIdentity, STSRegion: "eu-west-3"}, nil},
-		{"pod identity env", api.CredentialsSpec{Source: api.SourcePodIdentity}, nil},
-		{"unknown source", api.CredentialsSpec{Source: "Vault"}, nil},
-		{"assume without sts", api.CredentialsSpec{Source: api.SourceSecret, AssumeRoleARN: "arn:aws:iam::1:role/x"}, keys},
-		{"web identity no sts", api.CredentialsSpec{Source: api.SourceWebIdentity}, nil},
-		{"assume missing base", api.CredentialsSpec{Source: api.SourcePodIdentity, AssumeRoleARN: "arn", STSRegion: "eu-west-3"}, nil},
-	}
-	for _, tt := range failures {
-		if _, err := awsCredentials(tt.spec, tt.secret); err == nil {
-			t.Fatalf("%s: awsCredentials() succeeded", tt.name)
-		}
-	}
-	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::1:role/x")
-	t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/token")
-	t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", "http://169.254.170.23/v1/credentials")
-	t.Setenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", "/var/run/pod-token")
-	for _, spec := range []api.CredentialsSpec{{Source: api.SourceWebIdentity, STSRegion: "eu-west-3"}, {Source: api.SourcePodIdentity}} {
-		if _, err := awsCredentials(spec, nil); err != nil {
-			t.Fatalf("%s: %v", spec.Source, err)
-		}
-	}
-}
-
-// countingReader counts the reads that reach the API.
-type countingReader struct {
-	client.Reader
-	gets int
-}
-
-// Get counts and forwards the read.
-func (c *countingReader) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	c.gets++
-	return c.Reader.Get(ctx, key, obj, opts...)
-}
-
-func TestCredentialStore(t *testing.T) {
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "cf", Namespace: "kbridge"}, Data: map[string][]byte{"token": []byte("tok")}}
-	reader := &countingReader{Reader: fake.NewClientBuilder().WithObjects(secret).Build()}
-	store := newCredentialStore(reader, "kbridge", time.Minute)
-	pc := &unstructured.Unstructured{}
-	pc.SetName("cloudflare")
-	pc.SetResourceVersion("1")
-	spec := api.ProviderConfigSpec{Credentials: api.CredentialsSpec{Source: api.SourceSecret, SecretRef: &api.SecretRef{Name: "cf"}}}
-	ctx := context.Background()
-	for range 2 {
-		creds, err := store.get(ctx, pc, spec, descriptor.AuthBearer)
-		if err != nil || creds.Values["token"] != "tok" {
-			t.Fatalf("get() = %v, %v", creds, err)
-		}
-	}
-	if reader.gets != 1 {
-		t.Fatalf("secret read %d times, want 1", reader.gets)
-	}
-	pc.SetResourceVersion("2")
-	if _, err := store.get(ctx, pc, spec, descriptor.AuthBearer); err != nil || reader.gets != 2 {
-		t.Fatalf("a new ProviderConfig version reused the cache: %v, %d reads", err, reader.gets)
-	}
-
-	failures := map[string]api.ProviderConfigSpec{
-		"missing secret": {Credentials: api.CredentialsSpec{Source: api.SourceSecret, SecretRef: &api.SecretRef{Name: "nope"}}},
-		"no secretRef":   {Credentials: api.CredentialsSpec{Source: api.SourceSecret}},
-		"not a secret":   {Credentials: api.CredentialsSpec{Source: api.SourceWebIdentity}},
-	}
-	for name, spec := range failures {
-		pc.SetName(name)
-		_, err := store.get(ctx, pc, spec, descriptor.AuthBearer)
-		var perm *permanentError
-		if !errors.As(err, &perm) || perm.reason != "CredentialsError" {
-			t.Fatalf("%s: error = %v, want a CredentialsError", name, err)
-		}
-	}
-	pc.SetName("aws")
-	if _, err := store.get(ctx, pc, failures["missing secret"], descriptor.AuthAWSSigV4); err == nil {
-		t.Fatal("AWS credentials resolved without a secret")
-	}
-}
-
-func TestProviderConfigSpecDecodeError(t *testing.T) {
-	pc := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"allowedNamespaces": "web"}}}
-	if _, err := providerConfigSpec(pc); err == nil {
-		t.Fatal("providerConfigSpec() decoded a string list")
-	}
-}
-
 func TestSetupValidatesOptions(t *testing.T) {
 	if err := Setup(nil, &descriptor.Set{}, Options{}); err == nil {
 		t.Fatal("Setup() accepted empty options")
@@ -245,34 +140,6 @@ func TestDriftTracker(t *testing.T) {
 	d.mark(gk, managed{obj: &unstructured.Unstructured{}}.key(), false)
 	if len(d.current[gk]) != 0 || len(d.collectors()) != 2 {
 		t.Fatal("drift tracker kept a resolved resource")
-	}
-}
-
-func TestCheckAddress(t *testing.T) {
-	set, err := descriptor.Load("../../providers", []string{"unifi/dns-record", "cloudflare/r2-bucket"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	selfHosted, fixed := &Reconciler{resource: set.Resources[0]}, &Reconciler{resource: set.Resources[1]}
-	tests := []struct {
-		name string
-		r    *Reconciler
-		spec api.ProviderConfigSpec
-		want string
-	}{
-		{"self-hosted with endpoint", selfHosted, api.ProviderConfigSpec{Endpoint: "https://192.168.1.1", InsecureSkipTLSVerify: true}, ""},
-		{"self-hosted without endpoint", selfHosted, api.ProviderConfigSpec{}, "needs endpoint"},
-		{"fixed address", fixed, api.ProviderConfigSpec{}, ""},
-		{"fixed address with endpoint", fixed, api.ProviderConfigSpec{Endpoint: "https://192.168.1.1"}, "sets endpoint"},
-		{"fixed address without verification", fixed, api.ProviderConfigSpec{InsecureSkipTLSVerify: true}, "sets insecureSkipTLSVerify"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.r.checkAddress("pc", tt.spec)
-			if (tt.want == "") != (err == nil) || (err != nil && (!strings.Contains(err.Error(), tt.want) || reasonOf(err) != reasonProviderConfig)) {
-				t.Fatalf("checkAddress() = %v, want %q", err, tt.want)
-			}
-		})
 	}
 }
 

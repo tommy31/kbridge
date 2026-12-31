@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
+	"kbridge/internal/managedobj"
 )
 
 // kbridge writes these condition types on managed resources.
@@ -93,14 +93,7 @@ func (m managed) setStatus(s status) error {
 
 // forProvider returns the desired fields of the external object.
 func (m managed) forProvider() (map[string]any, error) {
-	v, found, err := unstructured.NestedMap(m.obj.Object, "spec", "forProvider")
-	if err != nil {
-		return nil, fmt.Errorf("spec.forProvider: %w", err)
-	}
-	if !found {
-		return nil, errors.New("spec.forProvider is missing")
-	}
-	return v, nil
+	return managedobj.ForProvider(m.obj)
 }
 
 // specString returns a string field of spec, or "" when it is unset.
@@ -111,7 +104,7 @@ func (m managed) specString(field string) string {
 
 // providerConfigRef names the ProviderConfig of the resource.
 func (m managed) providerConfigRef() string {
-	return m.specString("providerConfigRef")
+	return managedobj.ProviderConfigRef(m.obj)
 }
 
 // driftPolicy returns the policy set on the resource, or the descriptor one.
@@ -132,13 +125,12 @@ func (m managed) deletionPolicy() string {
 
 // externalName returns the recorded identifier of the external object.
 func (m managed) externalName() string {
-	return m.obj.GetAnnotations()[api.AnnotationExternalName]
+	return managedobj.ExternalName(m.obj)
 }
 
 // createPending reports whether a create call started without its result being recorded.
 func (m managed) createPending() bool {
-	_, ok := m.obj.GetAnnotations()[api.AnnotationCreatePending]
-	return ok
+	return managedobj.CreatePending(m.obj)
 }
 
 // adoptFields returns the forProvider fields of the adopt annotation; asked is false without the annotation.
@@ -159,14 +151,5 @@ func (m managed) key() types.NamespacedName {
 
 // vars builds the expression variables of the resource.
 func (m managed) vars(spec map[string]any, config map[string]string) descriptor.Vars {
-	o := m.obj
-	return descriptor.Vars{
-		Spec:   spec,
-		Config: config,
-		ID:     m.externalName(),
-		Meta: map[string]any{
-			"name": o.GetName(), "namespace": o.GetNamespace(), "uid": string(o.GetUID()),
-			"generation": o.GetGeneration(), "labels": o.GetLabels(), "annotations": o.GetAnnotations(),
-		},
-	}
+	return managedobj.Vars(m.obj, spec, config)
 }

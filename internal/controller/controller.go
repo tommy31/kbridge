@@ -27,6 +27,7 @@ import (
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
 	"kbridge/internal/outbound"
+	"kbridge/internal/providerconfig"
 )
 
 // Options configures the controllers.
@@ -41,10 +42,6 @@ type Options struct {
 	InsecureTransport http.RoundTripper
 	// CredentialsTTL bounds how long resolved credentials are reused.
 	CredentialsTTL time.Duration
-	// Discovery describes the discovery Job or Deployment that a ProviderConfig asks for.
-	Discovery *WorkloadOptions
-	// DiscoveryUnavailable tells why Discovery is nil; a ProviderConfig that sets spec.discovery then reports it.
-	DiscoveryUnavailable error
 }
 
 // relevantChange ignores the status writes of kbridge, which would otherwise cause a new reconcile after each one.
@@ -69,11 +66,11 @@ func Setup(mgr ctrl.Manager, set *descriptor.Set, opts Options) error {
 			return fmt.Errorf("register metrics: %w", err)
 		}
 	}
-	creds := newCredentialStore(mgr.GetAPIReader(), opts.Namespace, opts.CredentialsTTL)
+	resolver := providerconfig.NewResolver(mgr.GetClient(), mgr.GetAPIReader(), opts.Namespace, opts.CredentialsTTL)
 	for _, res := range set.Resources {
 		c := res.Spec.CRD
 		r := &Reconciler{
-			client: mgr.GetClient(), reader: mgr.GetAPIReader(), resource: res, engine: eng, creds: creds, drift: drift,
+			client: mgr.GetClient(), reader: mgr.GetAPIReader(), resource: res, engine: eng, providers: resolver, drift: drift,
 			gvk:    schema.GroupVersionKind{Group: c.Group, Version: c.Version, Kind: c.Kind},
 			events: mgr.GetEventRecorder("kbridge"),
 		}
@@ -87,11 +84,6 @@ func Setup(mgr ctrl.Manager, set *descriptor.Set, opts Options) error {
 			Complete(r)
 		if err != nil {
 			return fmt.Errorf("controller %s: %w", res.Key(), err)
-		}
-	}
-	if slices.ContainsFunc(set.Resources, func(r *descriptor.Resource) bool { return r.Spec.Discovery != nil }) {
-		if err := setupWorkloads(mgr, opts.Namespace, opts.Discovery, opts.DiscoveryUnavailable); err != nil {
-			return fmt.Errorf("discovery workloads: %w", err)
 		}
 	}
 	return nil

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -24,6 +23,7 @@ import (
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
+	"kbridge/internal/providerconfig"
 )
 
 // eventRecorder is the part of the Kubernetes events API the reconciler uses.
@@ -35,13 +35,13 @@ type eventRecorder interface {
 type Reconciler struct {
 	client client.Client
 	// reader bypasses the cache, whose stale observedGeneration would pass for user intent and revert an external change.
-	reader   client.Reader
-	resource *descriptor.Resource
-	gvk      schema.GroupVersionKind
-	engine   *engine.Engine
-	creds    *credentialStore
-	events   eventRecorder
-	drift    *driftTracker
+	reader    client.Reader
+	resource  *descriptor.Resource
+	gvk       schema.GroupVersionKind
+	engine    *engine.Engine
+	providers *providerconfig.Resolver
+	events    eventRecorder
+	drift     *driftTracker
 }
 
 // permanentError is a failure that retrying soon cannot fix.
@@ -605,67 +605,30 @@ func (r *Reconciler) releasePending(m managed) error {
 
 // prepare resolves the ProviderConfig and its credentials, then builds the expression variables.
 func (r *Reconciler) prepare(ctx context.Context, m managed) (engine.Call, error) {
-	call, spec, err := connect(ctx, r.client, r.creds, r.resource, m.providerConfigRef(), m.obj.GetNamespace())
+	resolved, err := r.providers.Resolve(ctx, r.resource, m.providerConfigRef(), m.obj.GetNamespace())
 	if err != nil {
-		return engine.Call{}, err
+		return engine.Call{}, permanentFrom(err)
 	}
 	desired, err := m.forProvider()
 	if err != nil {
 		return engine.Call{}, err
 	}
-	call.Vars = m.vars(desired, spec.Values)
+	call := resolved.Call
+	call.Vars = m.vars(desired, resolved.Spec.Values)
 	return call, nil
 }
 
-// connect resolves the ProviderConfig name for a resource kind in namespace: the base call carries its address and credentials.
-func connect(ctx context.Context, reader client.Reader, creds *credentialStore, res *descriptor.Resource, name, namespace string) (engine.Call, api.ProviderConfigSpec, error) {
-	pc := &unstructured.Unstructured{}
-	pc.SetGroupVersionKind(api.ProviderConfigGVK)
-	if err := reader.Get(ctx, client.ObjectKey{Name: name}, pc); err != nil {
-		if apierrors.IsNotFound(err) {
-			return engine.Call{}, api.ProviderConfigSpec{}, permanent(reasonProviderConfig, "ProviderConfig %q not found", name)
-		}
-		return engine.Call{}, api.ProviderConfigSpec{}, err
+// permanentFrom gives a ProviderConfig or credentials failure the condition reason of its kind; other errors pass unchanged.
+func permanentFrom(err error) error {
+	var perr *providerconfig.Error
+	if !errors.As(err, &perr) {
+		return err
 	}
-	spec, err := providerConfigSpec(pc)
-	switch {
-	case err != nil:
-		return engine.Call{}, spec, permanent(reasonProviderConfig, "%w", err)
-	case spec.Provider != res.Spec.Provider:
-		return engine.Call{}, spec, permanent(reasonProviderConfig, "ProviderConfig %q is for provider %q, not %q", name, spec.Provider, res.Spec.Provider)
-	case !spec.Allows(namespace):
-		return engine.Call{}, spec, permanent(reasonProviderConfig, "ProviderConfig %q does not allow namespace %q", name, namespace)
+	reason := reasonProviderConfig
+	if perr.Kind == providerconfig.KindCredentials {
+		reason = reasonCredentials
 	}
-	if err := checkAddress(res, name, spec); err != nil {
-		return engine.Call{}, spec, err
-	}
-	values, err := creds.get(ctx, pc, spec, res.Provider().Spec.Auth.Type)
-	if err != nil {
-		return engine.Call{}, spec, err
-	}
-	return engine.Call{
-		Resource: res, Credentials: values, LimiterKey: name,
-		Endpoint: spec.Endpoint, InsecureTLS: spec.InsecureSkipTLSVerify,
-	}, spec, nil
-}
-
-// checkAddress lets only a self-hosted provider take its address, and its trust in a certificate, from the ProviderConfig.
-func (r *Reconciler) checkAddress(name string, spec api.ProviderConfigSpec) error {
-	return checkAddress(r.resource, name, spec)
-}
-
-// checkAddress lets only a self-hosted provider take its address, and its trust in a certificate, from the ProviderConfig.
-func checkAddress(res *descriptor.Resource, name string, spec api.ProviderConfigSpec) error {
-	provider := res.Spec.Provider
-	switch selfHosted := res.Provider().Spec.SelfHosted; {
-	case selfHosted && spec.Endpoint == "":
-		return permanent(reasonProviderConfig, "ProviderConfig %q needs endpoint: provider %q is self-hosted", name, provider)
-	case !selfHosted && spec.Endpoint != "":
-		return permanent(reasonProviderConfig, "ProviderConfig %q sets endpoint, which the descriptor of provider %q fixes", name, provider)
-	case !selfHosted && spec.InsecureSkipTLSVerify:
-		return permanent(reasonProviderConfig, "ProviderConfig %q sets insecureSkipTLSVerify, which only a self-hosted provider accepts", name)
-	}
-	return nil
+	return permanent(reason, "%w", err)
 }
 
 // result makes permanent and non-retryable errors wait for the drift interval, so that they never hot-loop.

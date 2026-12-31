@@ -18,7 +18,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -28,32 +27,30 @@ import (
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/envtest"
 	crmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/yaml"
 
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
-	"kbridge/internal/gen"
+	"kbridge/internal/envtesting"
 )
 
 const (
 	controllerNamespace = "kbridge"
-	testNamespace       = "web"
+	testNamespace       = envtesting.Namespace
 	waitTimeout         = 30 * time.Second
 	testImage           = "registry.example/kbridge:test"
 )
 
 var (
-	suiteClient client.Client
-	cloud       *fakeCloud
-	s3GVK       = schema.GroupVersionKind{Group: "s3.aws.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
-	r2GVK       = schema.GroupVersionKind{Group: "r2.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
-	dnsGVK      = schema.GroupVersionKind{Group: "dns.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Record"}
-	pveGVK      = schema.GroupVersionKind{Group: "storage.proxmox.kbridge.io", Version: "v1alpha1", Kind: "Storage"}
-	storeGVK    = schema.GroupVersionKind{Group: "secretsstore.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "StoreSecret"}
-	widgetGVK   = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "Widget"}
+	cloud     *fakeCloud
+	s3GVK     = schema.GroupVersionKind{Group: "s3.aws.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
+	r2GVK     = schema.GroupVersionKind{Group: "r2.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Bucket"}
+	dnsGVK    = schema.GroupVersionKind{Group: "dns.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "Record"}
+	pveGVK    = schema.GroupVersionKind{Group: "storage.proxmox.kbridge.io", Version: "v1alpha1", Kind: "Storage"}
+	storeGVK  = schema.GroupVersionKind{Group: "secretsstore.cloudflare.kbridge.io", Version: "v1alpha1", Kind: "StoreSecret"}
+	widgetGVK = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "Widget"}
 	// widgetSettingsGVK is a fixture kind for settings that exist once, under a name that the spec gives.
 	widgetSettingsGVK = schema.GroupVersionKind{Group: "test.kbridge.io", Version: "v1alpha1", Kind: "WidgetSettings"}
 )
@@ -82,17 +79,7 @@ func startSuite() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	objs, err := gen.Manifests(set, gen.Options{Namespace: controllerNamespace, ServiceAccount: "kbridge"})
-	if err != nil {
-		return nil, err
-	}
-	env := &envtest.Environment{}
-	for _, o := range objs {
-		if c, ok := o.(*apiextv1.CustomResourceDefinition); ok {
-			env.CRDs = append(env.CRDs, c)
-		}
-	}
-	cfg, err := env.Start()
+	cfg, stopEnv, err := envtesting.Start(set)
 	if err != nil {
 		return nil, err
 	}
@@ -101,8 +88,8 @@ func startSuite() (func(), error) {
 		for i := len(stops) - 1; i >= 0; i-- {
 			stops[i]()
 		}
+		stopEnv()
 	}
-	stops = append(stops, func() { _ = env.Stop() })
 	if err := startManager(cfg, set, &stops); err != nil {
 		stop()
 		return nil, err
@@ -131,10 +118,6 @@ func startManager(cfg *rest.Config, set *descriptor.Set, stops *[]func()) error 
 	if err := errors.Join(clientgoscheme.AddToScheme(scheme), apiextv1.AddToScheme(scheme)); err != nil {
 		return err
 	}
-	var err error
-	if suiteClient, err = client.New(cfg, client.Options{Scheme: scheme}); err != nil {
-		return err
-	}
 	cloud = newFakeCloud()
 	*stops = append(*stops, cloud.srv.Close)
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
@@ -155,7 +138,6 @@ func startManager(cfg *rest.Config, set *descriptor.Set, stops *[]func()) error 
 	}
 	opts := Options{
 		Namespace: controllerNamespace, Workers: 2, Transport: cloud.transport(), InsecureTransport: cloud.transport(), CredentialsTTL: time.Minute,
-		Discovery: &WorkloadOptions{Image: testImage, ServiceAccount: "kbridge", Args: []string{"--descriptors=/providers"}},
 	}
 	if err := Setup(mgr, set, opts); err != nil {
 		close(done)
@@ -188,7 +170,7 @@ func seed(ctx context.Context) error {
 		providerConfig("widgets", "widgets", nil),
 	}
 	for _, o := range objs {
-		if err := suiteClient.Create(ctx, o); err != nil {
+		if err := envtesting.Client.Create(ctx, o); err != nil {
 			return err
 		}
 	}
@@ -218,25 +200,6 @@ func selfHostedConfig(provider, endpoint string) *unstructured.Unstructured {
 	return pc
 }
 
-// requireEnv skips integration tests when envtest is not configured.
-func requireEnv(t *testing.T) {
-	t.Helper()
-	if suiteClient == nil {
-		t.Skip("KUBEBUILDER_ASSETS is not set; make test sets it to run the envtest integration tests")
-	}
-}
-
-// managedObject builds a managed resource in the test namespace.
-func managedObject(gvk schema.GroupVersionKind, name, providerConfig string, forProvider, spec map[string]any) *unstructured.Unstructured {
-	full := map[string]any{"providerConfigRef": providerConfig, "forProvider": forProvider}
-	maps.Copy(full, spec)
-	obj := &unstructured.Unstructured{Object: map[string]any{"spec": full}}
-	obj.SetGroupVersionKind(gvk)
-	obj.SetName(name)
-	obj.SetNamespace(testNamespace)
-	return obj
-}
-
 // s3Bucket builds the forProvider of an S3 bucket in eu-west-3.
 func s3ForProvider(bucket string, extra map[string]any) map[string]any {
 	fp := map[string]any{"name": bucket, "region": "eu-west-3"}
@@ -244,54 +207,12 @@ func s3ForProvider(bucket string, extra map[string]any) map[string]any {
 	return fp
 }
 
-// fetch returns the current object, or nil when it no longer exists.
-func fetch(t *testing.T, obj *unstructured.Unstructured) *unstructured.Unstructured {
-	t.Helper()
-	cur := &unstructured.Unstructured{}
-	cur.SetGroupVersionKind(obj.GroupVersionKind())
-	err := suiteClient.Get(context.Background(), client.ObjectKeyFromObject(obj), cur)
-	if apierrors.IsNotFound(err) {
-		return nil
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cur
-}
-
-// waitFor polls cond until it holds or the timeout expires.
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(waitTimeout)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-}
-
-// conditionIs reports whether obj has a condition with the given status and, when set, reason.
-func conditionIs(obj *unstructured.Unstructured, condType, value, reason string) bool {
-	if obj == nil {
-		return false
-	}
-	conds, _, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
-	for _, c := range conds {
-		m, _ := c.(map[string]any)
-		if m["type"] == condType {
-			return m["status"] == value && (reason == "" || m["reason"] == reason)
-		}
-	}
-	return false
-}
-
 // waitState waits until the object satisfies cond and reports its last conditions on timeout.
 func waitState(t *testing.T, obj *unstructured.Unstructured, what string, cond func(*unstructured.Unstructured) bool) {
 	t.Helper()
 	deadline := time.Now().Add(waitTimeout)
 	for {
-		cur := fetch(t, obj)
+		cur := envtesting.Fetch(t, obj)
 		if cond(cur) {
 			return
 		}
@@ -310,7 +231,7 @@ func waitState(t *testing.T, obj *unstructured.Unstructured, what string, cond f
 func waitCondition(t *testing.T, obj *unstructured.Unstructured, value, reason string) {
 	t.Helper()
 	waitState(t, obj, "Synced="+value+"/"+reason, func(cur *unstructured.Unstructured) bool {
-		return conditionIs(cur, condSynced, value, reason)
+		return envtesting.ConditionIs(cur, condSynced, value, reason)
 	})
 }
 
@@ -318,24 +239,14 @@ func waitCondition(t *testing.T, obj *unstructured.Unstructured, value, reason s
 func waitSynced(t *testing.T, obj *unstructured.Unstructured) {
 	t.Helper()
 	waitState(t, obj, "ready and synced", func(cur *unstructured.Unstructured) bool {
-		return conditionIs(cur, condReady, "True", "") && conditionIs(cur, condSynced, "True", "Synced")
-	})
-}
-
-// edit retries on conflict, because the controller writes the status concurrently.
-func edit(t *testing.T, obj *unstructured.Unstructured, change func(*unstructured.Unstructured)) error {
-	t.Helper()
-	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		cur := fetch(t, obj)
-		change(cur)
-		return suiteClient.Update(context.Background(), cur)
+		return envtesting.ConditionIs(cur, condReady, "True", "") && envtesting.ConditionIs(cur, condSynced, "True", "Synced")
 	})
 }
 
 // poke changes an annotation so that the controller reconciles now rather than after the drift interval.
 func poke(t *testing.T, obj *unstructured.Unstructured) {
 	t.Helper()
-	if err := edit(t, obj, func(cur *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, obj, func(cur *unstructured.Unstructured) {
 		ann := cur.GetAnnotations()
 		if ann == nil {
 			ann = map[string]string{}
@@ -345,23 +256,6 @@ func poke(t *testing.T, obj *unstructured.Unstructured) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// create creates obj and registers its deletion at the end of the test.
-func create(t *testing.T, obj *unstructured.Unstructured) {
-	t.Helper()
-	if err := suiteClient.Create(context.Background(), obj); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// deleteAndWait deletes obj and waits until the finalizer released it.
-func deleteAndWait(t *testing.T, obj *unstructured.Unstructured) {
-	t.Helper()
-	if err := suiteClient.Delete(context.Background(), obj); client.IgnoreNotFound(err) != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, obj.GetName()+" deleted", func() bool { return fetch(t, obj) == nil })
 }
 
 // metricValue returns the value of a counter or gauge series from the controller registry.
@@ -398,7 +292,7 @@ func hasEvent(t *testing.T, name, reason string) bool {
 func eventNotes(t *testing.T, name, reason string) []string {
 	t.Helper()
 	var events eventsv1.EventList
-	if err := suiteClient.List(context.Background(), &events, client.InNamespace(testNamespace)); err != nil {
+	if err := envtesting.Client.List(context.Background(), &events, client.InNamespace(testNamespace)); err != nil {
 		t.Fatal(err)
 	}
 	var notes []string
@@ -411,17 +305,17 @@ func eventNotes(t *testing.T, name, reason string) []string {
 }
 
 func TestS3BucketLifecycle(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(s3GVK, "logs", "aws", s3ForProvider("kb-logs", map[string]any{
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(s3GVK, "logs", "aws", s3ForProvider("kb-logs", map[string]any{
 		"versioning": "Enabled", "tags": map[string]any{"team": "sre"},
 	}), nil)
-	create(t, obj)
+	envtesting.Create(t, obj)
 	waitSynced(t, obj)
 	b, ok := cloud.s3.bucket("kb-logs")
 	if !ok || b.region != "eu-west-3" || b.versioning != "Enabled" || b.tags["team"] != "sre" {
 		t.Fatalf("fake bucket = %+v, exists %v", b, ok)
 	}
-	cur := fetch(t, obj)
+	cur := envtesting.Fetch(t, obj)
 	if ann := cur.GetAnnotations(); ann[api.AnnotationExternalName] != "kb-logs" || ann[api.AnnotationCreatePending] != "" {
 		t.Fatalf("annotations = %v", ann)
 	}
@@ -429,64 +323,64 @@ func TestS3BucketLifecycle(t *testing.T) {
 		t.Fatalf("status.atProvider.tags = %v", tags)
 	}
 
-	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, obj, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedStringMap(o.Object, map[string]string{"team": "data"}, "spec", "forProvider", "tags")
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "tags updated", func() bool { b, _ := cloud.s3.bucket("kb-logs"); return b.tags["team"] == "data" })
-	waitFor(t, "Updated event", func() bool {
+	envtesting.WaitFor(t, "tags updated", func() bool { b, _ := cloud.s3.bucket("kb-logs"); return b.tags["team"] == "data" })
+	envtesting.WaitFor(t, "Updated event", func() bool {
 		return slices.Contains(eventNotes(t, "logs", "Updated"), "updated external object kb-logs: tags")
 	})
 
-	err := edit(t, obj, func(o *unstructured.Unstructured) {
+	err := envtesting.Edit(t, obj, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(o.Object, "eu-west-1", "spec", "forProvider", "region")
 	})
 	if err == nil || !strings.Contains(err.Error(), "region is immutable") {
 		t.Fatalf("immutable region change error = %v", err)
 	}
 
-	deleteAndWait(t, obj)
+	envtesting.DeleteAndWait(t, obj)
 	if _, ok := cloud.s3.bucket("kb-logs"); ok {
 		t.Fatal("the bucket survived the deletion of its resource")
 	}
-	waitFor(t, "Deleted event", func() bool {
+	envtesting.WaitFor(t, "Deleted event", func() bool {
 		return slices.Contains(eventNotes(t, "logs", "Deleted"), "deleted external object kb-logs")
 	})
 }
 
 func TestS3DriftReapply(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(s3GVK, "reapply", "aws", s3ForProvider("kb-reapply", map[string]any{"versioning": "Enabled"}), nil)
-	create(t, obj)
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(s3GVK, "reapply", "aws", s3ForProvider("kb-reapply", map[string]any{"versioning": "Enabled"}), nil)
+	envtesting.Create(t, obj)
 	waitSynced(t, obj)
 	series := map[string]string{"group": s3GVK.Group, "kind": s3GVK.Kind, "policy": "Reapply"}
 	before := metricValue(t, "kbridge_drift_detected_total", series)
 
 	cloud.s3.mutate("kb-reapply", func(b *s3Bucket) { b.versioning = "Suspended" })
 	poke(t, obj)
-	waitFor(t, "versioning restored", func() bool { b, _ := cloud.s3.bucket("kb-reapply"); return b.versioning == "Enabled" })
-	waitFor(t, "drift counted", func() bool { return metricValue(t, "kbridge_drift_detected_total", series) > before })
-	waitFor(t, "drift event", func() bool { return hasEvent(t, "reapply", "DriftDetected") })
+	envtesting.WaitFor(t, "versioning restored", func() bool { b, _ := cloud.s3.bucket("kb-reapply"); return b.versioning == "Enabled" })
+	envtesting.WaitFor(t, "drift counted", func() bool { return metricValue(t, "kbridge_drift_detected_total", series) > before })
+	envtesting.WaitFor(t, "drift event", func() bool { return hasEvent(t, "reapply", "DriftDetected") })
 	waitSynced(t, obj)
 
 	cloud.s3.remove("kb-reapply")
 	poke(t, obj)
-	waitFor(t, "bucket recreated with versioning", func() bool { b, ok := cloud.s3.bucket("kb-reapply"); return ok && b.versioning == "Enabled" })
-	deleteAndWait(t, obj)
+	envtesting.WaitFor(t, "bucket recreated with versioning", func() bool { b, ok := cloud.s3.bucket("kb-reapply"); return ok && b.versioning == "Enabled" })
+	envtesting.DeleteAndWait(t, obj)
 }
 
 func TestS3DriftAlert(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(s3GVK, "alert", "aws", s3ForProvider("kb-alert", map[string]any{"tags": map[string]any{"team": "sre"}}),
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(s3GVK, "alert", "aws", s3ForProvider("kb-alert", map[string]any{"tags": map[string]any{"team": "sre"}}),
 		map[string]any{"driftPolicy": "Alert"})
-	create(t, obj)
+	envtesting.Create(t, obj)
 	waitSynced(t, obj)
 
 	cloud.s3.mutate("kb-alert", func(b *s3Bucket) { b.tags = map[string]string{"team": "rogue"} })
 	poke(t, obj)
 	waitCondition(t, obj, "False", "Drifted")
-	waitFor(t, "drift event", func() bool {
+	envtesting.WaitFor(t, "drift event", func() bool {
 		return slices.Contains(eventNotes(t, "alert", "DriftDetected"), "changed outside kbridge: tags; drift policy Alert")
 	})
 	if b, _ := cloud.s3.bucket("kb-alert"); b.tags["team"] != "rogue" {
@@ -506,38 +400,38 @@ func TestS3DriftAlert(t *testing.T) {
 	if _, ok := cloud.s3.bucket("kb-alert"); ok {
 		t.Fatal("the Alert policy recreated the bucket")
 	}
-	if _, found, _ := unstructured.NestedMap(fetch(t, obj).Object, "status", "atProvider"); found {
+	if _, found, _ := unstructured.NestedMap(envtesting.Fetch(t, obj).Object, "status", "atProvider"); found {
 		t.Fatal("status.atProvider still describes the deleted bucket")
 	}
-	waitFor(t, "external deletion event", func() bool {
+	envtesting.WaitFor(t, "external deletion event", func() bool {
 		return slices.Contains(eventNotes(t, "alert", "ExternallyDeleted"), "deleted outside kbridge; drift policy Alert")
 	})
-	deleteAndWait(t, obj)
+	envtesting.DeleteAndWait(t, obj)
 }
 
 func TestS3OrphanAndAdoption(t *testing.T) {
-	requireEnv(t)
-	orphan := managedObject(s3GVK, "orphan", "aws", s3ForProvider("kb-orphan", nil), map[string]any{"deletionPolicy": "Orphan"})
-	create(t, orphan)
+	envtesting.RequireEnv(t)
+	orphan := envtesting.ManagedObject(s3GVK, "orphan", "aws", s3ForProvider("kb-orphan", nil), map[string]any{"deletionPolicy": "Orphan"})
+	envtesting.Create(t, orphan)
 	waitSynced(t, orphan)
-	deleteAndWait(t, orphan)
+	envtesting.DeleteAndWait(t, orphan)
 	if _, ok := cloud.s3.bucket("kb-orphan"); !ok {
 		t.Fatal("the Orphan policy deleted the bucket")
 	}
-	waitFor(t, "Orphaned event", func() bool {
+	envtesting.WaitFor(t, "Orphaned event", func() bool {
 		return slices.Contains(eventNotes(t, "orphan", "Orphaned"), "left external object kb-orphan in place; deletion policy Orphan")
 	})
 	if hasEvent(t, "orphan", "Deleted") {
 		t.Fatal("the Orphan policy reported a deletion")
 	}
 
-	adopted := managedObject(s3GVK, "adopted", "aws", s3ForProvider("kb-orphan", map[string]any{"versioning": "Enabled"}), nil)
-	create(t, adopted)
+	adopted := envtesting.ManagedObject(s3GVK, "adopted", "aws", s3ForProvider("kb-orphan", map[string]any{"versioning": "Enabled"}), nil)
+	envtesting.Create(t, adopted)
 	waitCondition(t, adopted, "False", "AlreadyExists")
 	if b, _ := cloud.s3.bucket("kb-orphan"); b.versioning != "" {
 		t.Fatal("kbridge changed a bucket it did not adopt")
 	}
-	if err := edit(t, adopted, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, adopted, func(o *unstructured.Unstructured) {
 		o.SetAnnotations(map[string]string{api.AnnotationExternalName: "kb-orphan"})
 	}); err != nil {
 		t.Fatal(err)
@@ -546,27 +440,27 @@ func TestS3OrphanAndAdoption(t *testing.T) {
 	if b, _ := cloud.s3.bucket("kb-orphan"); b.versioning != "Enabled" {
 		t.Fatal("the adopted bucket did not converge")
 	}
-	deleteAndWait(t, adopted)
+	envtesting.DeleteAndWait(t, adopted)
 }
 
 func TestR2Bucket(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(r2GVK, "assets", "cloudflare", map[string]any{
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(r2GVK, "assets", "cloudflare", map[string]any{
 		"name": "kb-assets", "jurisdiction": "eu", "locationHint": "weur", "storageClass": "Standard",
 	}, nil)
-	create(t, obj)
+	envtesting.Create(t, obj)
 	waitSynced(t, obj)
 	b, ok := cloud.r2.bucket("eu/kb-assets")
 	if !ok || b.Location != "weur" || b.StorageClass != "Standard" {
 		t.Fatalf("fake bucket = %+v, exists %v", b, ok)
 	}
-	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, obj, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(o.Object, "InfrequentAccess", "spec", "forProvider", "storageClass")
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "storage class updated", func() bool { b, _ := cloud.r2.bucket("eu/kb-assets"); return b.StorageClass == "InfrequentAccess" })
-	deleteAndWait(t, obj)
+	envtesting.WaitFor(t, "storage class updated", func() bool { b, _ := cloud.r2.bucket("eu/kb-assets"); return b.StorageClass == "InfrequentAccess" })
+	envtesting.DeleteAndWait(t, obj)
 	if _, ok := cloud.r2.bucket("eu/kb-assets"); ok {
 		t.Fatal("the R2 bucket survived the deletion of its resource")
 	}
@@ -574,16 +468,16 @@ func TestR2Bucket(t *testing.T) {
 
 // TestRecreateRetriesAfterRejectedCreate covers a recreation the API first refuses, as R2 does for a minute after a deletion.
 func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(r2GVK, "reborn", "cloudflare", map[string]any{"name": "kb-reborn"}, nil)
-	create(t, obj)
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(r2GVK, "reborn", "cloudflare", map[string]any{"name": "kb-reborn"}, nil)
+	envtesting.Create(t, obj)
 	waitSynced(t, obj)
 
 	cloud.r2.deleteOutside("default/kb-reborn")
 	poke(t, obj)
 	waitCondition(t, obj, "False", "CreateRejected")
-	cur := fetch(t, obj)
-	if !conditionIs(cur, condReady, "False", "ExternallyDeleted") {
+	cur := envtesting.Fetch(t, obj)
+	if !envtesting.ConditionIs(cur, condReady, "False", "ExternallyDeleted") {
 		t.Fatal("Ready does not report the deleted bucket while its recreation is refused")
 	}
 	if _, found, _ := unstructured.NestedMap(cur.Object, "status", "atProvider"); found {
@@ -596,16 +490,16 @@ func TestRecreateRetriesAfterRejectedCreate(t *testing.T) {
 	if _, ok := cloud.r2.bucket("default/kb-reborn"); !ok {
 		t.Fatal("the bucket was not recreated once the API accepted it")
 	}
-	deleteAndWait(t, obj)
+	envtesting.DeleteAndWait(t, obj)
 }
 
 // TestAdoptExistingRecord covers the adopt annotation on a kind whose identifier the provider assigns.
 func TestAdoptExistingRecord(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	adopt := func(fields string) map[string]string { return map[string]string{api.AnnotationAdopt: fields} }
 	// adopting builds a record resource that carries the adopt annotation.
 	adopting := func(name string, forProvider map[string]any, fields string) *unstructured.Unstructured {
-		obj := managedObject(dnsGVK, name, "cloudflare", forProvider, nil)
+		obj := envtesting.ManagedObject(dnsGVK, name, "cloudflare", forProvider, nil)
 		obj.SetAnnotations(adopt(fields))
 		return obj
 	}
@@ -617,9 +511,9 @@ func TestAdoptExistingRecord(t *testing.T) {
 	id := cloud.dns.seed(map[string]any{"name": "nas.example.com", "type": "A", "content": "192.0.2.9", "ttl": float64(60)})
 	before := cloud.dns.createCount()
 	nas := adopting("nas", spec("nas.example.com", "192.0.2.10"), "name, type")
-	create(t, nas)
+	envtesting.Create(t, nas)
 	waitSynced(t, nas)
-	if got := fetch(t, nas).GetAnnotations()[api.AnnotationExternalName]; got != id {
+	if got := envtesting.Fetch(t, nas).GetAnnotations()[api.AnnotationExternalName]; got != id {
 		t.Fatalf("external name %q, want the existing record %s", got, id)
 	}
 	if n := cloud.dns.createCount() - before; n != 0 {
@@ -631,12 +525,12 @@ func TestAdoptExistingRecord(t *testing.T) {
 
 	// The record already has a resource: a second one must not manage it too.
 	twin := adopting("nas-twin", spec("nas.example.com", "192.0.2.10"), "name,type")
-	create(t, twin)
+	envtesting.Create(t, twin)
 	waitCondition(t, twin, "False", "AdoptionError")
 
 	// Without a matching record, the annotation changes nothing: the record is created.
 	fresh := adopting("fresh", spec("fresh.example.com", "192.0.2.11"), "name,type")
-	create(t, fresh)
+	envtesting.Create(t, fresh)
 	waitSynced(t, fresh)
 	if n := cloud.dns.createCount() - before; n != 1 {
 		t.Fatalf("%d create requests, want 1 for the record that did not exist", n)
@@ -645,7 +539,7 @@ func TestAdoptExistingRecord(t *testing.T) {
 	// A create that was interrupted left no record with these fields: the lookup proves it, and the record is created.
 	retried := adopting("retried", spec("retried.example.com", "192.0.2.12"), "name,type")
 	retried.SetAnnotations(map[string]string{api.AnnotationAdopt: "name,type", api.AnnotationCreatePending: "2026-01-01T00:00:00Z"})
-	create(t, retried)
+	envtesting.Create(t, retried)
 	waitSynced(t, retried)
 	if n := cloud.dns.createCount() - before; n != 2 {
 		t.Fatalf("%d create requests, want 2 with the record of the interrupted create", n)
@@ -655,10 +549,10 @@ func TestAdoptExistingRecord(t *testing.T) {
 	cloud.dns.seed(map[string]any{"name": "pair.example.com", "type": "A", "content": "192.0.2.20"})
 	cloud.dns.seed(map[string]any{"name": "pair.example.com", "type": "A", "content": "192.0.2.21"})
 	pair := adopting("pair", spec("pair.example.com", "192.0.2.20"), "name,type")
-	create(t, pair)
+	envtesting.Create(t, pair)
 	waitCondition(t, pair, "False", "AdoptionError")
 	// A more precise identity picks one of them.
-	if err := edit(t, pair, func(o *unstructured.Unstructured) { o.SetAnnotations(adopt("name,type,content")) }); err != nil {
+	if err := envtesting.Edit(t, pair, func(o *unstructured.Unstructured) { o.SetAnnotations(adopt("name,type,content")) }); err != nil {
 		t.Fatal(err)
 	}
 	waitSynced(t, pair)
@@ -666,15 +560,15 @@ func TestAdoptExistingRecord(t *testing.T) {
 	// A field that the spec does not set, and an empty list, are refused.
 	for name, fields := range map[string]string{"unset": "name,comment", "empty": " , "} {
 		bad := adopting("bad-"+name, spec("bad-"+name+".example.com", "192.0.2.30"), fields)
-		create(t, bad)
+		envtesting.Create(t, bad)
 		waitCondition(t, bad, "False", "AdoptionError")
-		deleteAndWait(t, bad)
+		envtesting.DeleteAndWait(t, bad)
 	}
 	if n := cloud.dns.createCount() - before; n != 2 {
 		t.Fatalf("%d create requests at the end, want 2", n)
 	}
 	for _, obj := range []*unstructured.Unstructured{twin, nas, fresh, retried, pair} {
-		deleteAndWait(t, obj)
+		envtesting.DeleteAndWait(t, obj)
 	}
 	if _, ok := cloud.dns.record(id); ok {
 		t.Fatal("the adopted record survived the deletion of its resource")
@@ -683,60 +577,60 @@ func TestAdoptExistingRecord(t *testing.T) {
 
 // TestDNSRecord covers a record whose identifier Cloudflare assigns.
 func TestDNSRecord(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(dnsGVK, "www", "cloudflare", map[string]any{
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(dnsGVK, "www", "cloudflare", map[string]any{
 		"zoneId": dnsZone, "name": "www.example.com", "type": "CNAME", "content": "lb-1.example.net", "proxied": true,
 	}, nil)
-	create(t, obj)
+	envtesting.Create(t, obj)
 	waitSynced(t, obj)
-	id := fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
+	id := envtesting.Fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
 	if rec, ok := cloud.dns.record(id); !ok || rec["proxied"] != true || fmt.Sprint(rec["ttl"]) != "1" {
 		t.Fatalf("record %s = %v, exists %v", id, rec, ok)
 	}
 
-	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, obj, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(o.Object, "app.example.com", "spec", "forProvider", "name")
 		_ = unstructured.SetNestedField(o.Object, "lb-2.example.net", "spec", "forProvider", "content")
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "record renamed", func() bool {
+	envtesting.WaitFor(t, "record renamed", func() bool {
 		rec, _ := cloud.dns.record(id)
 		return rec["name"] == "app.example.com" && rec["content"] == "lb-2.example.net"
 	})
 
 	cloud.dns.mutate(id, func(rec map[string]any) { rec["proxied"] = false; rec["ttl"] = float64(300) })
 	poke(t, obj)
-	waitFor(t, "proxy restored", func() bool { rec, _ := cloud.dns.record(id); return rec["proxied"] == true })
+	envtesting.WaitFor(t, "proxy restored", func() bool { rec, _ := cloud.dns.record(id); return rec["proxied"] == true })
 
-	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, obj, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(o.Object, "web", "spec", "forProvider", "comment")
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "comment set", func() bool { rec, _ := cloud.dns.record(id); return rec["comment"] == "web" })
+	envtesting.WaitFor(t, "comment set", func() bool { rec, _ := cloud.dns.record(id); return rec["comment"] == "web" })
 	// Cloudflare returns "comment": null once the comment is removed: the null must count as drift.
 	cloud.dns.mutate(id, func(rec map[string]any) { rec["comment"] = nil })
 	poke(t, obj)
-	waitFor(t, "comment restored", func() bool { rec, _ := cloud.dns.record(id); return rec["comment"] == "web" })
+	envtesting.WaitFor(t, "comment restored", func() bool { rec, _ := cloud.dns.record(id); return rec["comment"] == "web" })
 
 	cloud.dns.remove(id)
 	poke(t, obj)
-	waitFor(t, "record recreated", func() bool {
-		next := fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
+	envtesting.WaitFor(t, "record recreated", func() bool {
+		next := envtesting.Fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
 		_, ok := cloud.dns.record(next)
 		return next != id && ok
 	})
 	waitSynced(t, obj)
-	id = fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
-	deleteAndWait(t, obj)
+	id = envtesting.Fetch(t, obj).GetAnnotations()[api.AnnotationExternalName]
+	envtesting.DeleteAndWait(t, obj)
 	if _, ok := cloud.dns.record(id); ok {
 		t.Fatal("the record survived the deletion of its resource")
 	}
 }
 
 func TestDNSRecordValidation(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	tests := []struct {
 		name   string
 		fields map[string]any
@@ -760,17 +654,17 @@ func TestDNSRecordValidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			fp := map[string]any{"zoneId": dnsZone, "name": "www.example.com", "type": "A", "content": "192.0.2.1"}
 			maps.Copy(fp, tt.fields)
-			obj := managedObject(dnsGVK, "invalid", "cloudflare", fp, nil)
-			err := suiteClient.Create(context.Background(), obj, client.DryRunAll)
+			obj := envtesting.ManagedObject(dnsGVK, "invalid", "cloudflare", fp, nil)
+			err := envtesting.Client.Create(context.Background(), obj, client.DryRunAll)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("create error = %v, want %q", err, tt.want)
 			}
 		})
 	}
-	valid := managedObject(dnsGVK, "valid", "cloudflare", map[string]any{
+	valid := envtesting.ManagedObject(dnsGVK, "valid", "cloudflare", map[string]any{
 		"zoneId": dnsZone, "name": "www.example.com", "type": "AAAA", "content": "2001:db8::1", "ttl": int64(300), "proxied": false,
 	}, nil)
-	if err := suiteClient.Create(context.Background(), valid, client.DryRunAll); err != nil {
+	if err := envtesting.Client.Create(context.Background(), valid, client.DryRunAll); err != nil {
 		t.Fatalf("a valid record was refused: %v", err)
 	}
 }
@@ -785,18 +679,18 @@ func apiKeySecret(value string, export bool) *corev1.Secret {
 }
 
 func TestStoreSecret(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	ctx := context.Background()
 	secret := apiKeySecret("s3cr3t-1", false)
-	if err := suiteClient.Create(ctx, secret); err != nil {
+	if err := envtesting.Client.Create(ctx, secret); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = suiteClient.Delete(ctx, secret) })
-	obj := managedObject(storeGVK, "api-key", "cloudflare", map[string]any{
+	t.Cleanup(func() { _ = envtesting.Client.Delete(ctx, secret) })
+	obj := envtesting.ManagedObject(storeGVK, "api-key", "cloudflare", map[string]any{
 		"storeId": storeID, "name": "API_KEY", "scopes": []any{"workers", "ai_gateway"}, "comment": "kbridge test",
 		"valueSecretRef": map[string]any{"name": "api-key", "key": "key"},
 	}, nil)
-	create(t, obj)
+	envtesting.Create(t, obj)
 
 	// The owner of the Secret has not allowed its export yet.
 	waitCondition(t, obj, "False", "SecretError")
@@ -810,7 +704,7 @@ func TestStoreSecret(t *testing.T) {
 	if value != "s3cr3t-1" || fields["comment"] != "kbridge test" {
 		t.Fatalf("fake secret = %v, value %q", fields, value)
 	}
-	raw, err := json.Marshal(fetch(t, obj).Object)
+	raw, err := json.Marshal(envtesting.Fetch(t, obj).Object)
 	if err != nil || strings.Contains(string(raw), "s3cr3t") {
 		t.Fatalf("the resource holds the secret value: %s", raw)
 	}
@@ -824,37 +718,37 @@ func TestStoreSecret(t *testing.T) {
 
 	setSecret(t, apiKeySecret("s3cr3t-2", true))
 	poke(t, obj)
-	waitFor(t, "new value sent", func() bool { _, v, _ := cloud.secrets.byName("API_KEY"); return v == "s3cr3t-2" })
+	envtesting.WaitFor(t, "new value sent", func() bool { _, v, _ := cloud.secrets.byName("API_KEY"); return v == "s3cr3t-2" })
 	waitSynced(t, obj)
 
-	deleteAndWait(t, obj)
+	envtesting.DeleteAndWait(t, obj)
 	if fields, _, _ := cloud.secrets.byName("API_KEY"); fields != nil {
 		t.Fatal("the secret survived the deletion of its resource")
 	}
 }
 
 func TestStoreSecretReferenceErrors(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	ctx := context.Background()
 	exported := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "exported", Namespace: testNamespace,
 		Annotations: map[string]string{api.AnnotationAllowExport: "true"}}, StringData: map[string]string{"key": "x"}}
-	if err := suiteClient.Create(ctx, exported); err != nil {
+	if err := envtesting.Client.Create(ctx, exported); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = suiteClient.Delete(ctx, exported) })
+	t.Cleanup(func() { _ = envtesting.Client.Delete(ctx, exported) })
 	tests := []struct{ name, secret, key, want string }{
 		{"missing secret", "nope", "key", "secret web/nope not found"},
 		{"missing key", "exported", "other", `secret web/exported has no key "other"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			obj := managedObject(storeGVK, "ref-"+tt.secret, "cloudflare", map[string]any{
+			obj := envtesting.ManagedObject(storeGVK, "ref-"+tt.secret, "cloudflare", map[string]any{
 				"storeId": storeID, "name": "REF_" + tt.secret, "scopes": []any{"workers"},
 				"valueSecretRef": map[string]any{"name": tt.secret, "key": tt.key},
 			}, nil)
-			create(t, obj)
+			envtesting.Create(t, obj)
 			waitState(t, obj, tt.want, func(cur *unstructured.Unstructured) bool {
-				return conditionIs(cur, condSynced, "False", "SecretError") && strings.Contains(fmt.Sprint(cur.Object["status"]), tt.want)
+				return envtesting.ConditionIs(cur, condSynced, "False", "SecretError") && strings.Contains(fmt.Sprint(cur.Object["status"]), tt.want)
 			})
 		})
 	}
@@ -865,22 +759,22 @@ func setSecret(t *testing.T, want *corev1.Secret) {
 	t.Helper()
 	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		var cur corev1.Secret
-		if err := suiteClient.Get(context.Background(), client.ObjectKeyFromObject(want), &cur); err != nil {
+		if err := envtesting.Client.Get(context.Background(), client.ObjectKeyFromObject(want), &cur); err != nil {
 			return err
 		}
 		cur.Annotations, cur.StringData = want.Annotations, want.StringData
-		return suiteClient.Update(context.Background(), &cur)
+		return envtesting.Client.Update(context.Background(), &cur)
 	}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestProxmoxStorage(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(pveGVK, "backups", "proxmox", map[string]any{
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(pveGVK, "backups", "proxmox", map[string]any{
 		"name": "kb-backups", "type": "dir", "path": "/srv/kb-backups", "content": []any{"backup", "iso"},
 	}, nil)
-	create(t, obj)
+	envtesting.Create(t, obj)
 	waitSynced(t, obj)
 	s, ok := cloud.pve.storage("kb-backups")
 	if !ok || s.Path != "/srv/kb-backups" || !slices.Equal(s.Content, []string{"backup", "iso"}) {
@@ -892,92 +786,92 @@ func TestProxmoxStorage(t *testing.T) {
 	if n := cloud.pve.updateCount(); n != 0 {
 		t.Fatalf("content order alone caused %d update(s)", n)
 	}
-	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, obj, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedStringSlice(o.Object, []string{"backup", "iso", "snippets"}, "spec", "forProvider", "content")
 		_ = unstructured.SetNestedField(o.Object, true, "spec", "forProvider", "disable")
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "content and disable updated", func() bool {
+	envtesting.WaitFor(t, "content and disable updated", func() bool {
 		s, _ := cloud.pve.storage("kb-backups")
 		return s.Disable && slices.Equal(s.Content, []string{"backup", "iso", "snippets"})
 	})
 	// Proxmox fails to delete a missing storage: the delete must check first.
 	cloud.pve.remove("kb-backups")
-	deleteAndWait(t, obj)
+	envtesting.DeleteAndWait(t, obj)
 }
 
 func TestProxmoxStorageNotCreatedByKbridge(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	cloud.pve.put("kb-local", pveStorage{Type: "dir", Path: "/var/lib/vz", Content: []string{"iso"}})
-	obj := managedObject(pveGVK, "local", "proxmox", map[string]any{
+	obj := envtesting.ManagedObject(pveGVK, "local", "proxmox", map[string]any{
 		"name": "kb-local", "type": "dir", "path": "/var/lib/vz", "content": []any{"iso", "vztmpl"},
 	}, nil)
-	create(t, obj)
+	envtesting.Create(t, obj)
 	waitCondition(t, obj, "False", "AlreadyExists")
-	deleteAndWait(t, obj)
+	envtesting.DeleteAndWait(t, obj)
 	if s, ok := cloud.pve.storage("kb-local"); !ok || !slices.Equal(s.Content, []string{"iso"}) {
 		t.Fatalf("kbridge changed or deleted a storage it did not create: %+v, exists %v", s, ok)
 	}
 }
 
 func TestProviderConfigErrors(t *testing.T) {
-	requireEnv(t)
-	refused := managedObject(s3GVK, "refused", "aws", s3ForProvider("kb-refused", nil), nil)
+	envtesting.RequireEnv(t)
+	refused := envtesting.ManagedObject(s3GVK, "refused", "aws", s3ForProvider("kb-refused", nil), nil)
 	refused.SetNamespace("other")
-	create(t, refused)
+	envtesting.Create(t, refused)
 	waitCondition(t, refused, "False", "ProviderConfigError")
-	missing := managedObject(s3GVK, "missing", "nope", s3ForProvider("kb-missing", nil), nil)
-	create(t, missing)
+	missing := envtesting.ManagedObject(s3GVK, "missing", "nope", s3ForProvider("kb-missing", nil), nil)
+	envtesting.Create(t, missing)
 	waitCondition(t, missing, "False", "ProviderConfigError")
 	if _, ok := cloud.s3.bucket("kb-refused"); ok {
 		t.Fatal("a refused resource created a bucket")
 	}
-	deleteAndWait(t, refused)
-	deleteAndWait(t, missing)
+	envtesting.DeleteAndWait(t, refused)
+	envtesting.DeleteAndWait(t, missing)
 }
 
 func TestCheckCRDs(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	missing := &descriptor.Set{Resources: []*descriptor.Resource{{Spec: descriptor.ResourceSpec{
 		CRD: descriptor.CRD{Group: "nope.kbridge.io", Version: "v1alpha1", Kind: "Nope"},
 	}}}}
-	if err := CheckCRDs(context.Background(), suiteClient, missing); err == nil || !strings.Contains(err.Error(), "nopes.nope.kbridge.io") {
+	if err := CheckCRDs(context.Background(), envtesting.Client, missing); err == nil || !strings.Contains(err.Error(), "nopes.nope.kbridge.io") {
 		t.Fatalf("missing CRD error = %v", err)
 	}
 	wrongVersion := &descriptor.Set{Resources: []*descriptor.Resource{{Spec: descriptor.ResourceSpec{
 		CRD: descriptor.CRD{Group: s3GVK.Group, Version: "v9", Kind: s3GVK.Kind},
 	}}}}
-	if err := CheckCRDs(context.Background(), suiteClient, wrongVersion); err == nil || !strings.Contains(err.Error(), "does not serve version v9") {
+	if err := CheckCRDs(context.Background(), envtesting.Client, wrongVersion); err == nil || !strings.Contains(err.Error(), "does not serve version v9") {
 		t.Fatalf("version error = %v", err)
 	}
 }
 
 func TestFailedCreateWaitsForTheRetryDelay(t *testing.T) {
-	requireEnv(t)
-	obj := managedObject(s3GVK, "rejected", "aws", s3ForProvider("kb-rejected", nil), nil)
+	envtesting.RequireEnv(t)
+	obj := envtesting.ManagedObject(s3GVK, "rejected", "aws", s3ForProvider("kb-rejected", nil), nil)
 	before := cloud.s3.createAttempts()
-	create(t, obj)
+	envtesting.Create(t, obj)
 	waitCondition(t, obj, "False", "CreateRejected")
 	time.Sleep(3 * time.Second)
 	if n := cloud.s3.createAttempts() - before; n > 2 {
 		t.Fatalf("%d create attempts in 3s; a rejected create must wait for the next sync", n)
 	}
-	deleteAndWait(t, obj)
+	envtesting.DeleteAndWait(t, obj)
 }
 
 // TestInterruptedCreateResumesWithANameFromTheSpec covers settings that exist once: their read needs the name, which
 // the spec alone gives, so a create that failed half-way goes on by itself at the next sync.
 func TestInterruptedCreateResumesWithANameFromTheSpec(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	cloud.widgets.resetSettings()
 	cloud.widgets.failSettingsChanges(true)
-	settings := managedObject(widgetSettingsGVK, "main", "widgets", map[string]any{"theme": "dark"}, nil)
-	create(t, settings)
+	settings := envtesting.ManagedObject(widgetSettingsGVK, "main", "widgets", map[string]any{"theme": "dark"}, nil)
+	envtesting.Create(t, settings)
 	// The create fails, then the next sync finds the settings under the name of the spec and takes them over: only
 	// the change of the theme still fails.
 	waitState(t, settings, "taken over while the API fails", func(cur *unstructured.Unstructured) bool {
-		return conditionIs(cur, condSynced, "False", "APIError") && cur.GetAnnotations()[api.AnnotationExternalName] == "main"
+		return envtesting.ConditionIs(cur, condSynced, "False", "APIError") && cur.GetAnnotations()[api.AnnotationExternalName] == "main"
 	})
 	cloud.widgets.failSettingsChanges(false)
 	poke(t, settings)
@@ -985,18 +879,18 @@ func TestInterruptedCreateResumesWithANameFromTheSpec(t *testing.T) {
 	if theme := cloud.widgets.settingsTheme(); theme != "dark" {
 		t.Fatalf("theme %q, want the one of the spec", theme)
 	}
-	if ann := fetch(t, settings).GetAnnotations(); ann[api.AnnotationExternalName] != "main" || ann[api.AnnotationCreatePending] != "" {
+	if ann := envtesting.Fetch(t, settings).GetAnnotations(); ann[api.AnnotationExternalName] != "main" || ann[api.AnnotationCreatePending] != "" {
 		t.Fatalf("annotations %v, want the name recorded and no pending create", ann)
 	}
-	deleteAndWait(t, settings)
+	envtesting.DeleteAndWait(t, settings)
 }
 
 func TestCreatePendingWithServerAssignedID(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	cloud.widgets.loseNextResponse()
-	lost := managedObject(widgetGVK, "lost", "widgets", map[string]any{"name": "lost", "size": int64(1)}, nil)
-	create(t, lost)
-	waitFor(t, "widget created", func() bool { _, ids := cloud.widgets.stats(); return len(ids) == 1 })
+	lost := envtesting.ManagedObject(widgetGVK, "lost", "widgets", map[string]any{"name": "lost", "size": int64(1)}, nil)
+	envtesting.Create(t, lost)
+	envtesting.WaitFor(t, "widget created", func() bool { _, ids := cloud.widgets.stats(); return len(ids) == 1 })
 	poke(t, lost)
 	waitCondition(t, lost, "False", "CreatePending")
 	posts, ids := cloud.widgets.stats()
@@ -1006,11 +900,11 @@ func TestCreatePendingWithServerAssignedID(t *testing.T) {
 	adoptCreated(t, lost, ids[0])
 	waitSynced(t, lost)
 
-	big := managedObject(widgetGVK, "big", "widgets", map[string]any{"name": "big", "size": int64(500)}, nil)
-	create(t, big)
+	big := envtesting.ManagedObject(widgetGVK, "big", "widgets", map[string]any{"name": "big", "size": int64(500)}, nil)
+	envtesting.Create(t, big)
 	// The API refuses the create: nothing was created, so a corrected spec creates it with no manual step.
 	waitCondition(t, big, "False", "CreateRejected")
-	if err := edit(t, big, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, big, func(o *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(o.Object, int64(5), "spec", "forProvider", "size")
 	}); err != nil {
 		t.Fatal(err)
@@ -1021,27 +915,27 @@ func TestCreatePendingWithServerAssignedID(t *testing.T) {
 	}
 
 	// A resource whose create was refused holds no object: its deletion completes, and sends no request.
-	refused := managedObject(widgetGVK, "refused", "widgets", map[string]any{"name": "refused", "size": int64(500)}, nil)
-	create(t, refused)
+	refused := envtesting.ManagedObject(widgetGVK, "refused", "widgets", map[string]any{"name": "refused", "size": int64(500)}, nil)
+	envtesting.Create(t, refused)
 	waitCondition(t, refused, "False", "CreateRejected")
-	deleteAndWait(t, refused)
+	envtesting.DeleteAndWait(t, refused)
 	if _, ids = cloud.widgets.stats(); len(ids) != 2 {
 		t.Fatalf("widgets %v after the deletion of a refused resource, want 2", ids)
 	}
-	deleteAndWait(t, lost)
-	deleteAndWait(t, big)
+	envtesting.DeleteAndWait(t, lost)
+	envtesting.DeleteAndWait(t, big)
 	if _, ids = cloud.widgets.stats(); len(ids) != 0 {
 		t.Fatalf("widgets %v survived the deletion of their resources", ids)
 	}
 
 	// A lost response may have left an object: the deletion waits for someone to say, and names both ways out.
 	cloud.widgets.loseNextResponse()
-	unknown := managedObject(widgetGVK, "unknown", "widgets", map[string]any{"name": "unknown", "size": int64(1)}, nil)
-	create(t, unknown)
-	waitFor(t, "widget created", func() bool { _, ids := cloud.widgets.stats(); return len(ids) == 1 })
+	unknown := envtesting.ManagedObject(widgetGVK, "unknown", "widgets", map[string]any{"name": "unknown", "size": int64(1)}, nil)
+	envtesting.Create(t, unknown)
+	envtesting.WaitFor(t, "widget created", func() bool { _, ids := cloud.widgets.stats(); return len(ids) == 1 })
 	poke(t, unknown)
 	waitCondition(t, unknown, "False", "CreatePending")
-	if err := suiteClient.Delete(context.Background(), unknown); err != nil {
+	if err := envtesting.Client.Delete(context.Background(), unknown); err != nil {
 		t.Fatal(err)
 	}
 	waitState(t, unknown, "a deletion that waits", func(cur *unstructured.Unstructured) bool {
@@ -1056,7 +950,7 @@ func TestCreatePendingWithServerAssignedID(t *testing.T) {
 	})
 	_, ids = cloud.widgets.stats()
 	adoptCreated(t, unknown, ids[0])
-	waitFor(t, "unknown deleted", func() bool { return fetch(t, unknown) == nil })
+	envtesting.WaitFor(t, "unknown deleted", func() bool { return envtesting.Fetch(t, unknown) == nil })
 	if _, ids = cloud.widgets.stats(); len(ids) != 0 {
 		t.Fatalf("widgets %v survived the deletion of an adopted resource", ids)
 	}
@@ -1065,7 +959,7 @@ func TestCreatePendingWithServerAssignedID(t *testing.T) {
 // adoptCreated records id as the external name and clears the pending create mark.
 func adoptCreated(t *testing.T, obj *unstructured.Unstructured, id string) {
 	t.Helper()
-	if err := edit(t, obj, func(o *unstructured.Unstructured) {
+	if err := envtesting.Edit(t, obj, func(o *unstructured.Unstructured) {
 		ann := o.GetAnnotations()
 		ann[api.AnnotationExternalName] = id
 		delete(ann, api.AnnotationCreatePending)
@@ -1076,7 +970,7 @@ func adoptCreated(t *testing.T, obj *unstructured.Unstructured, id string) {
 }
 
 func TestDocExamples(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	files, err := filepath.Glob("../../docs/examples/*.yaml")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("examples %v: %v", files, err)
@@ -1090,7 +984,7 @@ func TestDocExamples(t *testing.T) {
 		if err := yaml.Unmarshal(raw, &obj.Object); err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
-		if err := suiteClient.Create(context.Background(), obj, client.DryRunAll); err != nil {
+		if err := envtesting.Client.Create(context.Background(), obj, client.DryRunAll); err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
 	}
@@ -1098,7 +992,7 @@ func TestDocExamples(t *testing.T) {
 
 // TestProviderSchemas checks the rules of the CRDs that only the API server evaluates.
 func TestProviderSchemas(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	const ha, nas = "automation.homeassistant.kbridge.io", "storage.truenas.kbridge.io"
 	list := []any{map[string]any{"trigger": "sun"}, "{{ true }}"}
 	blueprint := map[string]any{"path": "a.yaml", "input": map[string]any{"wait": int64(5)}}
@@ -1123,7 +1017,7 @@ func TestProviderSchemas(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			gvk := schema.GroupVersionKind{Group: tt.group, Version: "v1alpha1", Kind: tt.kind}
-			err := suiteClient.Create(context.Background(), managedObject(gvk, "schema-check", "pc", tt.spec, nil), client.DryRunAll)
+			err := envtesting.Client.Create(context.Background(), envtesting.ManagedObject(gvk, "schema-check", "pc", tt.spec, nil), client.DryRunAll)
 			if (err == nil) != (tt.want == "") || (err != nil && !strings.Contains(err.Error(), tt.want)) {
 				t.Fatalf("Create() error = %v, want %q", err, tt.want)
 			}
@@ -1222,7 +1116,7 @@ var kroSamples = map[string]any{
 
 // TestKroExamples dry-runs the kbridge templates of every ResourceGraphDefinition example against the generated CRDs.
 func TestKroExamples(t *testing.T) {
-	requireEnv(t)
+	envtesting.RequireEnv(t)
 	files, err := filepath.Glob("../../docs/examples/kro/*-rgd.yaml")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("kro examples %v: %v", files, err)
@@ -1261,7 +1155,7 @@ func checkKroTemplates(t *testing.T, file string) int {
 			continue
 		}
 		substituteKro(t, obj.Object)
-		if err := suiteClient.Create(context.Background(), obj, client.DryRunAll); err != nil {
+		if err := envtesting.Client.Create(context.Background(), obj, client.DryRunAll); err != nil {
 			t.Fatalf("resource %s: %v", r.ID, err)
 		}
 		checked++

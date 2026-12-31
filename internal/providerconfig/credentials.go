@@ -1,4 +1,4 @@
-package controller
+package providerconfig
 
 import (
 	"context"
@@ -45,8 +45,8 @@ func newCredentialStore(reader client.Reader, namespace string, ttl time.Duratio
 	return &credentialStore{reader: reader, namespace: namespace, ttl: ttl, entries: map[string]credentialEntry{}}
 }
 
-// providerConfigSpec decodes the spec of a ProviderConfig.
-func providerConfigSpec(pc *unstructured.Unstructured) (api.ProviderConfigSpec, error) {
+// Spec decodes the spec of a ProviderConfig.
+func Spec(pc *unstructured.Unstructured) (api.ProviderConfigSpec, error) {
 	var spec api.ProviderConfigSpec
 	raw, _, err := unstructured.NestedMap(pc.Object, "spec")
 	if err == nil {
@@ -87,7 +87,7 @@ func (s *credentialStore) resolve(ctx context.Context, spec api.ProviderConfigSp
 	}
 	if auth != descriptor.AuthAWSSigV4 {
 		if spec.Credentials.Source != api.SourceSecret {
-			return engine.Credentials{}, permanent(reasonCredentials, "auth type %s needs credentials source %s", auth, api.SourceSecret)
+			return engine.Credentials{}, failf(KindCredentials, "auth type %s needs credentials source %s", auth, api.SourceSecret)
 		}
 		return engine.Credentials{Values: values}, nil
 	}
@@ -101,12 +101,12 @@ func (s *credentialStore) resolve(ctx context.Context, spec api.ProviderConfigSp
 // readSecret returns the data of a Secret of the controller namespace.
 func (s *credentialStore) readSecret(ctx context.Context, ref *api.SecretRef) (map[string]string, error) {
 	if ref == nil {
-		return nil, permanent(reasonCredentials, "credentials source %s needs secretRef", api.SourceSecret)
+		return nil, failf(KindCredentials, "credentials source %s needs secretRef", api.SourceSecret)
 	}
 	var secret corev1.Secret
 	err := s.reader.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: ref.Name}, &secret)
 	if apierrors.IsNotFound(err) {
-		return nil, permanent(reasonCredentials, "secret %s/%s not found", s.namespace, ref.Name)
+		return nil, failf(KindCredentials, "secret %s/%s not found", s.namespace, ref.Name)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read secret %s/%s: %w", s.namespace, ref.Name, err)
@@ -126,7 +126,7 @@ func awsCredentials(spec api.CredentialsSpec, secret map[string]string) (aws.Cre
 	}
 	if spec.AssumeRoleARN != "" {
 		if spec.STSRegion == "" {
-			return nil, permanent(reasonCredentials, "assumeRoleARN needs stsRegion")
+			return nil, failf(KindCredentials, "assumeRoleARN needs stsRegion")
 		}
 		client := sts.New(sts.Options{Region: spec.STSRegion, Credentials: base})
 		base = stscreds.NewAssumeRoleProvider(client, spec.AssumeRoleARN)
@@ -139,19 +139,19 @@ func awsBase(spec api.CredentialsSpec, secret map[string]string) (aws.Credential
 	switch spec.Source {
 	case api.SourceSecret:
 		if secret["accessKeyId"] == "" || secret["secretAccessKey"] == "" {
-			return nil, permanent(reasonCredentials, "the secret must hold accessKeyId and secretAccessKey")
+			return nil, failf(KindCredentials, "the secret must hold accessKeyId and secretAccessKey")
 		}
 		return credentials.NewStaticCredentialsProvider(secret["accessKeyId"], secret["secretAccessKey"], secret["sessionToken"]), nil
 	case api.SourceWebIdentity:
 		role, file := os.Getenv("AWS_ROLE_ARN"), os.Getenv("AWS_WEB_IDENTITY_TOKEN_FILE")
 		if role == "" || file == "" || spec.STSRegion == "" {
-			return nil, permanent(reasonCredentials, "WebIdentity needs AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE (set by IRSA) and stsRegion")
+			return nil, failf(KindCredentials, "WebIdentity needs AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE (set by IRSA) and stsRegion")
 		}
 		return stscreds.NewWebIdentityRoleProvider(sts.New(sts.Options{Region: spec.STSRegion}), role, stscreds.IdentityTokenFile(file)), nil
 	case api.SourcePodIdentity:
 		uri, file := os.Getenv("AWS_CONTAINER_CREDENTIALS_FULL_URI"), os.Getenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE")
 		if uri == "" || file == "" {
-			return nil, permanent(reasonCredentials, "PodIdentity needs AWS_CONTAINER_CREDENTIALS_FULL_URI and AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE (set by EKS Pod Identity)")
+			return nil, failf(KindCredentials, "PodIdentity needs AWS_CONTAINER_CREDENTIALS_FULL_URI and AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE (set by EKS Pod Identity)")
 		}
 		token := endpointcreds.TokenProviderFunc(func() (string, error) {
 			b, err := os.ReadFile(file) // #nosec G304 G703 -- path set by the EKS Pod Identity agent.
@@ -159,5 +159,5 @@ func awsBase(spec api.CredentialsSpec, secret map[string]string) (aws.Credential
 		})
 		return endpointcreds.New(uri, func(o *endpointcreds.Options) { o.AuthorizationTokenProvider = token }), nil
 	}
-	return nil, permanent(reasonCredentials, "unknown credentials source %q", spec.Source)
+	return nil, failf(KindCredentials, "unknown credentials source %q", spec.Source)
 }
