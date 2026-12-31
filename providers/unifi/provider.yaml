@@ -15,7 +15,9 @@ spec:
     burst: 10
   timeout: 10s
   retryable: [429, 502, 503, 504]
+  # The official API gives a code and a message; the private API, which unifi/port-forward uses, gives meta.msg.
   errorMessage: >-
-    type(response.body) == map && type(response.body.?message.orValue(null)) == string
-      ? (type(response.body.?code.orValue(null)) == string ? response.body.code + ": " : "") + response.body.message
-      : ""
+    type(response.body) != map ? ""
+      : (type(response.body.?message.orValue(null)) == string
+        ? (type(response.body.?code.orValue(null)) == string ? response.body.code + ": " : "") + response.body.message
+        : (type(response.body.?meta.?msg.orValue(null)) == string ? response.body.meta.msg : ""))

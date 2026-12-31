@@ -344,51 +344,86 @@ h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: -0.01em; }
 .provider-links a:hover { border-color: var(--violet); background: var(--violet-soft); }
 .provider-links span { color: var(--faint); font: 12px var(--mono); }
 .actions.center { display: flex; justify-content: center; margin: 0; }
-.selector { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
-.selector-list { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 84px; max-height: calc(100vh - 108px); overflow-y: auto; padding-right: 4px; overscroll-behavior: contain; }
-.selector-search { position: sticky; top: 0; z-index: 1; }
-.selector-list button, .selector-more {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  transition: border-color .15s, background .15s;
-}
-.selector-list button span, .selector-more span { color: var(--faint); font-size: 13px; }
-.selector-list button[aria-selected="true"] { border-color: rgba(167, 139, 250, 0.6); background: linear-gradient(135deg, rgba(139, 92, 246, 0.16), rgba(34, 211, 238, 0.06)); }
-.selector-list button:hover, .selector-more:hover { border-color: var(--border-strong); }
-.selector-search {
+.selector { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+.selector-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 84px; max-height: calc(100vh - 108px); min-width: 0; }
+/* The chips narrow the list to one provider without typing. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--muted); font: 600 13px var(--sans); cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.chip span { color: var(--faint); font: 11px var(--mono); }
+.chip:hover { border-color: var(--violet); color: var(--text); }
+.chip[aria-pressed="true"] { border-color: var(--violet-2); background: var(--violet-2); color: #fff; }
+.chip[aria-pressed="true"] span { color: rgba(255, 255, 255, 0.75); }
+.chip:focus-visible, .selector-list button:focus-visible, .selector-jump:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+.selector-search, .selector-jump {
   width: 100%;
-  padding: 11px 14px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-2);
+  border-radius: 10px;
+  background: var(--bg);
   color: var(--text);
   font: inherit;
   font-size: 15px;
 }
 .selector-search::placeholder { color: var(--faint); }
-.selector-search:focus { outline: none; border-color: rgba(167, 139, 250, 0.6); }
-.selector-group { display: flex; flex-direction: column; gap: 8px; }
+.selector-search:focus { outline: none; border-color: var(--violet); }
+/* The menu replaces the list on a narrow screen. */
+.selector-jump { display: none; }
+.selector-list { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; overscroll-behavior: contain; }
+.selector-group { display: flex; flex-direction: column; gap: 2px; }
 .selector-group[hidden], .selector-list button[hidden] { display: none; }
-.selector-group-title { margin: 6px 0 0; color: var(--violet-2); font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
-.selector-list button.selector-setup { border-left: 3px solid var(--violet-2); }
-.panel-lead { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
-.selector-empty { margin: 0; color: var(--faint); font-size: 14px; }
-.selector-more { border-style: dashed; }
-.selector-more span { color: var(--violet-2); }
-.selector-panel { min-width: 0; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 0 18px; }
-.facts div { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-.facts dt { color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
-.facts dd { margin: 4px 0 0; font-size: 14px; }
+.selector-group-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; padding: 0 10px; color: var(--violet-2); font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.selector-group-title span { color: var(--faint); font: 11px var(--mono); letter-spacing: 0; }
+.selector-list button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-size: 14.5px;
+  cursor: pointer;
+  transition: background .15s;
+}
+.selector-list button strong { font-weight: 500; }
+.selector-list button span { flex: none; color: var(--faint); font-size: 12px; }
+.selector-list button:hover { background: var(--surface); }
+.selector-list button[aria-selected="true"] { border-left-color: var(--violet-2); background: var(--violet-soft); }
+.selector-list button[aria-selected="true"] strong { color: var(--violet-2); font-weight: 600; }
+/* The setup comes first in its group and reads as a step, not as a resource. */
+.selector-list button.selector-setup strong { font-weight: 600; }
+.selector-empty { margin: 0; padding: 0 10px; color: var(--faint); font-size: 14px; }
+.selector-more { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: 10px; color: var(--text); font-size: 14.5px; }
+.selector-more:hover { border-color: var(--violet); }
+.selector-more span { color: var(--violet-2); font-size: 13px; }
+.selector-panel { min-width: 0; padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.panel-eyebrow { margin: 0; color: var(--violet-2); font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.panel-head h2 { margin: 2px 0 0; font-size: 24px; line-height: 1.25; }
+.panel-kind { margin: 6px 0 0; color: var(--faint); font-size: 13px; }
+.panel-kind code { padding: 1px 6px; border-radius: 5px; background: var(--violet-soft); color: var(--violet-2); font: 12.5px var(--mono); }
+.panel-doc { flex: none; padding: 7px 14px; border: 1px solid var(--border); border-radius: 999px; color: var(--violet-2); font-size: 13px; font-weight: 600; }
+.panel-doc:hover { border-color: var(--violet); background: var(--violet-soft); }
+.panel-lead { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.badges li { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; }
+.badges span { color: var(--faint); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.pane-step { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.subtabs-copy { margin-left: auto; }
+.panel-links { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0; }
+.badges a { color: var(--violet-2); font-weight: 600; }
+.badges a:hover { text-decoration: underline; }
+.page-head { margin: 0 0 20px; }
+.page-head h1 { margin: 0; font-size: 28px; }
+.page-head p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+/* A title of an example may take two lines in the list. */
+.examples .selector-list button strong { line-height: 1.35; }
+.examples .panel-lead p { margin: 0; }
 .subtabs-bar { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
 .subtabs-bar::-webkit-scrollbar { display: none; }
 .subtabs-bar button { flex: none; white-space: nowrap; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font: 600 13px var(--sans); cursor: pointer; }
@@ -503,9 +538,15 @@ pre code { padding: 0; background: none; font-size: inherit; }
   .nav-open .nav-links { display: flex; }
   .nav-actions { margin: 10px 0 0; }
   .grid-3, .split, .step { grid-template-columns: 1fr; }
-  /* The list becomes a box of its own above the panel, so that many providers do not push the panel out of view. */
-  .selector { grid-template-columns: minmax(0, 1fr); }
-  .selector-list { position: static; max-height: 300px; padding: 0 4px 0 0; }
+  /* A row of chips and a menu replace the list above the panel. */
+  .selector { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .selector-side { position: static; max-height: none; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; }
+  .selector-search, .selector-list { display: none; }
+  .selector-jump { display: block; }
+  .providers-page .pane-code.tall { max-height: 70vh; }
   .selector-panel { scroll-margin-top: 84px; }
   .window-body { grid-template-columns: 1fr; }
   .pane + .pane { border-left: 0; border-top: 1px solid var(--border); }
@@ -521,7 +562,7 @@ pre code { padding: 0; background: none; font-size: inherit; }
 @media (max-width: 600px) {
   .grid-4 { grid-template-columns: 1fr; }
   .selector-panel { padding: 14px; }
-  .selector-list { max-height: 240px; }
+  .panel-head { flex-direction: column; }
   .pane-code pre { padding: 12px !important; font-size: 12px; }
   .pane-code, .pane-code.tall { max-height: min(460px, 65vh); }
   .section { padding: 64px 20px; }
@@ -535,5 +576,3 @@ pre code { padding: 0; background: none; font-size: inherit; }
 }
 
 /* Examples stack one panel each, with the space a long file needs. */
-.examples .example { margin-top: 24px; }
-.examples .example h2 { margin-top: 0; font-size: 1.5rem; letter-spacing: 0; }

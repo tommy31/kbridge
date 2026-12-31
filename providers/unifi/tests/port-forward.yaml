@@ -1,0 +1,143 @@
+# The responses have the form that clients of the private API describe; a real UDM Pro on Network 11.1.61 accepted these calls for a disabled rule.
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: port-forward
+spec:
+  resource: unifi/port-forward
+  endpoint: https://unifi.example.internal/proxy/network/api
+  config: {siteName: default}
+  cases:
+    - name: create a rule open to any source on the first WAN
+      operation: create
+      spec: {name: Web, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443"}
+      calls:
+        - expect:
+            method: POST
+            host: unifi.example.internal
+            path: /proxy/network/api/s/default/rest/portforward
+            headers: {X-API-KEY: test-token}
+            body: {name: Web, enabled: true, pfwd_interface: wan, src: any, proto: tcp, dst_port: "443", fwd: 10.99.0.10, fwd_port: "8443", log: false}
+          respond:
+            status: 200
+            body: {meta: {rc: ok}, data: [{_id: 66f1a2b3c4d5e6f708192a3b, site_id: 5f0e7a522a0b4a3e8f4e2b1c, name: Web, enabled: true, pfwd_interface: wan, src: any, proto: tcp, dst_port: "443", fwd: 10.99.0.10, fwd_port: "8443", log: false}]}
+      want: {id: 66f1a2b3c4d5e6f708192a3b}
+
+    - name: create sends the settings of the spec
+      operation: create
+      spec: {name: Game, enabled: false, interface: both, protocol: tcp_udp, port: "27015-27030,27036", forwardIp: 10.99.0.20, forwardPort: "27015-27030,27036", logging: true}
+      calls:
+        - expect:
+            method: POST
+            path: /proxy/network/api/s/default/rest/portforward
+            body: {name: Game, enabled: false, pfwd_interface: both, src: any, proto: tcp_udp, dst_port: "27015-27030,27036", fwd: 10.99.0.20, fwd_port: "27015-27030,27036", log: true}
+          respond:
+            status: 200
+            body: {meta: {rc: ok}, data: [{_id: 66f1a2b3c4d5e6f708192a3c, name: Game}]}
+      want: {id: 66f1a2b3c4d5e6f708192a3c}
+
+    - name: read finds the rule in the list
+      operation: read
+      spec: {name: Web, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443"}
+      id: 66f1a2b3c4d5e6f708192a3b
+      calls:
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body:
+              meta: {rc: ok}
+              data:
+                - {_id: 66f1a2b3c4d5e6f708192a3c, name: Game, enabled: false, pfwd_interface: both, src: any, proto: tcp_udp, dst_port: "27015", fwd: 10.99.0.20, fwd_port: "27015", log: true}
+                - {_id: 66f1a2b3c4d5e6f708192a3b, site_id: 5f0e7a522a0b4a3e8f4e2b1c, name: Web, enabled: true, pfwd_interface: wan, src: any, proto: tcp, dst_port: "443", fwd: 10.99.0.10, fwd_port: "8443", log: false}
+      want:
+        observed: {name: Web, enabled: true, interface: wan, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443", logging: false}
+
+    - name: a rule that the list does not hold reads as absent
+      operation: read
+      spec: {name: Web, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443"}
+      id: 66f1a2b3c4d5e6f708192a3b
+      calls:
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: {meta: {rc: ok}, data: []}
+      want: {absent: true}
+
+    - name: sync reverts a changed port and keeps the limit on sources
+      operation: sync
+      spec: {name: Web, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443"}
+      id: 66f1a2b3c4d5e6f708192a3b
+      calls:
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: &drifted {meta: {rc: ok}, data: [{_id: 66f1a2b3c4d5e6f708192a3b, site_id: 5f0e7a522a0b4a3e8f4e2b1c, name: Web, enabled: true, pfwd_interface: wan, src: 203.0.113.0/24, proto: tcp, dst_port: "443", fwd: 10.99.0.10, fwd_port: "9443", log: false}]}
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: *drifted
+        - expect:
+            method: PUT
+            path: /proxy/network/api/s/default/rest/portforward/66f1a2b3c4d5e6f708192a3b
+            body: {_id: 66f1a2b3c4d5e6f708192a3b, site_id: 5f0e7a522a0b4a3e8f4e2b1c, name: Web, enabled: true, pfwd_interface: wan, src: 203.0.113.0/24, proto: tcp, dst_port: "443", fwd: 10.99.0.10, fwd_port: "8443", log: false}
+          respond:
+            status: 200
+            body: &synced {meta: {rc: ok}, data: [{_id: 66f1a2b3c4d5e6f708192a3b, site_id: 5f0e7a522a0b4a3e8f4e2b1c, name: Web, enabled: true, pfwd_interface: wan, src: 203.0.113.0/24, proto: tcp, dst_port: "443", fwd: 10.99.0.10, fwd_port: "8443", log: false}]}
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: *synced
+      want:
+        changed: [forwardPort]
+        observed: {name: Web, enabled: true, interface: wan, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443", logging: false}
+
+    - name: an error of the private API carries its message
+      operation: create
+      spec: {name: Web, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443"}
+      calls:
+        - expect: {method: POST, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 400
+            body: {meta: {rc: error, msg: api.err.InvalidPayload}, data: []}
+      want: {error: api.err.InvalidPayload}
+
+    - name: delete removes a rule that exists
+      operation: delete
+      spec: {name: Web, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443"}
+      id: 66f1a2b3c4d5e6f708192a3b
+      calls:
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: {meta: {rc: ok}, data: [{_id: 66f1a2b3c4d5e6f708192a3b, name: Web}]}
+        - expect: {method: DELETE, path: /proxy/network/api/s/default/rest/portforward/66f1a2b3c4d5e6f708192a3b}
+          respond:
+            status: 200
+            body: {meta: {rc: ok}, data: []}
+
+    - name: delete sends nothing for a rule already gone
+      operation: delete
+      spec: {name: Web, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443"}
+      id: 66f1a2b3c4d5e6f708192a3b
+      calls:
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: {meta: {rc: ok}, data: []}
+
+    - name: discover the rules
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: &all {meta: {rc: ok}, data: [{_id: 66f1a2b3c4d5e6f708192a3b, name: Web, enabled: true, pfwd_interface: wan, src: any, proto: tcp, dst_port: "443", fwd: 10.99.0.10, fwd_port: "8443", log: false}]}
+        - expect: {method: GET, path: /proxy/network/api/s/default/rest/portforward}
+          respond:
+            status: 200
+            body: *all
+      want:
+        discovered:
+          - id: 66f1a2b3c4d5e6f708192a3b
+            name: Web
+            forProvider: {name: Web, enabled: true, interface: wan, protocol: tcp, port: "443", forwardIp: 10.99.0.10, forwardPort: "8443", logging: false}

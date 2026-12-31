@@ -153,6 +153,8 @@ The credentials need the right to list the objects, in addition to what the reso
 | `unifi/network` | Networks that the gateway does not manage. Only the DHCP mode is taken over, not the other DHCP settings. | None. |
 | `unifi/firewall-zone`, `unifi/traffic-matching-list` | Nothing beyond the rule for every `unifi` resource. | None. |
 | `unifi/firewall-policy` | Policies with a protocol or a filter that the kind cannot express. | None. |
+| `unifi/acl-rule` | Rules that UniFi defines itself. | None. |
+| `unifi/port-forward` | Nothing. The limit on sources of a rule is not taken over. | None. |
 | `home-assistant/automation`, `home-assistant/scene` | Objects that the editors of the interface cannot reach, such as those of a package. | None. |
 | `home-assistant/script` | The same, and the scripts whose entity ID was renamed. | None. |
 | `truenas/dataset` | Pools, volumes and the datasets of the TrueNAS apps. Only the properties that the dataset sets itself are taken over. | None. |

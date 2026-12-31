@@ -13357,6 +13357,243 @@ metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: unifi
+    kbridge.io/resource: acl-rule
+  name: rules.acl.unifi.kbridge.io
+spec:
+  group: acl.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Rule
+    listKind: RuleList
+    plural: rules
+    singular: rule
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  action:
+                    enum:
+                    - ALLOW
+                    - BLOCK
+                    type: string
+                  description:
+                    maxLength: 256
+                    type: string
+                  destination:
+                    properties:
+                      addresses:
+                        items:
+                          maxLength: 18
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      macAddresses:
+                        items:
+                          pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      networks:
+                        items:
+                          maxLength: 128
+                          minLength: 1
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      ports:
+                        items:
+                          maximum: 65535
+                          minimum: 1
+                          type: integer
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      prefixLength:
+                        maximum: 48
+                        minimum: 1
+                        type: integer
+                    type: object
+                    x-kubernetes-validations:
+                    - message: networks and addresses exclude each other
+                      rule: '!(has(self.networks) && has(self.addresses))'
+                    - message: prefixLength needs macAddresses
+                      rule: '!has(self.prefixLength) || has(self.macAddresses)'
+                    - message: an address is an IPv4 address or a subnet in canonical
+                        form, such as 10.0.0.0/24
+                      rule: |-
+                        !has(self.addresses) || self.addresses.all(i,
+                          (isIP(i) && ip(i).family() == 4)
+                          || (isCIDR(i) && cidr(i).ip().family() == 4 && string(cidr(i).masked()) == i))
+                  enabled:
+                    type: boolean
+                  name:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  network:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  protocol:
+                    enum:
+                    - ALL
+                    - TCP
+                    - UDP
+                    - TCP_UDP
+                    type: string
+                  source:
+                    properties:
+                      addresses:
+                        items:
+                          maxLength: 18
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      macAddresses:
+                        items:
+                          pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      networks:
+                        items:
+                          maxLength: 128
+                          minLength: 1
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      ports:
+                        items:
+                          maximum: 65535
+                          minimum: 1
+                          type: integer
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      prefixLength:
+                        maximum: 48
+                        minimum: 1
+                        type: integer
+                    type: object
+                    x-kubernetes-validations:
+                    - message: networks and addresses exclude each other
+                      rule: '!(has(self.networks) && has(self.addresses))'
+                    - message: prefixLength needs macAddresses
+                      rule: '!has(self.prefixLength) || has(self.macAddresses)'
+                    - message: an address is an IPv4 address or a subnet in canonical
+                        form, such as 10.0.0.0/24
+                      rule: |-
+                        !has(self.addresses) || self.addresses.all(i,
+                          (isIP(i) && ip(i).family() == 4)
+                          || (isCIDR(i) && cidr(i).ip().family() == 4 && string(cidr(i).masked()) == i))
+                  type:
+                    enum:
+                    - IPV4
+                    - MAC
+                    type: string
+                required:
+                - name
+                - type
+                - action
+                type: object
+                x-kubernetes-validations:
+                - message: a MAC rule, and only it, needs network
+                  rule: (self.type == "MAC") == has(self.network)
+                - message: protocol needs type IPV4
+                  rule: self.type == "IPV4" || !has(self.protocol)
+                - message: ports need the protocol TCP, UDP or TCP_UDP
+                  rule: |-
+                    !has(self.protocol) || self.protocol != "ALL"
+                      || !((has(self.source) && has(self.source.ports)) || (has(self.destination) && has(self.destination.ports)))
+                - message: a MAC rule filters on macAddresses and prefixLength, an
+                    IPV4 rule on networks, addresses and ports
+                  rule: |-
+                    !has(self.source) || (self.type == "MAC"
+                      ? !has(self.source.networks) && !has(self.source.addresses) && !has(self.source.ports)
+                      : !has(self.source.macAddresses) && !has(self.source.prefixLength))
+                - message: a MAC rule filters on macAddresses and prefixLength, an
+                    IPV4 rule on networks, addresses and ports
+                  rule: |-
+                    !has(self.destination) || (self.type == "MAC"
+                      ? !has(self.destination.networks) && !has(self.destination.addresses) && !has(self.destination.ports)
+                      : !has(self.destination.macAddresses) && !has(self.destination.prefixLength))
+                - message: type is immutable
+                  rule: has(oldSelf.type) == has(self.type) && (!has(self.type) ||
+                    self.type == oldSelf.type)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
     kbridge.io/resource: dns-record
   name: records.dns.unifi.kbridge.io
 spec:
@@ -14010,6 +14247,119 @@ metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: unifi
+    kbridge.io/resource: port-forward
+  name: portforwards.nat.unifi.kbridge.io
+spec:
+  group: nat.unifi.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: PortForward
+    listKind: PortForwardList
+    plural: portforwards
+    singular: portforward
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  enabled:
+                    type: boolean
+                  forwardIp:
+                    format: ipv4
+                    type: string
+                  forwardPort:
+                    maxLength: 128
+                    pattern: ^[0-9]{1,5}(-[0-9]{1,5})?(,[0-9]{1,5}(-[0-9]{1,5})?)*$
+                    type: string
+                  interface:
+                    enum:
+                    - wan
+                    - wan2
+                    - both
+                    - all
+                    type: string
+                  logging:
+                    type: boolean
+                  name:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  port:
+                    maxLength: 128
+                    pattern: ^[0-9]{1,5}(-[0-9]{1,5})?(,[0-9]{1,5}(-[0-9]{1,5})?)*$
+                    type: string
+                  protocol:
+                    enum:
+                    - tcp_udp
+                    - tcp
+                    - udp
+                    type: string
+                required:
+                - name
+                - protocol
+                - port
+                - forwardIp
+                - forwardPort
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: unifi
     kbridge.io/resource: traffic-matching-list
   name: trafficmatchinglists.firewall.unifi.kbridge.io
 spec:
@@ -14130,6 +14480,36 @@ metadata:
     app.kubernetes.io/part-of: kbridge
   name: kbridge
 rules:
+- apiGroups:
+  - acl.unifi.kbridge.io
+  resources:
+  - rules
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - acl.unifi.kbridge.io
+  resources:
+  - rules/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - acl.unifi.kbridge.io
+  resources:
+  - rules/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - acl.unifi.kbridge.io
+  resources:
+  - rules
+  verbs:
+  - create
 - apiGroups:
   - automation.homeassistant.kbridge.io
   resources:
@@ -14891,6 +15271,36 @@ rules:
   verbs:
   - update
 - apiGroups:
+  - nat.unifi.kbridge.io
+  resources:
+  - portforwards
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - nat.unifi.kbridge.io
+  resources:
+  - portforwards/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - nat.unifi.kbridge.io
+  resources:
+  - portforwards/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - nat.unifi.kbridge.io
+  resources:
+  - portforwards
+  verbs:
+  - create
+- apiGroups:
   - network.unifi.kbridge.io
   resources:
   - networks
@@ -15365,10 +15775,12 @@ rules:
   - nfsshares.sharing.truenas.kbridge.io
   - smbshares.sharing.truenas.kbridge.io
   - snapshottasks.storage.truenas.kbridge.io
+  - rules.acl.unifi.kbridge.io
   - records.dns.unifi.kbridge.io
   - policies.firewall.unifi.kbridge.io
   - zones.firewall.unifi.kbridge.io
   - networks.network.unifi.kbridge.io
+  - portforwards.nat.unifi.kbridge.io
   - trafficmatchinglists.firewall.unifi.kbridge.io
   resources:
   - customresourcedefinitions

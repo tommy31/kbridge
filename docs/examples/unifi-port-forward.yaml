@@ -1,0 +1,14 @@
+# The gateway forwards port 443 of its first WAN to a reverse proxy of the local network.
+apiVersion: nat.unifi.kbridge.io/v1alpha1
+kind: PortForward
+metadata:
+  name: web
+  namespace: web
+spec:
+  providerConfigRef: unifi-home-private
+  forProvider:
+    name: Web
+    protocol: tcp
+    port: "443"
+    forwardIp: 10.99.0.10
+    forwardPort: "8443"
