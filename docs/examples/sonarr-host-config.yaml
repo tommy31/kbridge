@@ -9,6 +9,9 @@ spec:
   providerConfigRef: sonarr
   forProvider:
     instanceName: Sonarr Home
+    authenticationRequired: disabledForLocalAddresses
+    allowedHosts: sonarr.example.internal
+    trustedNetworks: 10.42.0.0/16
     analyticsEnabled: false
     backupRetention: 28
     proxyEnabled: true

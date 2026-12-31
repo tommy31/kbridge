@@ -45,6 +45,8 @@ Each shipped resource has a short graph that passes instance values into the kbr
 | TrueNAS dataset, NFS share and snapshot task | [`nas-share-rgd.yaml`](examples/kro/nas-share-rgd.yaml) | `dataset`, `network` | dataset name, exported path |
 | Sonarr tag and series | [`series-request-rgd.yaml`](examples/kro/series-request-rgd.yaml) | `tvdbId`, `tag` | title, path |
 | Radarr tag and movie | [`movie-request-rgd.yaml`](examples/kro/movie-request-rgd.yaml) | `tmdbId`, `tag` | title, path |
+| GitHub directories, Radarr custom formats and quality profiles | [`radarr-trash-profiles-rgd.yaml`](examples/kro/radarr-trash-profiles-rgd.yaml) | `templateUrls`, `qualityProfiles`: see [TRaSH Guides profiles](trash-guides.md) | none |
+| GitHub directories, Sonarr custom formats and quality profiles | [`sonarr-trash-profiles-rgd.yaml`](examples/kro/sonarr-trash-profiles-rgd.yaml) | the same | none |
 | UniFi network, zone, policy and list | [`lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) | `name`, `vlanId`, `gateway`, `dhcpStart`, `dhcpStop` | zone ID, network ID |
 
 ## Example : a WebStorage API

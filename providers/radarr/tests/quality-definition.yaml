@@ -42,6 +42,16 @@ spec:
       want:
         observed: {quality: HDTV-1080p, title: HDTV-1080p, minSize: 5, preferredSize: 30, maxSize: 0}
 
+    - name: read a quality whose sizes the application leaves out
+      operation: read
+      id: "9"
+      spec: {quality: HDTV-1080p}
+      calls:
+        - expect: {method: GET, path: /api/v3/qualitydefinition/9}
+          respond: {status: 200, body: {id: 9, quality: {id: 9, name: HDTV-1080p, source: tv, resolution: 1080}, title: HDTV-1080p, weight: 9}}
+      want:
+        observed: {quality: HDTV-1080p, title: HDTV-1080p, minSize: 0, preferredSize: 0, maxSize: 0}
+
     - name: read a missing quality
       operation: read
       id: "99"

@@ -314,3 +314,36 @@ func TestAdoptAfterInterruptedCreate(t *testing.T) {
 		t.Fatalf("events = %v, want %q", events.notes, want)
 	}
 }
+
+func TestManagedElsewhere(t *testing.T) {
+	gvk := schema.GroupVersionKind{Group: "radarr.kbridge.io", Version: "v1alpha1", Kind: "CustomFormat"}
+	// format builds a custom format resource, with the identifier of the object it manages when it has one.
+	format := func(name, config, external, title string) *unstructured.Unstructured {
+		obj := &unstructured.Unstructured{}
+		obj.SetGroupVersionKind(gvk)
+		obj.SetName(name)
+		obj.SetNamespace("media")
+		if external != "" {
+			obj.SetAnnotations(map[string]string{api.AnnotationExternalName: external})
+		}
+		_ = unstructured.SetNestedField(obj.Object, config, "spec", "providerConfigRef")
+		_ = unstructured.SetNestedMap(obj.Object, map[string]any{"name": title}, "spec", "forProvider")
+		return obj
+	}
+	self := format("remux", "radarr", "", "Remux")
+	objects := []client.Object{self, format("web", "radarr", "7", "WEB"), format("pending", "radarr", "", "Pending"), format("other", "radarr-4k", "9", "Other")}
+	r := &Reconciler{reader: fake.NewClientBuilder().WithObjects(objects...).Build(), gvk: gvk}
+	ctx := context.Background()
+
+	// Only an object that a resource of the same ProviderConfig manages is left out of the lookup.
+	taken, err := r.managedElsewhere(ctx, managed{obj: self}, []string{"name"})
+	if err != nil || len(taken) != 1 || !taken["7"] {
+		t.Fatalf("managedElsewhere() = %v, %v, want only the object 7", taken, err)
+	}
+
+	// A resource with the same identity fields already manages the object: two resources must not manage it.
+	twin := format("remux-twin", "radarr", "", "WEB")
+	if _, err := r.managedElsewhere(ctx, managed{obj: twin}, []string{"name"}); err == nil || reasonOf(err) != reasonAdoption {
+		t.Fatalf("managedElsewhere() for a twin = %v, want %s", err, reasonAdoption)
+	}
+}

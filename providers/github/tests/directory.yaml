@@ -1,0 +1,109 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: directory
+spec:
+  resource: github/directory
+  cases:
+    - name: create looks the folder up
+      operation: create
+      spec: &spec {owner: TRaSH-Guides, repo: Guides, ref: master, path: docs/json/radarr/quality-profiles}
+      calls:
+        - expect:
+            method: POST
+            host: api.github.com
+            path: /graphql
+            headers: {Authorization: Bearer test-token}
+            bodyContains: {variables: {owner: TRaSH-Guides, repo: Guides, expr: "master:docs/json/radarr/quality-profiles"}}
+          respond: {status: 200, body: {data: {repository: {object: {id: T_kwDOexample}}}}}
+      want: {id: TRaSH-Guides/Guides/docs/json/radarr/quality-profiles}
+
+    - name: create names a folder that the ref does not have
+      operation: create
+      spec: {owner: TRaSH-Guides, repo: Guides, ref: master, path: docs/nope}
+      calls:
+        - expect: {method: POST, path: /graphql}
+          respond: {status: 200, body: {data: {repository: {object: null}}}}
+      want: {error: no folder docs/nope at master in TRaSH-Guides/Guides}
+
+    - name: create reports the error of GitHub
+      operation: create
+      spec: {owner: TRaSH-Guides, repo: Nope, ref: master, path: docs/json}
+      calls:
+        - expect: {method: POST, path: /graphql}
+          respond: {status: 200, body: {data: {repository: null}, errors: [{type: NOT_FOUND, message: "Could not resolve to a Repository with the name 'TRaSH-Guides/Nope'."}]}}
+      want: {error: Could not resolve to a Repository}
+
+    - name: read gives the text of each file and leaves out the subfolders and the binary files
+      operation: read
+      id: TRaSH-Guides/Guides/docs/json/radarr/quality-profiles
+      spec: *spec
+      calls:
+        - expect:
+            method: POST
+            path: /graphql
+            bodyContains: {variables: {owner: TRaSH-Guides, repo: Guides, expr: "master:docs/json/radarr/quality-profiles"}}
+          respond:
+            status: 200
+            body:
+              data:
+                repository:
+                  object:
+                    entries:
+                      - {name: hd-bluray-web.json, type: blob, object: {text: '{"name": "HD Bluray + WEB"}'}}
+                      - {name: uhd-bluray-web.json, type: blob, object: {text: '{"name": "UHD Bluray + WEB"}'}}
+                      - {name: archive, type: tree, object: {}}
+                      - {name: logo.png, type: blob, object: {text: null}}
+      want:
+        observed:
+          owner: TRaSH-Guides
+          repo: Guides
+          ref: master
+          path: docs/json/radarr/quality-profiles
+          files:
+            hd-bluray-web.json: '{"name": "HD Bluray + WEB"}'
+            uhd-bluray-web.json: '{"name": "UHD Bluray + WEB"}'
+
+    - name: read before the first sync reports the folder absent, so that the lookup runs
+      operation: read
+      spec: *spec
+      calls:
+        - expect: {method: POST, path: /graphql}
+          respond: {status: 200, body: {data: {repository: {object: {entries: [{name: hd-bluray-web.json, type: blob, object: {text: "{}"}}]}}}}}
+      want: {absent: true}
+
+    - name: read a folder that is gone
+      operation: read
+      id: TRaSH-Guides/Guides/docs/json/radarr/quality-profiles
+      spec: *spec
+      calls:
+        - expect: {method: POST, path: /graphql}
+          respond: {status: 200, body: {data: {repository: {object: null}}}}
+      want: {absent: true}
+
+    - name: sync writes nothing when the ref changes
+      operation: sync
+      id: TRaSH-Guides/Guides/docs/json/radarr/quality-profiles
+      spec: {owner: TRaSH-Guides, repo: Guides, ref: 51ee012, path: docs/json/radarr/quality-profiles}
+      calls:
+        - expect: {method: POST, path: /graphql, bodyContains: {variables: {expr: "51ee012:docs/json/radarr/quality-profiles"}}}
+          respond: {status: 200, body: {data: {repository: {object: {entries: []}}}}}
+      want: {changed: []}
+
+    - name: delete leaves the folder as it is
+      operation: delete
+      id: TRaSH-Guides/Guides/docs/json/radarr/quality-profiles
+      spec: *spec
+      calls:
+        - expect: {method: POST, path: /graphql, body: {query: "query { __typename }"}}
+          respond: {status: 200, body: {data: {__typename: Query}}}
+      want: {}
+
+    - name: a refused token reports the message
+      operation: read
+      id: TRaSH-Guides/Guides/docs/json/radarr/quality-profiles
+      spec: *spec
+      calls:
+        - expect: {method: POST, path: /graphql}
+          respond: {status: 401, body: {message: Bad credentials, status: "401"}}
+      want: {error: "HTTP 401: Bad credentials"}

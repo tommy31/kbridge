@@ -680,6 +680,116 @@ kind: CustomResourceDefinition
 metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: github
+    kbridge.io/resource: directory
+  name: directories.content.github.kbridge.io
+spec:
+  group: content.github.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Directory
+    listKind: DirectoryList
+    plural: directories
+    singular: directory
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  owner:
+                    maxLength: 39
+                    minLength: 1
+                    pattern: ^[A-Za-z0-9-]+$
+                    type: string
+                  path:
+                    maxLength: 1024
+                    minLength: 1
+                    pattern: ^[^/:\s][^:\s]*[^/:\s]$
+                    type: string
+                  ref:
+                    maxLength: 255
+                    minLength: 1
+                    pattern: ^[^:\s]+$
+                    type: string
+                  repo:
+                    maxLength: 100
+                    minLength: 1
+                    pattern: ^[A-Za-z0-9._-]+$
+                    type: string
+                required:
+                - owner
+                - repo
+                - ref
+                - path
+                type: object
+                x-kubernetes-validations:
+                - message: owner is immutable
+                  rule: has(oldSelf.owner) == has(self.owner) && (!has(self.owner)
+                    || self.owner == oldSelf.owner)
+                - message: repo is immutable
+                  rule: has(oldSelf.repo) == has(self.repo) && (!has(self.repo) ||
+                    self.repo == oldSelf.repo)
+                - message: path is immutable
+                  rule: has(oldSelf.path) == has(self.path) && (!has(self.path) ||
+                    self.path == oldSelf.path)
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: holyarrs
     kbridge.io/resource: alert
   name: alerts.integration.holyarrs.kbridge.io
@@ -6872,7 +6982,7 @@ spec:
                       - implementation
                       - settings
                       type: object
-                    maxItems: 64
+                    maxItems: 512
                     minItems: 1
                     type: array
                 required:
@@ -7335,9 +7445,25 @@ spec:
                 type: string
               forProvider:
                 properties:
+                  allowedHosts:
+                    type: string
                   analyticsEnabled:
                     type: boolean
                   applicationUrl:
+                    type: string
+                  authenticationMethod:
+                    enum:
+                    - none
+                    - basic
+                    - forms
+                    - external
+                    - oidc
+                    type: string
+                  authenticationRequired:
+                    enum:
+                    - enabled
+                    - disabledForLocalAddresses
+                    - disabledForLocalhost
                     type: string
                   backupFolder:
                     type: string
@@ -7407,6 +7533,8 @@ spec:
                     - socks5
                     type: string
                   proxyUsername:
+                    type: string
+                  trustedNetworks:
                     type: string
                   updateAutomatically:
                     type: boolean
@@ -9912,7 +10040,7 @@ spec:
                       - implementation
                       - settings
                       type: object
-                    maxItems: 64
+                    maxItems: 512
                     minItems: 1
                     type: array
                 required:
@@ -10371,9 +10499,25 @@ spec:
                 type: string
               forProvider:
                 properties:
+                  allowedHosts:
+                    type: string
                   analyticsEnabled:
                     type: boolean
                   applicationUrl:
+                    type: string
+                  authenticationMethod:
+                    enum:
+                    - none
+                    - basic
+                    - forms
+                    - external
+                    - oidc
+                    type: string
+                  authenticationRequired:
+                    enum:
+                    - enabled
+                    - disabledForLocalAddresses
+                    - disabledForLocalhost
                     type: string
                   backupFolder:
                     type: string
@@ -10443,6 +10587,8 @@ spec:
                     - socks5
                     type: string
                   proxyUsername:
+                    type: string
+                  trustedNetworks:
                     type: string
                   updateAutomatically:
                     type: boolean
@@ -14331,6 +14477,30 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - content.github.kbridge.io
+  resources:
+  - directories
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - content.github.kbridge.io
+  resources:
+  - directories/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - content.github.kbridge.io
+  resources:
+  - directories/finalizers
+  verbs:
+  - update
+- apiGroups:
   - dns.cloudflare.kbridge.io
   resources:
   - records
@@ -15094,6 +15264,7 @@ rules:
   - records.dns.cloudflare.kbridge.io
   - buckets.r2.cloudflare.kbridge.io
   - storesecrets.secretsstore.cloudflare.kbridge.io
+  - directories.content.github.kbridge.io
   - alerts.integration.holyarrs.kbridge.io
   - alertconfigs.config.holyarrs.kbridge.io
   - askconfigs.config.holyarrs.kbridge.io

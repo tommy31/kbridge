@@ -170,7 +170,7 @@ The credentials need the right to list the objects, in addition to what the reso
 
 For a discovered Proxmox VE guest, `state` stays unset, so kbridge never starts or stops it. The resource name ends with the guest identifier, such as `web-100`, because two guests can share a name.
 
-`cloudflare/secrets-store-secret` has no discovery : the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it.
+`cloudflare/secrets-store-secret` has no discovery : the API never returns the value of a secret, and the resource must name the Kubernetes Secret that holds it. `github/directory` has none either : it reads a folder and manages nothing.
 
 Preview the result before you turn discovery on for these resources, as [Preview](#preview) shows.
 

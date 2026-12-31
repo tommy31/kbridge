@@ -327,6 +327,7 @@ spec:
 ### With kro
 
 - [`kro/lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) and [`kro/lab-network.yaml`](examples/kro/lab-network.yaml): A `LabNetwork` type that builds a zone, a network and two policies.
+- [`kro/home-network-rgd.yaml`](examples/kro/home-network-rgd.yaml) and [`kro/home-network.yaml`](examples/kro/home-network.yaml): A `HomeNetwork` type that builds several VLANs, each in its zone, and the policies between them.
 
 ## A lab network with kro
 
@@ -344,3 +345,62 @@ kubectl apply -f docs/examples/kro/rbac.yaml
 kubectl apply -f docs/examples/kro/lab-network-rgd.yaml
 kubectl apply -f docs/examples/kro/lab-network.yaml
 ```
+
+## A whole network with kro
+
+The `HomeNetwork` example builds every VLAN of a site from one resource, with the firewall policies that cross two VLANs :
+
+```yaml
+spec:
+  networks:
+    - name: Servers
+      vlanId: 10
+      gateway: 10.10.0.1
+      dhcpStart: 10.10.0.100
+      dhcpStop: 10.10.0.254
+    - name: IoT
+      vlanId: 20
+      gateway: 10.20.0.1
+      dhcpStart: 10.20.0.100
+      dhcpStop: 10.20.0.254
+      internet: false
+  rules:
+    - name: Allow IoT to the MQTT broker
+      from: IoT
+      to: Servers
+      ports: ["1883", "8883"]
+```
+
+For each entry of `networks`, the graph creates :
+
+1. A `Zone` with the name of the network.
+2. A `Network` in that zone, a /24 with a DHCP server.
+3. A `Policy` that allows the zone to reach the internet, unless `internet` is `false`.
+
+For each entry of `rules`, it creates an `ALLOW` policy from the zone `from` to the ports of the zone `to`, with return traffic.
+
+Each network has its own zone, and UniFi [blocks the traffic between two zones](#policies-that-unifi-adds-with-a-zone) until a policy allows it. The VLANs are therefore closed to each other, and `rules` lists what crosses. `from` and `to` also take a zone that the graph does not manage, such as `Internal`, the zone of the default network.
+
+```bash
+kubectl apply -f docs/examples/kro/rbac.yaml
+kubectl apply -f docs/examples/kro/home-network-rgd.yaml
+kubectl apply -f docs/examples/kro/home-network.yaml
+kubectl -n web get zones.firewall.unifi.kbridge.io,networks.network.unifi.kbridge.io,policies.firewall.unifi.kbridge.io
+```
+
+The zones come first, then the networks once every zone is ready, then the policies once every network is ready.
+
+| Field | Default | Description |
+|---|---|---|
+| `providerConfig` | `unifi-home` | `ProviderConfig` of the gateway. |
+| `networks[].name` | required | Name of the zone and of the network. |
+| `networks[].vlanId` | required | 2 to 4009. |
+| `networks[].gateway` | required | Address of the gateway on the network, which is its /24. |
+| `networks[].dhcpStart`, `dhcpStop` | required | Range of the leased addresses. |
+| `networks[].internet` | `true` | Whether the network reaches the internet. |
+| `rules[].name` | required | Name of the policy on the gateway. |
+| `rules[].from`, `to` | required | Zones of the source and of the destination. |
+| `rules[].protocol` | `TCP` | `TCP`, `UDP` or `TCP_UDP`. |
+| `rules[].ports` | required | Ports or ranges of the destination, as strings. |
+
+Removing a network from the list deletes its policies, its VLAN and its zone on the gateway. Read [Before you start](#before-you-start) first, and remove the rules that name a network before the network itself.

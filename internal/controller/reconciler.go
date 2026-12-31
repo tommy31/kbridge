@@ -177,10 +177,14 @@ func (r *Reconciler) sync(ctx context.Context, m managed, st *status) error {
 
 // ensure makes the external object exist; proceed is false when the drift policy leaves it deleted.
 func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err error) {
+	// The adopt annotation gives a way to look the object up without its identifier: when that lookup finds
+	// nothing, an interrupted create left no object behind.
+	absent := false
 	if _, asked := p.m.adoptFields(); asked && p.call.Vars.ID == "" && !p.obs.Exists {
 		if err = r.adoptExisting(ctx, p); err != nil {
 			return false, err
 		}
+		absent = p.call.Vars.ID == ""
 	}
 	id, exists := p.call.Vars.ID, p.obs.Exists
 	switch {
@@ -188,7 +192,7 @@ func (r *Reconciler) ensure(ctx context.Context, p *pass) (proceed bool, err err
 		if p.call.Vars.ID, err = r.adopt(ctx, p.m, p.call); err != nil {
 			return false, err
 		}
-	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID() && !p.st.createRejected():
+	case !exists && id == "" && p.m.createPending() && r.resource.ReadNeedsID() && !p.st.createRejected() && !absent:
 		if err = r.resumeCreate(ctx, p); err != nil {
 			return false, err
 		}
@@ -269,13 +273,29 @@ func (r *Reconciler) findExisting(ctx context.Context, p *pass) (string, error) 
 			return "", permanent(reasonAdoption, "%s names %q, which spec.forProvider does not set", api.AnnotationAdopt, f)
 		}
 	}
-	found, err := r.engine.Discover(ctx, p.call)
+	taken, err := r.managedElsewhere(ctx, p.m, fields)
+	if err != nil {
+		return "", err
+	}
+	listed, err := r.engine.List(ctx, p.call)
 	if err != nil {
 		return "", fmt.Errorf("listing the objects to adopt: %w", err)
 	}
 	var ids []string
-	for _, d := range found {
-		if d.Err != nil {
+	for _, l := range listed {
+		if l.Err != nil {
+			// An object that cannot be listed may be the one to adopt: creating another could duplicate it.
+			return "", fmt.Errorf("listing the objects to adopt: %w", l.Err)
+		}
+		// An object that another resource manages is not up for adoption, and reading it would cost one call for each.
+		if taken[l.ID] {
+			continue
+		}
+		d, keep := r.engine.Describe(ctx, p.call, l)
+		switch {
+		case !keep:
+			continue
+		case d.Err != nil:
 			// An object that cannot be read may be the one to adopt: creating another could duplicate it.
 			return "", fmt.Errorf("listing the objects to adopt: %w", d.Err)
 		}
@@ -287,7 +307,7 @@ func (r *Reconciler) findExisting(ctx context.Context, p *pass) (string, error) 
 	case 0:
 		return "", nil
 	case 1:
-		return ids[0], r.unmanaged(ctx, p.m, ids[0])
+		return ids[0], nil
 	}
 	return "", permanent(reasonAdoption, "%d external objects have the same %s (%s); set %s to the identifier of one",
 		len(ids), strings.Join(fields, ", "), strings.Join(ids, ", "), api.AnnotationExternalName)
@@ -303,20 +323,32 @@ func sameFields(a, b map[string]any, fields []string) bool {
 	return true
 }
 
-// unmanaged refuses an external object that another resource of the same ProviderConfig already manages.
-func (r *Reconciler) unmanaged(ctx context.Context, m managed, id string) error {
+// managedElsewhere returns the external objects that the other resources of the same ProviderConfig manage.
+// It refuses the adoption when one of them manages an object with the same identity fields as this resource.
+func (r *Reconciler) managedElsewhere(ctx context.Context, m managed, fields []string) (map[string]bool, error) {
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(r.gvk.GroupVersion().WithKind(r.gvk.Kind + "List"))
 	if err := r.reader.List(ctx, list); err != nil {
-		return fmt.Errorf("listing the resources that manage %s: %w", id, err)
+		return nil, fmt.Errorf("listing the resources that manage the objects to adopt: %w", err)
 	}
+	spec, err := m.forProvider()
+	if err != nil {
+		return nil, err
+	}
+	taken := map[string]bool{}
 	for i := range list.Items {
 		other := managed{obj: &list.Items[i]}
-		if other.key() != m.key() && other.externalName() == id && other.providerConfigRef() == m.providerConfigRef() {
-			return permanent(reasonAdoption, "external object %s is already managed by %s", id, other.key())
+		id := other.externalName()
+		if other.key() == m.key() || id == "" || other.providerConfigRef() != m.providerConfigRef() {
+			continue
 		}
+		// A spec that cannot be read identifies nothing, so it cannot claim the same object.
+		if theirs, err := other.forProvider(); err == nil && sameFields(theirs, spec, fields) {
+			return nil, permanent(reasonAdoption, "external object %s is already managed by %s", id, other.key())
+		}
+		taken[id] = true
 	}
-	return nil
+	return taken, nil
 }
 
 // notVisible reports an object that exists but that the API does not show.

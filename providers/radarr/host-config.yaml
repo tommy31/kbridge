@@ -16,6 +16,19 @@ spec:
           type: string
         applicationUrl:
           type: string
+        # A change applies to the web interface only: kbridge signs in with the API key.
+        authenticationMethod:
+          type: string
+          enum: [none, basic, forms, external, oidc]
+        authenticationRequired:
+          type: string
+          enum: [enabled, disabledForLocalAddresses, disabledForLocalhost]
+        # Host names, separated by commas, that requests may use. The application requires one unless authenticationRequired is enabled.
+        allowedHosts:
+          type: string
+        # Networks, separated by commas, whose requests skip the sign-in.
+        trustedNetworks:
+          type: string
         analyticsEnabled:
           type: boolean
         logLevel:
@@ -79,7 +92,8 @@ spec:
       # A text that the application leaves unset reads as an empty one.
       observe: >-
         steps.get.body.transformMapEntry(k, v,
-          k in ["instanceName", "applicationUrl", "analyticsEnabled", "logLevel", "logSizeLimit",
+          k in ["instanceName", "applicationUrl", "authenticationMethod", "authenticationRequired", "allowedHosts", "trustedNetworks",
+            "analyticsEnabled", "logLevel", "logSizeLimit",
             "backupFolder", "backupInterval", "backupRetention", "updateAutomatically", "updateMechanism",
             "updateScriptPath", "branch", "certificateValidation", "proxyEnabled", "proxyType",
             "proxyHostname", "proxyPort", "proxyUsername", "proxyBypassFilter",

@@ -84,10 +84,20 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     group = "Providers"
     summary = "Library folders, Downloaders, Indexers, media servers, Quality Rules and settings of the one application for shows, movies and music."
   [[params.docs]]
+    file = "github"
+    title = "GitHub"
+    group = "Providers"
+    summary = "A folder of a repository read into the cluster, for other resources to use."
+  [[params.docs]]
     file = "composing-with-kro"
     title = "Composing with kro"
     group = "Recipes"
     summary = "Group kbridge resources into one API with kro: outputs, readiness, ordering and deletion."
+  [[params.docs]]
+    file = "trash-guides"
+    title = "TRaSH Guides profiles"
+    group = "Recipes"
+    summary = "Quality profiles and custom formats of the guides in Sonarr and Radarr, kept up to date with kro."
   [[params.docs]]
     file = "talos-cluster"
     title = "Full cluster with UniFi and Talos"
@@ -152,6 +162,10 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     category = "HolyArrs"
     secret = "examples/secret-holyarrs.sh"
     config = "examples/providerconfig-holyarrs.yaml"
+  [[params.setups]]
+    category = "GitHub"
+    secret = "examples/secret-github.sh"
+    config = "examples/providerconfig-github.yaml"
 
   # The home page shows these resources, grouped by category in order of first appearance; paths are relative to the mounted assets.
   [[params.providers]]
@@ -504,6 +518,16 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     auth = "API key"
     encoding = "JSON"
     calls = "Adopted by its TMDB identifier, never created nor deleted"
+  [[params.providers]]
+    id = "github-directory"
+    category = "GitHub"
+    name = "Directory"
+    descriptor = "providers/github/directory.yaml"
+    example = "examples/github-directory.yaml"
+    kro = "examples/kro/radarr-trash-profiles-rgd.yaml"
+    auth = "Bearer token"
+    encoding = "JSON"
+    calls = "One GraphQL call reads every file of the folder; nothing is written"
 
 [markup]
   [markup.highlight]

@@ -18,6 +18,7 @@ aws/s3-bucket                        Bucket.s3.aws.kbridge.io/v1alpha1
 cloudflare/dns-record                Record.dns.cloudflare.kbridge.io/v1alpha1
 cloudflare/r2-bucket                 Bucket.r2.cloudflare.kbridge.io/v1alpha1
 cloudflare/secrets-store-secret      StoreSecret.secretsstore.cloudflare.kbridge.io/v1alpha1
+github/directory                     Directory.content.github.kbridge.io/v1alpha1
 holyarrs/alert                       Alert.integration.holyarrs.kbridge.io/v1alpha1
 holyarrs/alert-config                AlertConfig.config.holyarrs.kbridge.io/v1alpha1
 holyarrs/ask-config                  AskConfig.config.holyarrs.kbridge.io/v1alpha1
@@ -123,7 +124,7 @@ unifi/firewall-policy                Policy.firewall.unifi.kbridge.io/v1alpha1
 unifi/firewall-zone                  Zone.firewall.unifi.kbridge.io/v1alpha1
 unifi/network                        Network.network.unifi.kbridge.io/v1alpha1
 unifi/traffic-matching-list          TrafficMatchingList.firewall.unifi.kbridge.io/v1alpha1
-109 resource(s) valid
+110 resource(s) valid
 ```
 
 The image embeds the `providers/` directory. The CI publishes it to `ghcr.io/tommy31/kbridge` (see [Continuous integration](#continuous-integration)), and `deploy/kustomization.yaml` points to it. To use your own build, push it and change `newName` and `newTag` under `images` in that file :
