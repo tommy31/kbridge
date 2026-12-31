@@ -28,6 +28,7 @@ site/assets/css/main.css
 wrangler.jsonc
 " \
 "code=false
+docs=false
 site=true"
 
 check "a change of the Go code alone leaves the site out" \
@@ -37,24 +38,38 @@ go.mod
 charts/kbridge/values.yaml
 " \
 "code=true
+docs=false
 site=false"
 
-check "the documentation and the descriptors are checked on both sides" \
+check "a page of the documentation runs its own tests and the site" \
 "docs/radarr.md
+README.md
+docs/examples/radarr-movie.yaml
+" \
+"code=false
+docs=true
+site=true"
+
+check "the documentation changed with the code is covered by the code checks" \
+"docs/radarr.md
+internal/controller/reconciler.go
 " \
 "code=true
+docs=false
 site=true"
 
 check "a descriptor is checked on both sides" \
 "providers/unifi/network.yaml
 " \
 "code=true
+docs=false
 site=true"
 
 check "a change of the CI itself checks everything" \
 ".github/workflows/ci.yml
 " \
 "code=true
+docs=false
 site=true"
 
 check "one path of the code is enough to run the Go checks" \
@@ -62,11 +77,13 @@ check "one path of the code is enough to run the Go checks" \
 internal/engine/engine.go
 " \
 "code=true
+docs=false
 site=true"
 
 check "no known path checks everything" \
 "" \
 "code=true
+docs=false
 site=true"
 
 exit "$failed"

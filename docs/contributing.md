@@ -221,9 +221,10 @@ For the `main` environment, revert the commit on `main` and push : the CI deploy
 `.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags :
 
 1. `check`, on every run. Its steps depend on the paths that the change touches :
-   - a change under `site/` or of `wrangler.jsonc` runs the site checks only : the tests of the Worker and a build of the site ;
-   - a change of the Go code, the chart or the deployment files runs the code checks only : formatting, then `make vet lint cover test-release-notes test-changes test-chart` ;
-   - a change under `docs/`, `providers/` or `.github/`, of `README.md` or of the `Makefile` runs both, and so does a `v*` tag.
+   - A change under `site/` or of `wrangler.jsonc` runs the site checks only : the tests of the Worker and a build of the site.
+   - A change of the Go code, the chart or the deployment files runs the code checks only : formatting, then `make vet lint cover test-release-notes test-changes test-chart`.
+   - A change under `docs/` or of `README.md` runs the site checks and `make test-docs`, the tests that compare the pages with the examples.
+   - A change under `providers/` or `.github/`, or of the `Makefile`, runs the code checks and the site checks, and so does a `v*` tag.
 2. `site-main`, on `main` only and when the push changes what the site shows, and `site-production`, on new `v*` tags only : deploy the site, as [Site deployment](#site-deployment) describes.
 3. `image`, on `v*` tags only : builds the image and fails on fixed `CRITICAL` or `HIGH` vulnerabilities found by Trivy, then builds it for `linux/amd64` and `linux/arm64` with an SBOM and provenance and publishes it to `ghcr.io/tommy31/kbridge`. Pull requests and `main` build no image.
 4. `chart`, after `image` : packages `charts/kbridge` at the version of the tag and publishes it to `oci://ghcr.io/tommy31/charts/kbridge`.
