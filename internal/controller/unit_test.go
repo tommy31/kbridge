@@ -62,6 +62,8 @@ func TestResult(t *testing.T) {
 		{"terminal api", &engine.APIError{Status: 409}, false, -1},
 		{"retry after", &engine.APIError{Status: 429, Retryable: true, RetryAfter: 7 * time.Second}, false, 7 * time.Second},
 		{"retryable", &engine.APIError{Status: 503, Retryable: true}, true, 0},
+		{"create refused by a retryable status", &refusalError{err: &engine.APIError{Status: 429, Retryable: true, RetryAfter: 7 * time.Second}}, false, 7 * time.Second},
+		{"create refused without Retry-After", &refusalError{err: &engine.APIError{Status: 429, Retryable: true}}, true, 0},
 		{"transient", errors.New("connection reset"), true, 0},
 	}
 	for _, tt := range tests {
@@ -89,6 +91,9 @@ func TestReasonOf(t *testing.T) {
 	}
 	if got := reasonOf(errors.New("x")); got != "ReconcileError" {
 		t.Fatalf("reasonOf(other) = %q", got)
+	}
+	if got := reasonOf(&refusalError{err: &engine.APIError{Status: 429, Retryable: true}}); got != reasonCreateRejected {
+		t.Fatalf("reasonOf(refusal) = %q, want %q", got, reasonCreateRejected)
 	}
 }
 

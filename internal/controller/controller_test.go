@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -954,6 +955,61 @@ func TestCreatePendingWithServerAssignedID(t *testing.T) {
 	if _, ids = cloud.widgets.stats(); len(ids) != 0 {
 		t.Fatalf("widgets %v survived the deletion of an adopted resource", ids)
 	}
+}
+
+// TestCreateThrottledBeforeAnyWriteIsRetried covers a create that the API throttles before it stores anything: the
+// resource is retried by itself, and a resource deleted while its create is throttled is released with no widget left.
+func TestCreateThrottledBeforeAnyWriteIsRetried(t *testing.T) {
+	envtesting.RequireEnv(t)
+	posts, ids := cloud.widgets.stats()
+	cloud.widgets.throttleCreates(1000)
+	throttled := envtesting.ManagedObject(widgetGVK, "throttled", "widgets", map[string]any{"name": "throttled", "size": int64(1)}, nil)
+	envtesting.Create(t, throttled)
+	waitCondition(t, throttled, "False", "CreateRejected")
+	cloud.widgets.throttleCreates(0)
+	waitSynced(t, throttled)
+	if n, got := cloud.widgets.stats(); n-posts < 2 || len(got)-len(ids) != 1 {
+		t.Fatalf("%d create requests and %d new widgets; want a retried create, and one widget", n-posts, len(got)-len(ids))
+	}
+	ann := envtesting.Fetch(t, throttled).GetAnnotations()
+	if ann[api.AnnotationExternalName] == "" || ann[api.AnnotationCreatePending] != "" {
+		t.Fatalf("annotations %v, want the name recorded and no pending create", ann)
+	}
+	envtesting.DeleteAndWait(t, throttled)
+
+	// The deletion of a resource whose create was throttled releases it: no widget is created and no request is sent.
+	_, ids = cloud.widgets.stats()
+	cloud.widgets.throttleCreates(1000)
+	released := envtesting.ManagedObject(widgetGVK, "released", "widgets", map[string]any{"name": "released", "size": int64(1)}, nil)
+	envtesting.Create(t, released)
+	waitCondition(t, released, "False", "CreateRejected")
+	envtesting.DeleteAndWait(t, released)
+	cloud.widgets.throttleCreates(0)
+	if _, got := cloud.widgets.stats(); len(got) != len(ids) {
+		t.Fatalf("widgets %v after the release, want %v", got, ids)
+	}
+}
+
+// TestCreateUnavailableStaysPending guards the create whose response is lost behind a server error: the object may
+// exist, so the resource waits for its identifier instead of retrying the create.
+func TestCreateUnavailableStaysPending(t *testing.T) {
+	envtesting.RequireEnv(t)
+	_, before := cloud.widgets.stats()
+	cloud.widgets.loseNextAs(http.StatusServiceUnavailable)
+	unavailable := envtesting.ManagedObject(widgetGVK, "unavailable", "widgets", map[string]any{"name": "unavailable", "size": int64(1)}, nil)
+	envtesting.Create(t, unavailable)
+	envtesting.WaitFor(t, "widget stored behind the 503", func() bool { _, ids := cloud.widgets.stats(); return len(ids) == len(before)+1 })
+	waitCondition(t, unavailable, "False", "CreatePending")
+	_, after := cloud.widgets.stats()
+	var stored string
+	for _, id := range after {
+		if !slices.Contains(before, id) {
+			stored = id
+		}
+	}
+	adoptCreated(t, unavailable, stored)
+	waitSynced(t, unavailable)
+	envtesting.DeleteAndWait(t, unavailable)
 }
 
 // adoptCreated records id as the external name and clears the pending create mark.

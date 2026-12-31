@@ -179,16 +179,40 @@ func (e *stepError) Unwrap() error { return e.err }
 // the lookup of an identifier by its name, change nothing. A failure after a write, or of the wait of a step, comes
 // after a request the provider accepted, and a server error does not tell what it did.
 func Refused(err error) bool {
-	var step *stepError
-	if !errors.As(err, &step) || step.wrote {
+	cause := unwrittenCause(err)
+	if cause == nil {
 		return false
 	}
-	if _, unsent := step.err.(*unsentError); unsent { //nolint:errorlint // only the failure of the step itself counts.
+	if _, unsent := cause.(*unsentError); unsent { //nolint:errorlint // only the failure of the step itself counts.
 		return true
 	}
-	// The response of the step itself, not one that its wait polled afterwards.
-	refusal, direct := step.err.(*APIError) //nolint:errorlint // a wrapped APIError comes from the wait, after the request was accepted.
-	return direct && !refusal.Retryable && refusal.Status >= 400 && refusal.Status < 500
+	refusal, direct := responseError(cause)
+	return direct && !refusal.Retryable
+}
+
+// RetryableRefused reports an operation that changed nothing and that the provider asks to retry: before any step
+// wrote, the provider answered a client error listed in its retryable statuses. The caller retries the operation
+// and must not treat it as done.
+func RetryableRefused(err error) bool {
+	refusal, direct := responseError(unwrittenCause(err))
+	return direct && refusal.Retryable
+}
+
+// unwrittenCause returns the cause of the failure of a step when no earlier step of the operation wrote, or nil
+// otherwise.
+func unwrittenCause(err error) error {
+	var step *stepError
+	if !errors.As(err, &step) || step.wrote {
+		return nil
+	}
+	return step.err
+}
+
+// responseError returns the response of the step itself when it is a client error, not one that its wait polled
+// afterwards, which comes after a request the provider accepted.
+func responseError(cause error) (*APIError, bool) {
+	refusal, direct := cause.(*APIError) //nolint:errorlint // a wrapped APIError comes from the wait, after the request was accepted.
+	return refusal, direct && refusal.Status >= 400 && refusal.Status < 500
 }
 
 // label names a step in error messages.

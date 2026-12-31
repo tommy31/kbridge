@@ -67,6 +67,16 @@ func (e *permanentError) Error() string { return e.err.Error() }
 // Unwrap lets errors.As reach the wrapped error.
 func (e *permanentError) Unwrap() error { return e.err }
 
+// refusalError is a create that the provider refused with a retryable status before it stored anything. The sync
+// is retried like any retryable API error, and the condition reason marks the create as refused.
+type refusalError struct{ err error }
+
+// Error implements the error interface.
+func (e *refusalError) Error() string { return e.err.Error() }
+
+// Unwrap lets errors.As reach the API error.
+func (e *refusalError) Unwrap() error { return e.err }
+
 // newObject returns an empty object of the managed kind.
 func (r *Reconciler) newObject() *unstructured.Unstructured {
 	obj := &unstructured.Unstructured{}
@@ -186,10 +196,13 @@ func (r *Reconciler) result(ctx context.Context, err error) (ctrl.Result, error)
 // reasonOf maps an error to a condition reason.
 func reasonOf(err error) string {
 	var perm *permanentError
+	var refusal *refusalError
 	var apiErr *engine.APIError
 	switch {
 	case errors.As(err, &perm):
 		return perm.reason
+	case errors.As(err, &refusal):
+		return reasonCreateRejected
 	case errors.As(err, &apiErr):
 		return "APIError"
 	}

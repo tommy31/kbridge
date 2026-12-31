@@ -13,4 +13,4 @@ spec:
     rps: 50
     burst: 100
   timeout: 5s
-  retryable: [503]
+  retryable: [429, 503]

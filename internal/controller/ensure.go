@@ -272,6 +272,9 @@ func (r *Reconciler) create(ctx context.Context, m managed, call engine.Call) (s
 		// Nothing was created. The mark stays, because removing it would trigger a reconcile and a create in a loop:
 		// the reason tells the next sync, and a deletion, that no object is left behind.
 		return "", &permanentError{reason: reasonCreateRejected, err: err}
+	case engine.RetryableRefused(err):
+		// The provider asks to retry the create, and the reason tells the next sync that nothing was created.
+		return "", &refusalError{err: err}
 	case err != nil:
 		return "", err
 	}

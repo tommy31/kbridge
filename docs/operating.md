@@ -139,7 +139,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | False | `AlreadyExists` | An object matching the spec exists, but kbridge did not create it. See [Adoption](#adoption). |
 | False | `AdoptionError` | The `kbridge.io/adopt` annotation cannot be followed without a guess. See [Adopting by fields](#adopting-by-fields). |
 | False | `CreatePending` | A previous create may have succeeded, and the object cannot be found without its identifier. See [Interrupted creates](#interrupted-creates). |
-| False | `CreateRejected` | The provider refused the create, so nothing was created. The message holds the status and the provider's error. kbridge creates the object again at the next sync. |
+| False | `CreateRejected` | The provider refused the create, so nothing was created. The message holds the status and the provider's error. kbridge creates the object again at the next sync, or after the retry delay when the status is retryable. |
 | False | `ProviderConfigError` | The `ProviderConfig` is missing, belongs to another provider, or does not allow the namespace. |
 | False | `CredentialsError` | The Secret is missing or lacks a key, or the credential source does not fit the provider. |
 | False | `SecretError` | A Secret referenced by the spec, such as `valueSecretRef`, is missing, lacks the key, or lacks the annotation `kbridge.io/allow-export: "true"`. |
@@ -156,7 +156,7 @@ A resource syncs when it is created, when its spec or annotations change, and th
 
 Retries :
 
-- Statuses listed as `retryable` in the provider descriptor and network errors retry with exponential backoff, from 1 second to 15 minutes. A `Retry-After` header sets the delay.
+- Statuses listed as `retryable` in the provider descriptor and network errors retry with exponential backoff, from 1 second to 15 minutes. A `Retry-After` header sets the delay. A create refused with a retryable client error before it wrote anything retries the same way, see [Interrupted creates](#interrupted-creates).
 - Other API errors and configuration errors wait for the next drift interval or for a change to the resource.
 
 Requests of one `ProviderConfig` share the rate limit of the provider descriptor. Separate accounts therefore get separate budgets.
@@ -256,7 +256,9 @@ kbridge sets the `kbridge.io/external-create-pending` annotation (a timestamp) b
 
 A create that the provider refuses is not an interrupted one. When the provider answers a request of the create with a client error that it does not ask to retry, such as `400` or `409`, and no earlier request of that create wrote anything, nothing was created. Requests that only read, such as the lookup of an identifier by its name, do not count, and neither does a request that kbridge could not build : the reason is `CreateRejected`, and kbridge sends the create again at the next sync, or as soon as the spec changes. The pending annotation stays on the resource until a create succeeds; no manual step is needed.
 
-A server error, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending` when only the provider knows its identifier.
+A client error that the provider asks to retry, such as `429` when the descriptor lists it in `retryable`, is a refusal too when no earlier request of that create wrote anything. The reason is still `CreateRejected`, but kbridge retries the create after the `Retry-After` delay of the provider, or with the backoff when the response has none. The same applies to a resource deleted in that state, which is released without any request.
+
+A server error, even a retryable one such as `503`, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending` when only the provider knows its identifier.
 
 Deleting a resource follows the same rule :
 
