@@ -1,0 +1,46 @@
+# Sonarr tests a download client and an indexer when it saves them: both must answer.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: DownloadClient
+metadata:
+  name: qbittorrent
+  namespace: media
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: qBittorrent
+    implementation: QBittorrent
+    configContract: QBittorrentSettings
+    enabled: true
+    priority: 1
+    removeCompletedDownloads: true
+    removeFailedDownloads: true
+    settings:
+      host: qbittorrent.media.svc.cluster.local
+      port: 8080
+      useSsl: false
+      tvCategory: sonarr
+---
+# The indexer is the Torznab feed that Prowlarr serves for one of its indexers.
+apiVersion: integration.sonarr.kbridge.io/v1alpha1
+kind: Indexer
+metadata:
+  name: prowlarr-1
+  namespace: media
+spec:
+  providerConfigRef: sonarr
+  forProvider:
+    name: Indexer 1 (Prowlarr)
+    implementation: Torznab
+    configContract: TorznabSettings
+    enableRss: true
+    enableAutomaticSearch: true
+    enableInteractiveSearch: true
+    priority: 25
+    settings:
+      baseUrl: http://prowlarr.media.svc.cluster.local:9696/1/
+      apiPath: /api
+      categories: [5000]
+      minimumSeeders: 1
+    apiKeySecretRef:
+      name: media-keys
+      key: prowlarr-api-key
