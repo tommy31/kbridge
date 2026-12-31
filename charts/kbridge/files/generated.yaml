@@ -2282,6 +2282,23 @@ spec:
                     type: boolean
                   enabled:
                     type: boolean
+                  extraPathMappings:
+                    items:
+                      properties:
+                        pathFrom:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        pathTo:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                      required:
+                      - pathFrom
+                      - pathTo
+                      type: object
+                    maxItems: 32
+                    type: array
                   kind:
                     enum:
                     - plex

@@ -156,7 +156,7 @@ Four things follow :
 |---|---|---|
 | `Downloader` | `secretSecretRef` | `kind`, `url`, `username`, `category`, `priority`, `pathMap`, `allowLocalNetwork`, `tags` |
 | `Source` | `apiKeySecretRef`, `proxyPasswordSecretRef` | `format`, `protocol`, `url`, `site`, `kinds`, `minSeeders`, `priority`, `allowLocalNetwork`, `tags`, `multiLanguages`, `noLanguageLanguages`, `proxy`, `proxyAllowLocalNetwork` |
-| `MediaServer` | `tokenSecretRef` | `kind`, `url`, `username`, `enabled`, `onImport`, `onRename`, `onDelete`, `pathFrom`, `pathTo`, `allowLocalNetwork`, `webUrl`, `plainPassword` |
+| `MediaServer` | `tokenSecretRef` | `kind`, `url`, `username`, `enabled`, `onImport`, `onRename`, `onDelete`, `pathFrom`, `pathTo`, `extraPathMappings`, `allowLocalNetwork`, `webUrl`, `plainPassword` |
 | `SubtitleSite` | `apiKeySecretRef`, `passwordSecretRef` | `kind`, `enabled`, `url`, `username`, `priority`, `machineMade`, `allowLocalNetwork` |
 | `Alert` | `urlSecretRef`, `secretSecretRef`, `appTokenSecretRef`, `botTokenSecretRef`, `smtpPassSecretRef` | `kind`, `enabled`, `moments`, `allowLocalNetwork`, then the fields of each kind |
 
@@ -182,7 +182,9 @@ spec:
     allowLocalNetwork: true
 ```
 
-Not managed yet : the categories of a Downloader for each kind of title and what it does after seeding, the limits, the categories and the uses of a Source, its sign-in on a built-in site, the other path pairs of a media server, and the limits of a subtitle site. They keep the value that the application holds.
+Not managed yet : the categories of a Downloader for each kind of title and what it does after seeding, the limits, the categories and the uses of a Source, its sign-in on a built-in site, and the limits of a subtitle site. They keep the value that the application holds.
+
+A media server that sees the files under other paths takes one pair for each folder : `pathFrom` and `pathTo` for the first, `extraPathMappings` for the others. HolyArrs uses the longest folder that matches.
 
 `username` of a media server and of a subtitle site is sent but never read back : HolyArrs does not return it.
 

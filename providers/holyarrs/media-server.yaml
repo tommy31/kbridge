@@ -46,6 +46,16 @@ spec:
         pathTo:
           type: string
           maxLength: 4096
+        # The other folders that the server sees under another path, after pathFrom and pathTo. The longest match wins.
+        extraPathMappings:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            required: [pathFrom, pathTo]
+            properties:
+              pathFrom: {type: string, minLength: 1, maxLength: 4096}
+              pathTo: {type: string, minLength: 1, maxLength: 4096}
         allowLocalNetwork:
           type: boolean
         # Where the browsers open the server, for Jellyfin and Emby.
@@ -79,6 +89,7 @@ spec:
           "onDelete": o.on_delete,
           "pathFrom": o.path_from,
           "pathTo": o.path_to,
+          "extraPathMappings": o.?extra_path_mappings.orValue([]).map(m, {"pathFrom": m.path_from, "pathTo": m.path_to}),
           "allowLocalNetwork": o.allow_local_network,
           "webUrl": o.web_url,
           "plainPassword": o.plain_password
@@ -100,6 +111,7 @@ spec:
               ?"on_delete": spec.?onDelete,
               ?"path_from": spec.?pathFrom,
               ?"path_to": spec.?pathTo,
+              ?"extra_path_mappings": has(spec.extraPathMappings) ? optional.of(spec.extraPathMappings.map(m, {"path_from": m.pathFrom, "path_to": m.pathTo})) : optional.none(),
               ?"allow_local_network": spec.?allowLocalNetwork,
               ?"web_url": spec.?webUrl,
               ?"plain_password": spec.?plainPassword
@@ -125,6 +137,7 @@ spec:
               "on_delete": spec.?onDelete.orValue(o.on_delete),
               "path_from": spec.?pathFrom.orValue(o.path_from),
               "path_to": spec.?pathTo.orValue(o.path_to),
+              "extra_path_mappings": has(spec.extraPathMappings) ? spec.extraPathMappings.map(m, {"path_from": m.pathFrom, "path_to": m.pathTo}) : o.?extra_path_mappings.orValue([]),
               "allow_local_network": spec.?allowLocalNetwork.orValue(o.allow_local_network),
               "web_url": spec.?webUrl.orValue(o.web_url),
               "plain_password": spec.?plainPassword.orValue(o.plain_password)

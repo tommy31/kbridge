@@ -32,7 +32,7 @@ spec:
         - expect: {method: GET, path: /api/v1/media-servers}
           respond: {status: 200, body: {"media_servers": [{"id": 3, "name": "Another one", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "••••••••", "enabled": true, "on_import": true, "on_rename": true, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false, "monitor_playback": false}, {"id": 2, "name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "••••••••", "enabled": true, "on_import": true, "on_rename": true, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false, "monitor_playback": false}]}}
       want:
-        observed: {"name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "enabled": true, "onImport": true, "onRename": true, "onDelete": true, "pathFrom": "/movies", "pathTo": "/data/movies", "allowLocalNetwork": true, "webUrl": "", "plainPassword": false}
+        observed: {"name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "enabled": true, "onImport": true, "onRename": true, "onDelete": true, "pathFrom": "/movies", "pathTo": "/data/movies", "extraPathMappings": [], "allowLocalNetwork": true, "webUrl": "", "plainPassword": false}
 
     - name: read a missing object
       operation: read
@@ -66,7 +66,7 @@ spec:
           respond: {status: 200, body: {"media_servers": [{"id": 2, "name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "••••••••", "enabled": true, "on_import": true, "on_rename": true, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false, "monitor_playback": false}]}}
         - expect: {method: GET, path: /api/v1/media-servers}
           respond: {status: 200, body: {"media_servers": [{"id": 2, "name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "••••••••", "enabled": true, "on_import": true, "on_rename": true, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false, "monitor_playback": false}]}}
-        - expect: {method: PUT, path: /api/v1/media-servers/2, body: {"name": "Jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "dummy-token", "enabled": true, "on_import": true, "on_rename": false, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false}}
+        - expect: {method: PUT, path: /api/v1/media-servers/2, body: {"name": "Jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "dummy-token", "enabled": true, "on_import": true, "on_rename": false, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "extra_path_mappings": [], "allow_local_network": true, "web_url": "", "plain_password": false}}
           respond: {status: 200, body: {"id": 2, "name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "••••••••", "enabled": true, "on_import": true, "on_rename": false, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false, "monitor_playback": false}}
         - expect: {method: GET, path: /api/v1/media-servers}
           respond: {status: 200, body: {"media_servers": [{"id": 2, "name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "token": "••••••••", "enabled": true, "on_import": true, "on_rename": false, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false, "monitor_playback": false}]}}
@@ -114,3 +114,18 @@ spec:
         discovered:
           - id: "Jellyfin"
             forProvider: {"name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "enabled": true, "onImport": true, "onRename": true, "onDelete": true, "pathFrom": "/movies", "pathTo": "/data/movies", "allowLocalNetwork": true, "plainPassword": false}
+
+    - name: sync sends the other path pairs
+      operation: sync
+      id: Jellyfin
+      spec: {"name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "extraPathMappings": [{"pathFrom": "/shows", "pathTo": "/data/shows"}]}
+      calls:
+        - expect: {method: GET, path: /api/v1/media-servers}
+          respond: {status: 200, body: &plain {"media_servers": [{"id": 2, "name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "enabled": true, "on_import": true, "on_rename": true, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "allow_local_network": true, "web_url": "", "plain_password": false}]}}
+        - expect: {method: GET, path: /api/v1/media-servers}
+          respond: {status: 200, body: *plain}
+        - expect: {method: PUT, path: /api/v1/media-servers/2, body: {"name": "Jellyfin", "url": "http://jellyfin.example.internal:8096", "enabled": true, "on_import": true, "on_rename": true, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "extra_path_mappings": [{"path_from": "/shows", "path_to": "/data/shows"}], "allow_local_network": true, "web_url": "", "plain_password": false}}
+          respond: {status: 200, body: {"id": 2, "name": "Jellyfin"}}
+        - expect: {method: GET, path: /api/v1/media-servers}
+          respond: {status: 200, body: {"media_servers": [{"id": 2, "name": "Jellyfin", "kind": "jellyfin", "url": "http://jellyfin.example.internal:8096", "enabled": true, "on_import": true, "on_rename": true, "on_delete": true, "path_from": "/movies", "path_to": "/data/movies", "extra_path_mappings": [{"path_from": "/shows", "path_to": "/data/shows"}], "allow_local_network": true, "web_url": "", "plain_password": false}]}}
+      want: {changed: ["extraPathMappings"]}
