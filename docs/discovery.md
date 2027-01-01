@@ -7,6 +7,8 @@ Discovery only reads the provider API. It never creates, changes or deletes an e
 - `driftPolicy: Alert` : kbridge reports a difference, and does not revert it;
 - `deletionPolicy: Orphan` : deleting the resource leaves the object in place.
 
+![kbridge discover reads the provider account and creates a resource for each object that has none, with deletionPolicy Orphan and driftPolicy Alert.](images/discovery.png)
+
 ## Turn it on
 
 Set `spec.discovery` in the `ProviderConfig` :

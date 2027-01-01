@@ -1194,7 +1194,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
   [[module.mounts]]
     source = "../docs"
     target = "content/docs"
-    files = ["! examples/**"]
+    files = ["! examples/**", "! images/**"]
+  # The diagrams are assets, so that the image hook finds them and fails the build when one is missing.
+  [[module.mounts]]
+    source = "../docs/images"
+    target = "assets/docs/images"
   # This mount holds the pages of the site itself, such as the examples.
   [[module.mounts]]
     source = "content"
