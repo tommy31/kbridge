@@ -141,7 +141,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | False | `AdoptionError` | The `kbridge.io/adopt` annotation cannot be followed without a guess. See [Adopting by fields](#adopting-by-fields). |
 | False | `CreatePending` | A previous create may have succeeded, and the object cannot be found without its identifier. See [Interrupted creates](#interrupted-creates). |
 | False | `CreateRejected` | The provider refused the create, so nothing was created. The message holds the status and the provider's error. kbridge creates the object again at the next sync, or after the retry delay when the status is retryable. |
-| False | `ProviderConfigError` | The `ProviderConfig` is missing, belongs to another provider, or does not allow the namespace. |
+| False | `ProviderConfigError` | The `ProviderConfig` is missing, belongs to another provider, or does not allow the namespace. The resource syncs as soon as the `ProviderConfig` is created or its spec corrected. |
 | False | `CredentialsError` | The Secret is missing or lacks a key, or the credential source does not fit the provider. |
 | False | `SecretError` | A Secret referenced by the spec, such as `valueSecretRef`, is missing, lacks the key, or lacks the annotation `kbridge.io/allow-export: "true"`. |
 | False | `UpdateIneffective` | The update calls succeeded but the fields still differ : the descriptor's update or observe expression is wrong. |
@@ -153,12 +153,12 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 
 ## Sync cycle
 
-A resource syncs when it is created, when its spec or annotations change, and then every drift interval of its descriptor, 10 minutes by default, plus up to 10 % jitter. Each sync reads the resource from the API server rather than from the informer cache, so a stale copy is never mistaken for a spec change.
+A resource syncs when it is created, when its spec or annotations change, when its `ProviderConfig` is created or the spec of that `ProviderConfig` changes, and then every drift interval of its descriptor, 10 minutes by default, plus up to 10 % jitter. Each sync reads the resource from the API server rather than from the informer cache, so a stale copy is never mistaken for a spec change.
 
 Retries :
 
 - Statuses listed as `retryable` in the provider descriptor and network errors retry with exponential backoff, from 1 second to 15 minutes. A `Retry-After` header sets the delay. A create refused with a retryable client error before it wrote anything retries the same way, see [Interrupted creates](#interrupted-creates).
-- Other API errors and configuration errors wait for the next drift interval or for a change to the resource.
+- Other API errors and configuration errors wait for the next drift interval, or for a change to the resource or to the spec of its `ProviderConfig`.
 
 The rate limit of the provider descriptor is a budget per `ProviderConfig` and per process. Requests of one `ProviderConfig` share it, so separate accounts get separate budgets. Processes do not share a budget :
 
@@ -280,6 +280,8 @@ kbridge adds the `kbridge.io/finalizer` finalizer to every resource. When the re
 - with `deletionPolicy: Orphan`, or when nothing was ever created, it removes the finalizer and leaves the external object.
 
 kbridge never deletes data inside an object. Deleting a non-empty S3 bucket fails with `BucketNotEmpty`; the resource stays with `Synced=False` and reason `APIError` until the bucket is emptied. To release the resource and keep the external object, set `spec.deletionPolicy: Orphan`.
+
+Delete the resources before their `ProviderConfig`. Without it kbridge has no credentials to delete the external object : the resource stays with `Synced=False` and reason `ProviderConfigError`, and its deletion goes on as soon as the `ProviderConfig` exists again.
 
 ## Metrics
 

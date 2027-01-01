@@ -15,6 +15,9 @@ package controller
 //     no status update on success, or one status update when the deletion fails;
 //   - events (normalEvent, warningEvent): one for each creation, adoption, update, drift and deletion.
 //
+// A ProviderConfig that is created, or whose spec changes, makes one cached list of the managed resources of each kind
+// (listCachedManaged), which sends no request to the API server.
+//
 // The reads of the ProviderConfig and its credentials made by providerconfig.Resolver are not in this list.
 
 import (
@@ -43,6 +46,11 @@ func (r *Reconciler) readSecret(ctx context.Context, key client.ObjectKey, s *co
 // listManaged lists the managed resources of the kind without the cache.
 func (r *Reconciler) listManaged(ctx context.Context, list *unstructured.UnstructuredList) error {
 	return r.reader.List(ctx, list)
+}
+
+// listCachedManaged lists the managed resources of the kind from the cache, without copying them: the caller only reads them.
+func (r *Reconciler) listCachedManaged(ctx context.Context, list *unstructured.UnstructuredList) error {
+	return r.client.List(ctx, list, client.UnsafeDisableDeepCopy)
 }
 
 // addFinalizer adds the kbridge finalizer to the object and updates it, unless the finalizer is already there.
