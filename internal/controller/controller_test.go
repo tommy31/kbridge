@@ -832,6 +832,22 @@ func TestProviderConfigErrors(t *testing.T) {
 	envtesting.DeleteAndWait(t, missing)
 }
 
+func TestProviderConfigEndpointScheme(t *testing.T) {
+	envtesting.RequireEnv(t)
+	for endpoint, accepted := range map[string]bool{
+		"https://app.example.internal/api":          true,
+		"http://app.web.svc.cluster.local:6262/api": true,
+		"ftp://app.example.internal":                false,
+	} {
+		pc := selfHostedConfig("proxmox", endpoint)
+		pc.SetName("endpoint-scheme")
+		_ = unstructured.SetNestedField(pc.Object, true, "spec", "insecureAllowHTTP")
+		if err := envtesting.Client.Create(context.Background(), pc, client.DryRunAll); (err == nil) != accepted {
+			t.Errorf("endpoint %q: create = %v, accepted want %t", endpoint, err, accepted)
+		}
+	}
+}
+
 func TestCheckCRDs(t *testing.T) {
 	envtesting.RequireEnv(t)
 	missing := &descriptor.Set{Resources: []*descriptor.Resource{{Spec: descriptor.ResourceSpec{
