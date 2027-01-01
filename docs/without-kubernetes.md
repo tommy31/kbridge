@@ -83,7 +83,7 @@ services:
     restart: unless-stopped
 
   kbridge:
-    image: ghcr.io/tommy31/kbridge:0.10.0
+    image: ghcr.io/tommy31/kbridge:0.10.1
     command:
       - run
       - --descriptors=/providers
@@ -137,7 +137,7 @@ The roles are those of a cluster installation. Nothing uses them here.
 Or use Helm, version 3.8 or later, if the host has it. The chart holds the same CRDs, and `helm template` prints them without installing the chart, whose Deployment would have no node to run on :
 
 ```bash
-helm template kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 --namespace kbridge \
+helm template kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.1 --namespace kbridge \
   --set 'providers={unifi/dns-record}' --show-only templates/generated.yaml \
   | docker compose exec -T k3s kubectl apply -f -
 ```
@@ -154,7 +154,7 @@ docker compose ps --format 'table {{.Name}}\t{{.Image}}\t{{.Service}}\t{{.Status
 ```text
 NAME                IMAGE                            SERVICE   STATUS
 kbridge-k3s-1       rancher/k3s:v1.37.4-k3s1         k3s       Up 2 minutes (healthy)
-kbridge-kbridge-1   ghcr.io/tommy31/kbridge:0.10.0   kbridge   Up 5 seconds
+kbridge-kbridge-1   ghcr.io/tommy31/kbridge:0.10.1   kbridge   Up 5 seconds
 ```
 
 `docker compose logs kbridge` shows a warning `discovery workloads unavailable`, which [What differs from a cluster](#what-differs-from-a-cluster) explains. If the status of `kbridge` is `Restarting` instead, a CRD is missing and the logs name it : run step 3 again with the list of `compose.yaml`.

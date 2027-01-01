@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
 
   kbridge:
-    image: ghcr.io/tommy31/kbridge:0.10.0
+    image: ghcr.io/tommy31/kbridge:0.10.1
     command:
       - run
       - --descriptors=/providers

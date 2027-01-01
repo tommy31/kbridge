@@ -33,7 +33,7 @@ The example manages a Cloudflare DNS record. Every provider follows the same ste
 ### 2. Install the chart
 
 ```bash
-helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 \
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.1 \
   --namespace kbridge --create-namespace --set 'providers={cloudflare/dns-record}'
 ```
 
@@ -46,7 +46,7 @@ providers:
 ```
 
 ```bash
-helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 \
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.1 \
   --namespace kbridge --create-namespace -f values.yaml
 ```
 
@@ -166,7 +166,7 @@ Each page has the same steps with its own Secret, `ProviderConfig` and first res
 A chart version runs the image of the same version, and an upgrade also upgrades the CRDs :
 
 ```bash
-helm upgrade kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 --namespace kbridge -f values.yaml
+helm upgrade kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.1 --namespace kbridge -f values.yaml
 ```
 
 Install one release per cluster : the CRDs, the `ClusterRole` and its binding are cluster-wide and named `kbridge`.
@@ -252,5 +252,5 @@ serviceMonitor:
 ```
 
 ```bash
-helm install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 --namespace kbridge --create-namespace -f values.yaml
+helm install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.1 --namespace kbridge --create-namespace -f values.yaml
 ```

@@ -11,7 +11,7 @@ These five steps go from the chart to a first virtual machine. Paste each block 
 The chart installs the CRDs and the controllers of the providers that `providers` lists. On a release that already runs, name every provider you use : the value replaces the list.
 
 ```bash
-helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 \
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.1 \
   --namespace kbridge --create-namespace --set 'providers={proxmox}'
 ```
 
