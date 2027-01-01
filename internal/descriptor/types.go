@@ -197,14 +197,16 @@ func (d *Discovery) EndpointTemplate() *Template { return d.endpoint }
 
 // Step is one HTTP call of an operation.
 type Step struct {
-	Name     string           `json:"name,omitempty"`
-	When     *Expr            `json:"when,omitempty"`
-	Method   string           `json:"method"`
-	Path     string           `json:"path"`
-	Headers  map[string]*Expr `json:"headers,omitempty"`
-	Body     *Expr            `json:"body,omitempty"`
-	Accept   []int            `json:"accept,omitempty"`
-	AbsentOn []int            `json:"absentOn,omitempty"`
+	Name    string           `json:"name,omitempty"`
+	When    *Expr            `json:"when,omitempty"`
+	Method  string           `json:"method"`
+	Path    string           `json:"path"`
+	Headers map[string]*Expr `json:"headers,omitempty"`
+	Body    *Expr            `json:"body,omitempty"`
+	// Form sends the body as form fields, for the calls that take no JSON or XML document.
+	Form     bool  `json:"form,omitempty"`
+	Accept   []int `json:"accept,omitempty"`
+	AbsentOn []int `json:"absentOn,omitempty"`
 	// Wait holds the step until the asynchronous work its call started is over.
 	Wait *Wait `json:"wait,omitempty"`
 

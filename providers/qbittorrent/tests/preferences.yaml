@@ -1,0 +1,95 @@
+apiVersion: kbridge.io/v1alpha1
+kind: ResourceTest
+metadata:
+  name: preferences
+spec:
+  resource: qbittorrent/preferences
+  endpoint: https://qbittorrent.example.internal/api/v2
+  cases:
+    - name: create takes over the preferences and applies the spec
+      operation: create
+      spec: &spec {listenPort: 51413, upnp: false}
+      calls:
+        - expect:
+            method: POST
+            path: /api/v2/app/setPreferences
+            headers: {Authorization: Bearer test-token, Content-Type: application/x-www-form-urlencoded}
+            body: {json: '{"listen_port":51413,"random_port":false,"upnp":false}'}
+          respond: {status: 204}
+      want: {id: preferences}
+
+    - name: read
+      operation: read
+      id: preferences
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: &current {listen_port: 6881, random_port: false, upnp: true, save_path: /downloads, web_ui_port: 8080}}
+      want:
+        observed: {listenPort: 6881, upnp: true}
+
+    - name: sync changes the port and leaves the field that the spec does not hold
+      operation: sync
+      id: preferences
+      spec: {listenPort: 51413}
+      calls:
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: *current}
+        - expect: {method: POST, path: /api/v2/app/setPreferences, body: {json: '{"listen_port":51413,"random_port":false}'}}
+          respond: {status: 204}
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: {listen_port: 51413, random_port: false, upnp: true, save_path: /downloads, web_ui_port: 8080}}
+      want: {changed: [listenPort]}
+
+    - name: sync changes nothing when the port is the one of the spec
+      operation: sync
+      id: preferences
+      spec: {listenPort: 6881}
+      calls:
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: *current}
+      want: {changed: []}
+
+    - name: delete leaves the preferences as they are
+      operation: delete
+      id: preferences
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: *current}
+      want: {}
+
+    - name: a refused API key reports the status
+      operation: read
+      id: preferences
+      spec: *spec
+      calls:
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 401, body: Unauthorized}
+      want: {error: HTTP 401}
+
+    - name: discover
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: *current}
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: *current}
+      want:
+        discovered:
+          - id: preferences
+            name: preferences
+            forProvider: {listenPort: 6881, upnp: true}
+
+    - name: discover leaves out a random port
+      operation: discover
+      calls:
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: {listen_port: 0, random_port: true, upnp: true}}
+        - expect: {method: GET, path: /api/v2/app/preferences}
+          respond: {status: 200, body: {listen_port: 0, random_port: true, upnp: true}}
+      want:
+        discovered:
+          - id: preferences
+            name: preferences
+            forProvider: {upnp: true}

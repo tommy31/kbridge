@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -74,7 +75,7 @@ func (s *script) check(want descriptor.TestRequest, req *http.Request, raw []byt
 	if want.Body == nil && want.BodyContains == nil {
 		return diffs
 	}
-	body, err := engine.Decode(s.encoding, raw)
+	body, err := s.decode(req, raw)
 	switch {
 	case err != nil:
 		diffs = append(diffs, fmt.Sprintf("body: %v", err))
@@ -84,6 +85,22 @@ func (s *script) check(want descriptor.TestRequest, req *http.Request, raw []byt
 		diffs = append(diffs, fmt.Sprintf("body %s does not contain %s", show(body), show(want.BodyContains)))
 	}
 	return diffs
+}
+
+// decode parses a request body: a form gives a map of its fields as texts, any other body follows the provider encoding.
+func (s *script) decode(req *http.Request, raw []byte) (any, error) {
+	if req.Header.Get("Content-Type") != engine.FormMediaType {
+		return engine.Decode(s.encoding, raw)
+	}
+	form, err := url.ParseQuery(string(raw))
+	if err != nil {
+		return nil, err
+	}
+	fields := make(map[string]any, len(form))
+	for name := range form {
+		fields[name] = form.Get(name)
+	}
+	return fields, nil
 }
 
 // respond builds the scripted response.

@@ -6673,6 +6673,87 @@ kind: CustomResourceDefinition
 metadata:
   labels:
     app.kubernetes.io/part-of: kbridge
+    kbridge.io/provider: qbittorrent
+    kbridge.io/resource: preferences
+  name: preferenceses.config.qbittorrent.kbridge.io
+spec:
+  group: config.qbittorrent.kbridge.io
+  names:
+    categories:
+    - kbridge
+    kind: Preferences
+    listKind: PreferencesList
+    plural: preferenceses
+    singular: preferences
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Synced")].status
+      name: Synced
+      type: string
+    - jsonPath: .metadata.annotations.kbridge\.io/external-name
+      name: External-Name
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the external object when this resource
+                  is deleted.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              driftPolicy:
+                description: Overrides the drift policy of the descriptor.
+                enum:
+                - Reapply
+                - Alert
+                - Ignore
+                type: string
+              forProvider:
+                properties:
+                  listenPort:
+                    maximum: 65535
+                    minimum: 1
+                    type: integer
+                  upnp:
+                    type: boolean
+                type: object
+              providerConfigRef:
+                description: Name of the ProviderConfig that holds the credentials.
+                minLength: 1
+                type: string
+            required:
+            - providerConfigRef
+            - forProvider
+            type: object
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    app.kubernetes.io/part-of: kbridge
     kbridge.io/provider: radarr
     kbridge.io/resource: auto-tagging
   name: autotaggings.integration.radarr.kbridge.io
@@ -14729,6 +14810,36 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - config.qbittorrent.kbridge.io
+  resources:
+  - preferenceses
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - config.qbittorrent.kbridge.io
+  resources:
+  - preferenceses/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - config.qbittorrent.kbridge.io
+  resources:
+  - preferenceses/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - config.qbittorrent.kbridge.io
+  resources:
+  - preferenceses
+  verbs:
+  - create
+- apiGroups:
   - config.radarr.kbridge.io
   resources:
   - downloadclientconfigs
@@ -15723,6 +15834,7 @@ rules:
   - scripts.automation.homeassistant.kbridge.io
   - storages.storage.proxmox.kbridge.io
   - virtualmachines.compute.proxmox.kbridge.io
+  - preferenceses.config.qbittorrent.kbridge.io
   - autotaggings.integration.radarr.kbridge.io
   - collections.library.radarr.kbridge.io
   - customformats.profile.radarr.kbridge.io

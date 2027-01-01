@@ -49,6 +49,7 @@ Each shipped resource has a short graph that passes instance values into the kbr
 | Radarr tag and movie | [`movie-request-rgd.yaml`](examples/kro/movie-request-rgd.yaml) | `tmdbId`, `tag` | title, path |
 | GitHub directories, Radarr custom formats and quality profiles | [`radarr-trash-profiles-rgd.yaml`](examples/kro/radarr-trash-profiles-rgd.yaml) | `templateUrls`, `qualityProfiles`: see [TRaSH Guides profiles](trash-guides.md) | none |
 | GitHub directories, Sonarr custom formats and quality profiles | [`sonarr-trash-profiles-rgd.yaml`](examples/kro/sonarr-trash-profiles-rgd.yaml) | the same | none |
+| qBittorrent preferences | [`torrent-port-rgd.yaml`](examples/kro/torrent-port-rgd.yaml) | `port` | port in place |
 | UniFi network, zone, policy and list | [`lab-network-rgd.yaml`](examples/kro/lab-network-rgd.yaml) | `name`, `vlanId`, `gateway`, `dhcpStart`, `dhcpStop` | zone ID, network ID |
 
 ## Example : a WebStorage API

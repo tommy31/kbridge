@@ -1,0 +1,8 @@
+# This instance sets the port that the VPN forwards today. Whatever learns a new port patches spec.listenPort.
+apiVersion: kro.run/v1alpha1
+kind: TorrentPort
+metadata:
+  name: preferences
+  namespace: web
+spec:
+  listenPort: 51413

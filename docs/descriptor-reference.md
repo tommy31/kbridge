@@ -95,6 +95,7 @@ Each operation runs its steps in order and stops at the first failure.
 | `path` | yes | Starts with `/`, with `{param}` placeholders before the query. |
 | `headers` | no | Map of header name to string expression, merged over the resource headers. An empty string removes the header. `Authorization`, `Host` and `Content-Length` are reserved. |
 | `body` | no | Expression encoded with the provider encoding. `null` sends no body. Not allowed with `GET` or `HEAD`. |
+| `form` | no | `true` sends the body as form fields, for a call that takes no JSON or XML document. The body is then a map: a text goes as it is, any other value as JSON. The response still follows the provider encoding. |
 | `accept` | no | Error statuses handled as success, for example `404` in a delete. The step result carries the status. |
 | `absentOn` | no | Read steps only. These statuses mean the object does not exist : the read stops and reports it absent. |
 | `wait` | no | Not in read steps. Holds the step until the asynchronous work its call started is over. See [Asynchronous work](#asynchronous-work). |
@@ -220,7 +221,7 @@ Test cases of one resource, run by `kbridge test` and by `make test`. The file s
 | `spec.cases[].want` | no | Expected outcome. Without `error`, the operation must succeed. |
 
 - `operation` : `discover` lists the objects and reads each one. `sync` reads, creates when absent, compares, updates the mutable fields that differ and reads again, as one controller sync under `Reapply`. It fails when an immutable field differs or a field still differs after the update.
-- `expect` optionally takes `host`, `headers` (an empty value means absent), `body` (the whole decoded body) or `bodyContains` (keys that must be present, recursively).
+- `expect` optionally takes `host`, `headers` (an empty value means absent), `body` (the whole decoded body; for a form, a map of its fields as texts) or `bodyContains` (keys that must be present, recursively).
 - `want` takes `id` (create, sync), `observed` or `absent` (read, sync), `changed` (sync), `discovered` (discover : a list of `id`, `name`, `forProvider` or `error`, in order), or `error`, a substring of the expected error.
 
 The calls must happen in order, and all of them : an unexpected request or a missing call fails the case. Credentials are fixed : the bearer token and header value are `test-token`, basic authentication uses `test-user` and `test-password`, and SigV4 signs with the key `AKIDTEST`.

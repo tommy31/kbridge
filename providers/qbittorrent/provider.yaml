@@ -1,0 +1,16 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: qbittorrent
+spec:
+  # Each instance has its own address, which the ProviderConfig gives.
+  selfHosted: true
+  encoding: json
+  # The Secret holds an API key, which qBittorrent takes from version 5.2.0.
+  auth:
+    type: bearer
+  rateLimit:
+    rps: 5
+    burst: 10
+  timeout: 15s
+  retryable: [429, 502, 503, 504]

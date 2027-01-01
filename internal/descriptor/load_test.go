@@ -266,6 +266,7 @@ func TestResourceValidation(t *testing.T) {
 		{"unknown placeholder", "path: /widgets/{widget}\n", "path: /widgets/{nope}\n", "unknown placeholder {nope}"},
 		{"id during create", "path: /widgets\n", "path: /widgets/{id}\n", "{id} is not available during create"},
 		{"body on GET", "          absentOn: [404]\n", "          absentOn: [404]\n          body: '{}'\n", "not allowed with GET"},
+		{"form without a body", "          absentOn: [404]\n", "          absentOn: [404]\n          form: true\n", "form: needs a body"},
 		{"absentOn outside read", "accept: [404]", "absentOn: [404]", "only allowed in read steps"},
 		{"accept status", "accept: [404]", "accept: [42]", "invalid HTTP status 42"},
 		{"step name", "name: post", "name: po-st", "must be an identifier"},

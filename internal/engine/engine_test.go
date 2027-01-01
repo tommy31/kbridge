@@ -460,3 +460,36 @@ func TestSelfHostedEndpoint(t *testing.T) {
 		})
 	}
 }
+
+// TestCreateSendsForm checks that a form step sends its fields urlencoded, with the values that are not texts as JSON.
+func TestCreateSendsForm(t *testing.T) {
+	var gotType, gotBody string
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		gotType, gotBody = r.Header.Get("Content-Type"), string(raw)
+		_, _ = io.WriteString(w, `{"id": 9}`)
+	})
+	provider := strings.Replace(testProvider, "ENDPOINT", serverURL(t, handler), 1)
+	resource := replaceOnce(t, testResource, `body: '{"name": spec.name, "size": spec.size}'`,
+		"form: true\n          body: '{\"name\": spec.name, \"json\": {\"size\": spec.size}}'")
+	r := loadResource(t, provider, resource)
+	id, err := New(outbound.New(insecureTransport(), insecureTransport())).Create(context.Background(), newCall(r, map[string]any{"name": "a b", "size": int64(3)}, ""))
+	if err != nil || id != "9" {
+		t.Fatalf("Create() = %q, %v", id, err)
+	}
+	if gotBody != "json=%7B%22size%22%3A3%7D&name=a+b" || gotType != FormMediaType {
+		t.Fatalf("request body %q, type %q", gotBody, gotType)
+	}
+}
+
+// TestFormBodyMustBeAMap checks that a form step refuses a body without fields.
+func TestFormBodyMustBeAMap(t *testing.T) {
+	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the request must not be sent") })
+	provider := strings.Replace(testProvider, "ENDPOINT", serverURL(t, handler), 1)
+	resource := replaceOnce(t, testResource, `body: '{"name": spec.name, "size": spec.size}'`, "form: true\n          body: '[spec.name]'")
+	r := loadResource(t, provider, resource)
+	_, err := New(outbound.New(insecureTransport(), insecureTransport())).Create(context.Background(), newCall(r, map[string]any{"name": "w"}, ""))
+	if err == nil || !strings.Contains(err.Error(), "a form body must be a map of fields") {
+		t.Fatalf("Create() error = %v", err)
+	}
+}

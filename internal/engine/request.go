@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/md5" // #nosec G501 -- Content-MD5 is a protocol checksum, not a security control.
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -22,6 +24,9 @@ var mediaTypes = map[descriptor.Encoding]string{
 	descriptor.EncodingXML:  "application/xml",
 }
 
+// FormMediaType is the Content-Type of a step that sends its body as form fields.
+const FormMediaType = "application/x-www-form-urlencoded"
+
 // build renders a step into an authenticated request.
 func build(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars) (*http.Request, error) {
 	r := c.Resource
@@ -30,7 +35,7 @@ func build(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars
 	if err != nil {
 		return nil, err
 	}
-	body, err := encodeBody(ctx, p.Spec.Encoding, s.Body, vars)
+	body, err := encodeBody(ctx, p.Spec.Encoding, s, vars)
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +44,9 @@ func build(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars
 		return nil, err
 	}
 	setContentHeaders(req, p, body)
+	if s.Form && len(body) > 0 {
+		req.Header.Set("Content-Type", FormMediaType)
+	}
 	if err := setHeaders(ctx, req, vars, r.Spec.Headers, s.Headers); err != nil {
 		return nil, err
 	}
@@ -121,18 +129,42 @@ func hostAllowed(c Call, host string) bool {
 }
 
 // encodeBody evaluates the body expression and encodes it; a null body sends no payload.
-func encodeBody(ctx context.Context, enc descriptor.Encoding, e *descriptor.Expr, vars descriptor.Vars) ([]byte, error) {
-	if e == nil {
+func encodeBody(ctx context.Context, enc descriptor.Encoding, s *descriptor.Step, vars descriptor.Vars) ([]byte, error) {
+	if s.Body == nil {
 		return nil, nil
 	}
-	v, err := e.Eval(ctx, vars)
+	v, err := s.Body.Eval(ctx, vars)
 	if err != nil {
 		return nil, fmt.Errorf("body: %w", err)
 	}
 	if v == nil {
 		return nil, nil
 	}
+	if s.Form {
+		return encodeForm(v)
+	}
 	return Encode(enc, v)
+}
+
+// encodeForm writes a map as form fields: a text goes as it is, any other value as JSON.
+func encodeForm(v any) ([]byte, error) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New("body: a form body must be a map of fields")
+	}
+	form := url.Values{}
+	for name, val := range m {
+		text, ok := val.(string)
+		if !ok {
+			raw, err := json.Marshal(val)
+			if err != nil {
+				return nil, fmt.Errorf("body: form field %s: %w", name, err)
+			}
+			text = string(raw)
+		}
+		form.Set(name, text)
+	}
+	return []byte(form.Encode()), nil
 }
 
 // setContentHeaders declares the media type and, when the provider requires it, the body digest.

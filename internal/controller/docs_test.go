@@ -24,6 +24,7 @@ var setupPages = map[string][]string{
 	"radarr.md":                   {"secret-radarr.sh", "providerconfig-radarr.yaml"},
 	"github.md":                   {"secret-github.sh", "providerconfig-github.yaml"},
 	"holyarrs.md":                 {"secret-holyarrs.sh", "providerconfig-holyarrs.yaml"},
+	"qbittorrent.md":              {"secret-qbittorrent.sh", "providerconfig-qbittorrent.yaml"},
 	"operating.md":                {"secret-aws.sh", "providerconfig-aws.yaml", "secret-proxmox.sh"},
 }
 
