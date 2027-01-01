@@ -283,7 +283,7 @@ Dependabot proposes weekly updates of Go modules, actions and base images. Actio
 The chart in `charts/kbridge` has the version `0.0.0`, for which no image exists : set `image.tag`.
 
 ```bash
-helm install kbridge charts/kbridge --namespace kbridge --create-namespace --set image.tag=0.8.0
+helm install kbridge charts/kbridge --namespace kbridge --create-namespace --set image.tag=0.10.0
 ```
 
 `charts/kbridge/files/generated.yaml` is the output of `kbridge gen`. `make manifests` writes it together with `deploy/generated.yaml`, and a test fails when either is stale. The chart reads the file as data : it moves the RBAC to the namespace and the service account of the release, and adds the keep policy to the CRDs.

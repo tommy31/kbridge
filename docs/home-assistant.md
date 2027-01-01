@@ -13,7 +13,7 @@ These five steps go from the chart to a first script. Paste each block after you
 The chart installs the CRDs and the controllers of the providers that `providers` lists. On a release that already runs, name every provider you use : the value replaces the list.
 
 ```bash
-helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.8.0 \
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 \
   --namespace kbridge --create-namespace --set 'providers={home-assistant}'
 ```
 
