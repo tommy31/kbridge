@@ -40,9 +40,10 @@ func notVisible(id string) error {
 
 // createAndRead creates the external object and reads it back.
 func (r *Reconciler) createAndRead(ctx context.Context, p *pass) error {
-	if p.st.createRejected() {
+	if p.st.CreateRejected {
 		// The refusal of the last create is forgotten before the next one is sent: a crash during this create
 		// must leave it pending, not refused.
+		p.st.CreateRejected = false
 		p.st.set(condSynced, false, reasonCreatePending, "creating the external object again after the provider refused it")
 		if err := r.writeStatus(ctx, p.m, *p.st); err != nil {
 			return err
@@ -50,6 +51,7 @@ func (r *Reconciler) createAndRead(ctx context.Context, p *pass) error {
 	}
 	id, err := r.create(ctx, p.m, p.call)
 	if err != nil {
+		p.st.CreateRejected = reasonOf(err) == reasonCreateRejected
 		return err
 	}
 	// The new object starts unsynced, so that an API slow to show it is not taken for another external deletion.

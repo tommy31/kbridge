@@ -37,6 +37,9 @@ type statusFields struct {
 	LastSyncTime       *metav1.Time       `json:"lastSyncTime,omitempty"`
 	// SecretVersions records which version of each referenced Secret was last sent, never its value.
 	SecretVersions map[string]string `json:"secretVersions,omitempty"`
+	// CreateRejected records that the provider refused the last create, so that this resource created nothing. It has
+	// a field of its own because a later sync error replaces the reason of the Synced condition.
+	CreateRejected bool `json:"createRejected,omitempty"`
 }
 
 // status embeds the stored fields, because the converter cannot decode a struct with unexported fields.
@@ -60,12 +63,6 @@ func (s *status) set(condType string, ok bool, reason, message string) {
 	meta.SetStatusCondition(&s.Conditions, metav1.Condition{
 		Type: condType, Status: value, Reason: reason, Message: message, ObservedGeneration: s.generation,
 	})
-}
-
-// createRejected reports that the provider refused the last create of the resource, so that nothing was created.
-func (s *status) createRejected() bool {
-	synced := meta.FindStatusCondition(s.Conditions, condSynced)
-	return synced != nil && synced.Reason == reasonCreateRejected
 }
 
 // status decodes the current status of the object.

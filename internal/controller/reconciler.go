@@ -109,6 +109,8 @@ func (r *Reconciler) sync(ctx context.Context, m managed, st *status) error {
 		return err
 	}
 	st.SecretVersions = versions
+	// A synced resource manages its object, so the refusal of an earlier create no longer says anything about it.
+	st.CreateRejected = false
 	return nil
 }
 

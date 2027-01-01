@@ -17,6 +17,8 @@ func TestDecideDeletion(t *testing.T) {
 		{"nothing created is released when the read needs no identifier", deletionFacts{readNeedsID: true}, deletionRelease},
 		{"refused create is released without a request",
 			deletionFacts{createPending: true, readNeedsID: true, createRejected: true}, deletionRelease},
+		{"refused create is released when the read needs no identifier",
+			deletionFacts{createPending: true, createRejected: true}, deletionRelease},
 		{"pending create without identifier is refused when the read needs it",
 			deletionFacts{createPending: true, readNeedsID: true}, deletionRefuse},
 		{"pending create without identifier is deleted under the name the spec derives, when the read needs no identifier",

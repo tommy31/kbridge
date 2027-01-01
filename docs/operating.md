@@ -124,6 +124,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | `status.observedGeneration` | Last spec generation applied to the external object. |
 | `status.lastSyncTime` | End of the last sync. |
 | `status.secretVersions` | For a kind with write-only values, the version of each referenced Secret last sent. Never the value. |
+| `status.createRejected` | `true` after the provider refused the last create, which means the resource created nothing. Absent otherwise. |
 
 `Ready` is `True` (reason `Available`) once the external object exists and has been read. It turns `False` with `ExternallyDeleted` when the object disappears and is not recreated in the same sync : either the policy does not recreate it, or the provider refused the new create. `status.atProvider` is then cleared.
 
@@ -261,6 +262,8 @@ kbridge sets the `kbridge.io/external-create-pending` annotation (a timestamp) b
 A create that the provider refuses is not an interrupted one. When the provider answers a request of the create with a client error that it does not ask to retry, such as `400` or `409`, and no earlier request of that create wrote anything, nothing was created. Requests that only read, such as the lookup of an identifier by its name, do not count, and neither does a request that kbridge could not build : the reason is `CreateRejected`, and kbridge sends the create again at the next sync, or as soon as the spec changes. The pending annotation stays on the resource until a create succeeds; no manual step is needed.
 
 A client error that the provider asks to retry, such as `429` when the descriptor lists it in `retryable`, is a refusal too when no earlier request of that create wrote anything. The reason is still `CreateRejected`, but kbridge retries the create after the `Retry-After` delay of the provider, or with the backoff when the response has none. The same applies to a resource deleted in that state, which is released without any request.
+
+kbridge records the refusal in `status.createRejected`, and a later sync error does not erase it. If someone then creates an object under the same name, the resource did not create it : it reports `AlreadyExists`, and kbridge neither adopts nor deletes that object until the resource names it in `kbridge.io/external-name`.
 
 A server error, even a retryable one such as `503`, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending` when only the provider knows its identifier.
 

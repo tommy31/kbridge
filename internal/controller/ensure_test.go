@@ -14,7 +14,8 @@ func TestDecideEnsure(t *testing.T) {
 		facts ensureFacts
 		want  ensureAction
 	}{
-		{"unknown object is adopted", ensureFacts{exists: true}, ensureAdopt},
+		{"object that this resource did not create is refused", ensureFacts{exists: true}, ensureRefuseExisting},
+		{"object that an interrupted create left is adopted", ensureFacts{exists: true, createPending: true}, ensureAdopt},
 		{"known object needs nothing", ensureFacts{exists: true, hasID: true}, ensureNothing},
 		{"pending create without identifier is resumed", ensureFacts{createPending: true, readNeedsID: true}, ensureResumeCreate},
 		{"pending create without identifier and without a read by identifier is created again",
@@ -30,11 +31,10 @@ func TestDecideEnsure(t *testing.T) {
 		{"object deleted outside is recreated under Reapply", ensureFacts{hasID: true, policy: descriptor.DriftReapply}, ensureRecreate},
 		{"object deleted outside is left deleted under Alert", ensureFacts{hasID: true, policy: descriptor.DriftAlert}, ensureLeaveDeleted},
 		{"object deleted outside is left deleted under Ignore", ensureFacts{hasID: true, policy: descriptor.DriftIgnore}, ensureLeaveDeleted},
-		// Known suspicion, kept as it is: a refused create leaves the pending mark, so an object that appears under the
-		// spec name is adopted, although nothing kbridge sent created it. This case is reachable only when the read does
-		// not need the identifier.
-		{"object that appears after a refused create is adopted, not refused",
-			ensureFacts{exists: true, createPending: true, createRejected: true}, ensureAdopt},
+		// A refused create leaves the pending mark, and nothing kbridge sent created the object that appears afterwards
+		// under the spec name. This case is reachable only when the read does not need the identifier.
+		{"object that appears after a refused create is refused",
+			ensureFacts{exists: true, createPending: true, createRejected: true}, ensureRefuseExisting},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

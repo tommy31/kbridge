@@ -43,8 +43,9 @@ type deletionFacts struct {
 // decideDeletion chooses what a deletion does with the external object. The rules, in order:
 //   - the Orphan policy leaves the object in place;
 //   - a resource with no identifier and no pending create created nothing, so it is released;
-//   - a pending create without an identifier, for a read that needs the identifier, is released when the create was
-//     refused, and refused otherwise, since the create may have made the object;
+//   - a refused create without an identifier created nothing, so it is released;
+//   - a pending create without an identifier, for a read that needs the identifier, is refused, since the create may
+//     have made the object;
 //   - any other object is deleted, under the identifier that the spec derives when none is recorded.
 func decideDeletion(f deletionFacts) deletionAction {
 	switch {
@@ -52,7 +53,7 @@ func decideDeletion(f deletionFacts) deletionAction {
 		return deletionLeave
 	case !f.hasName && !f.createPending:
 		return deletionRelease
-	case !f.hasName && f.readNeedsID && f.createRejected:
+	case !f.hasName && f.createRejected:
 		return deletionRelease
 	case !f.hasName && f.readNeedsID:
 		return deletionRefuse
@@ -84,8 +85,8 @@ func (r *Reconciler) finalize(ctx context.Context, m managed) (ctrl.Result, erro
 	return ctrl.Result{}, r.removeFinalizer(ctx, m.obj)
 }
 
-// factsForDeletion gathers the facts of a deletion. The status is decoded only when the decision needs the refusal
-// of a create, which is the one case that the decision reads from it.
+// factsForDeletion gathers the facts of a deletion. The status is decoded only for a pending create without an
+// identifier, which is the one case where the decision reads the refusal of the create from it.
 func (r *Reconciler) factsForDeletion(m managed) (deletionFacts, error) {
 	f := deletionFacts{
 		orphan:        m.deletionPolicy() == api.DeletionOrphan,
@@ -93,14 +94,14 @@ func (r *Reconciler) factsForDeletion(m managed) (deletionFacts, error) {
 		createPending: m.createPending(),
 		readNeedsID:   r.resource.ReadNeedsID(),
 	}
-	if f.orphan || f.hasName || !f.createPending || !f.readNeedsID {
+	if f.orphan || f.hasName || !f.createPending {
 		return f, nil
 	}
 	st, err := m.status()
 	if err != nil {
 		return f, err
 	}
-	f.createRejected = st.createRejected()
+	f.createRejected = st.CreateRejected
 	return f, nil
 }
 

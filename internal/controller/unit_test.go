@@ -186,9 +186,6 @@ func TestAdoptAfterInterruptedCreate(t *testing.T) {
 	call := engine.Call{Resource: r.resource, Vars: descriptor.Vars{Spec: map[string]any{"name": "acme-static"}}}
 	ctx := context.Background()
 
-	if _, err := r.adopt(ctx, managed{obj: obj}, call); err == nil || reasonOf(err) != "AlreadyExists" || len(events.notes) != 0 {
-		t.Fatalf("adopt() without a pending create = %v, events %v", err, events.notes)
-	}
 	obj.SetAnnotations(map[string]string{api.AnnotationCreatePending: "now"})
 	id, err := r.adopt(ctx, managed{obj: obj}, call)
 	if err != nil || id != "acme-static" {

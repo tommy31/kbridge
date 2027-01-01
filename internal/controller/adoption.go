@@ -299,12 +299,8 @@ func (r *Reconciler) adoptExisting(ctx context.Context, p *pass) error {
 	return err
 }
 
-// adopt only takes over an object this resource started creating, so that kbridge never deletes one it did not create.
+// adopt takes over the object that an interrupted create of this resource left, under the name that the spec gives.
 func (r *Reconciler) adopt(ctx context.Context, m managed, call engine.Call) (string, error) {
-	if !m.createPending() {
-		return "", permanent("AlreadyExists",
-			"an external object already exists for this spec; set the %s annotation to adopt it", api.AnnotationExternalName)
-	}
 	id, err := engine.ExternalName(ctx, call)
 	if err != nil {
 		return "", err

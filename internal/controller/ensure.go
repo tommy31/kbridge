@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 
+	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
 	"kbridge/internal/engine"
 )
@@ -13,8 +14,10 @@ type ensureAction string
 const (
 	// ensureNothing keeps the object as it is: it exists under its recorded identifier.
 	ensureNothing ensureAction = "Nothing"
-	// ensureAdopt takes over an object that exists while no identifier is recorded.
+	// ensureAdopt takes over the object that an interrupted create of this resource left.
 	ensureAdopt ensureAction = "Adopt"
+	// ensureRefuseExisting stops at an object that exists while this resource did not create it.
+	ensureRefuseExisting ensureAction = "RefuseExisting"
 	// ensureResumeCreate finds or creates the object of an interrupted create, from the name that the spec gives.
 	ensureResumeCreate ensureAction = "ResumeCreate"
 	// ensureWaitVisible waits for a new object that the API does not show yet.
@@ -47,18 +50,21 @@ type ensureFacts struct {
 }
 
 // decideEnsure chooses the step that makes the external object exist. The rules, in order:
-//   - an object that exists while no identifier is recorded is adopted;
 //   - an object that exists under its identifier needs nothing;
+//   - an object that exists while no identifier is recorded is adopted when an interrupted create of this resource may
+//     have made it, and refused when the resource started no create or when its create was refused;
 //   - an interrupted create whose name the spec gives is resumed, unless the create was refused or the adopt lookup found nothing;
 //   - a missing object with an identifier that was never synced is waited for, since the API may not show it yet;
 //   - a missing object with an identifier is recreated under Reapply and left deleted otherwise;
 //   - any other missing object is created.
 func decideEnsure(f ensureFacts) ensureAction {
 	switch {
-	case f.exists && !f.hasID:
+	case f.exists && f.hasID:
+		return ensureNothing
+	case f.exists && f.createPending && !f.createRejected:
 		return ensureAdopt
 	case f.exists:
-		return ensureNothing
+		return ensureRefuseExisting
 	case !f.hasID && f.createPending && f.readNeedsID && !f.createRejected && !f.lookupEmpty:
 		return ensureResumeCreate
 	case f.hasID && f.neverSynced:
@@ -100,7 +106,7 @@ func (r *Reconciler) factsForEnsure(p *pass, lookupEmpty bool) ensureFacts {
 		hasID:          p.call.Vars.ID != "",
 		createPending:  p.m.createPending(),
 		readNeedsID:    r.resource.ReadNeedsID(),
-		createRejected: p.st.createRejected(),
+		createRejected: p.st.CreateRejected,
 		lookupEmpty:    lookupEmpty,
 		neverSynced:    p.st.ObservedGeneration == 0,
 		policy:         p.policy,
@@ -114,6 +120,9 @@ func (r *Reconciler) apply(ctx context.Context, p *pass, action ensureAction) er
 	case ensureAdopt:
 		p.call.Vars.ID, err = r.adopt(ctx, p.m, p.call)
 		return err
+	case ensureRefuseExisting:
+		return permanent("AlreadyExists",
+			"an external object already exists for this spec; set the %s annotation to adopt it", api.AnnotationExternalName)
 	case ensureWaitVisible:
 		return notVisible(p.call.Vars.ID)
 	case ensureResumeCreate:
