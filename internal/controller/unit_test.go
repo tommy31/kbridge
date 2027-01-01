@@ -13,6 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -145,6 +147,20 @@ func TestDriftTracker(t *testing.T) {
 	d.mark(gk, managed{obj: &unstructured.Unstructured{}}.key(), false)
 	if len(d.current[gk]) != 0 || len(d.collectors()) != 2 {
 		t.Fatal("drift tracker kept a resolved resource")
+	}
+}
+
+// TestReconcileMissingObjectClearsDrift checks that an object that vanished while it was drifted is no longer counted.
+func TestReconcileMissingObjectClearsDrift(t *testing.T) {
+	gk := s3GVK.GroupKind()
+	key := types.NamespacedName{Namespace: "web", Name: "gone"}
+	r := &Reconciler{reader: fake.NewClientBuilder().Build(), gvk: s3GVK, drift: newDriftTracker()}
+	r.drift.mark(gk, key, true)
+	if _, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("Reconcile() of a missing object error = %v", err)
+	}
+	if len(r.drift.current[gk]) != 0 {
+		t.Fatal("a missing object stayed counted as drifted")
 	}
 }
 

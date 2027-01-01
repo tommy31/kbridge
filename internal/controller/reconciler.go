@@ -49,6 +49,10 @@ func (r *Reconciler) newObject() *unstructured.Unstructured {
 func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	obj := r.newObject()
 	if err := r.getManaged(ctx, req.NamespacedName, obj); err != nil {
+		if client.IgnoreNotFound(err) == nil {
+			// An object that is gone without its finalizer has no drift left to count.
+			r.drift.mark(r.gvk.GroupKind(), req.NamespacedName, false)
+		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	m := managed{obj: obj}
