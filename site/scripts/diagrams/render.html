@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kbridge diagram</title>
+<style>
+@font-face {
+  font-family: Excalifont;
+  src: url("fonts/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2") format("woff2");
+}
+html, body { margin: 0; background: #ffffff; overflow: hidden; }
+svg { display: block; }
+</style>
+</head>
+<body>
+<script src="lib.js"></script>
+<script src="diagrams.js"></script>
+<script>
+renderDiagram(new URLSearchParams(location.search).get('d'));
+</script>
+</body>
+</html>
