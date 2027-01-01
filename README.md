@@ -47,7 +47,7 @@ The two can run in the same cluster. A kbridge resource is an ordinary custom re
 Install the controller with Helm, with the providers you need :
 
 ```bash
-helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 \
+helm upgrade --install kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.1 \
   --namespace kbridge --create-namespace --set 'providers={cloudflare}'
 ```
 
