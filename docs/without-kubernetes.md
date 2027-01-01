@@ -193,7 +193,7 @@ spec:
     siteId: REPLACE_WITH_SITE_ID
 ```
 
-k3s applies it within 15 seconds. Wait until it is listed before the next step :
+k3s applies it within 15 seconds :
 
 ```bash
 docker compose exec k3s kubectl get providerconfigs
@@ -258,7 +258,7 @@ A resource that exists but is not `Synced` tells why in its conditions and its e
 docker compose exec k3s kubectl describe records.dns.unifi.kbridge.io nas
 ```
 
-- `ProviderConfigError`, with `ProviderConfig "unifi-home" not found` : the resource was applied before its `ProviderConfig`, which happens when both files arrive together. kbridge tries again at the next sync, ten minutes later by default. `docker compose restart kbridge` makes it try at once.
+- `ProviderConfigError`, with `ProviderConfig "unifi-home" not found` : the `ProviderConfig` does not exist. Either k3s could not apply its file, which the events above tell, or the resource names another one. The resource syncs as soon as the `ProviderConfig` exists, so the two files can arrive in any order.
 - `CredentialsError` : the Secret is missing from the `kbridge` namespace, or lacks the key that the provider reads.
 - `APIError` : the API refused the request. The message holds its answer.
 
@@ -278,7 +278,7 @@ Every 15 seconds, k3s compares the folder with what it applied. These rules were
 So to delete everything a file holds, empty the file first, check that its resources are gone, then delete it.
 
 - Give each file a name that no other file of the folder has : k3s tells the files apart by their name.
-- Keep each `ProviderConfig` in a file of its own, and delete the resources that use it before it. A resource cannot be deleted once its `ProviderConfig` is gone, because kbridge no longer has the credentials to delete the external object.
+- Keep each `ProviderConfig` in a file of its own, and delete the resources that use it before it. A resource cannot be deleted once its `ProviderConfig` is gone, because kbridge no longer has the credentials to delete the external object : put the `ProviderConfig` back and the deletion goes on.
 - Keep the folder and `compose.yaml` in Git. Credentials never go in the folder : they stay in Secrets created as in step 5.
 
 ### Reading the state
