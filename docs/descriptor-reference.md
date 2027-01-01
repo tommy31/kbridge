@@ -35,7 +35,7 @@ spec:
 | `spec.encoding` | yes | `json` or `xml` : the format of request and response bodies. |
 | `spec.auth.type` | yes | `bearer`, `header`, `basic` or `awsSigV4`. See [Operating kbridge](operating.md#providerconfig) for the matching Secret keys. |
 | `spec.auth.header` | with `header` | Name of the header that carries the Secret's `value`. |
-| `spec.rateLimit.rps`, `burst` | yes | Request rate per `ProviderConfig`; `rps` > 0, `burst` >= 1. |
+| `spec.rateLimit.rps`, `burst` | yes | Request rate per `ProviderConfig` in each process : the controller and each discovery workload have their own budget. `rps` > 0, `burst` >= 1. See [Operating kbridge](operating.md#sync-cycle). |
 | `spec.timeout` | yes | Timeout of one request, at most `5m`. |
 | `spec.retryable` | no | HTTP statuses retried with backoff. Any other error status is final until the next sync. |
 | `spec.contentMD5` | no | Send a `Content-MD5` header with each body. S3 requires it for some calls. |

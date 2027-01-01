@@ -159,7 +159,11 @@ Retries :
 - Statuses listed as `retryable` in the provider descriptor and network errors retry with exponential backoff, from 1 second to 15 minutes. A `Retry-After` header sets the delay. A create refused with a retryable client error before it wrote anything retries the same way, see [Interrupted creates](#interrupted-creates).
 - Other API errors and configuration errors wait for the next drift interval or for a change to the resource.
 
-Requests of one `ProviderConfig` share the rate limit of the provider descriptor. Separate accounts therefore get separate budgets.
+The rate limit of the provider descriptor is a budget per `ProviderConfig` and per process. Requests of one `ProviderConfig` share it, so separate accounts get separate budgets. Processes do not share a budget :
+
+- the controller has one budget per `ProviderConfig` for all the resources of its kinds;
+- each discovery workload of a `ProviderConfig`, a `Job` or a `Deployment` (see [Discovering existing objects](discovery.md)), has a budget of its own, so during a discovery pass the requests toward a `ProviderConfig` can reach twice the descriptor limit;
+- the controller reconciles on one replica only, the leader elected among its replicas, so a second replica adds no budget.
 
 The controller sets no client-side limit on its requests to the Kubernetes API. API Priority and Fairness paces them on the server.
 
