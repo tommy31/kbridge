@@ -1,4 +1,4 @@
-package controller
+package discovery
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -23,6 +24,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"kbridge/internal/api"
+	"kbridge/internal/descriptor"
+	"kbridge/internal/providerconfig"
 )
 
 // WorkloadOptions describes the pod that runs discovery; the controller copies most of it from its own pod.
@@ -60,18 +63,39 @@ type workloads struct {
 	unavailable error
 }
 
-// setupWorkloads registers the controller of the discovery workloads; without opts, it only reports why discovery cannot run.
-func setupWorkloads(mgr ctrl.Manager, namespace string, opts *WorkloadOptions, unavailable error) error {
+// WorkloadSetup tells how the discovery workloads run. Options is nil when the controller cannot describe its pod,
+// and Unavailable then tells why; a ProviderConfig that asks for a discovery reports it.
+type WorkloadSetup struct {
+	Namespace   string
+	Options     *WorkloadOptions
+	Unavailable error
+}
+
+// Enabled reports whether an enabled resource of set describes a discovery.
+func Enabled(set *descriptor.Set) bool {
+	return slices.ContainsFunc(set.Resources, func(r *descriptor.Resource) bool { return r.Spec.Discovery != nil })
+}
+
+// SetupWorkloads registers the controller of the discovery workloads with mgr, when set describes a discovery.
+func SetupWorkloads(mgr ctrl.Manager, set *descriptor.Set, s WorkloadSetup) error {
+	if !Enabled(set) {
+		return nil
+	}
+	opts, unavailable := s.Options, s.Unavailable
 	if opts == nil && unavailable == nil {
 		unavailable = errors.New("the controller was started without the options of the discovery workloads")
 	}
-	w := &workloads{client: mgr.GetClient(), reader: mgr.GetAPIReader(), namespace: namespace, opts: opts, unavailable: unavailable}
+	w := &workloads{client: mgr.GetClient(), reader: mgr.GetAPIReader(), namespace: s.Namespace, opts: opts, unavailable: unavailable}
 	pc := &unstructured.Unstructured{}
 	pc.SetGroupVersionKind(api.ProviderConfigGVK)
-	return ctrl.NewControllerManagedBy(mgr).
+	err := ctrl.NewControllerManagedBy(mgr).
 		For(pc, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Named("discovery-workloads").
 		Complete(w)
+	if err != nil {
+		return fmt.Errorf("discovery workloads: %w", err)
+	}
+	return nil
 }
 
 // Reconcile makes the discovery workload of a ProviderConfig match its spec.discovery.
@@ -82,7 +106,7 @@ func (w *workloads) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resul
 		// The garbage collector removes the workload of a deleted ProviderConfig, which owns it.
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	spec, err := providerConfigSpec(pc)
+	spec, err := providerconfig.Spec(pc)
 	if err != nil {
 		log.FromContext(ctx).Error(err, "discovery workload left unchanged")
 		return ctrl.Result{}, nil

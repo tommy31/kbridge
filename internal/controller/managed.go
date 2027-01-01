@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 
 	"kbridge/internal/api"
 	"kbridge/internal/descriptor"
+	"kbridge/internal/managedobj"
 )
 
 // kbridge writes these condition types on managed resources.
@@ -37,6 +37,9 @@ type statusFields struct {
 	LastSyncTime       *metav1.Time       `json:"lastSyncTime,omitempty"`
 	// SecretVersions records which version of each referenced Secret was last sent, never its value.
 	SecretVersions map[string]string `json:"secretVersions,omitempty"`
+	// CreateRejected records that the provider refused the last create, so that this resource created nothing. It has
+	// a field of its own because a later sync error replaces the reason of the Synced condition.
+	CreateRejected bool `json:"createRejected,omitempty"`
 }
 
 // status embeds the stored fields, because the converter cannot decode a struct with unexported fields.
@@ -60,12 +63,6 @@ func (s *status) set(condType string, ok bool, reason, message string) {
 	meta.SetStatusCondition(&s.Conditions, metav1.Condition{
 		Type: condType, Status: value, Reason: reason, Message: message, ObservedGeneration: s.generation,
 	})
-}
-
-// createRejected reports that the provider refused the last create of the resource, so that nothing was created.
-func (s *status) createRejected() bool {
-	synced := meta.FindStatusCondition(s.Conditions, condSynced)
-	return synced != nil && synced.Reason == reasonCreateRejected
 }
 
 // status decodes the current status of the object.
@@ -93,14 +90,7 @@ func (m managed) setStatus(s status) error {
 
 // forProvider returns the desired fields of the external object.
 func (m managed) forProvider() (map[string]any, error) {
-	v, found, err := unstructured.NestedMap(m.obj.Object, "spec", "forProvider")
-	if err != nil {
-		return nil, fmt.Errorf("spec.forProvider: %w", err)
-	}
-	if !found {
-		return nil, errors.New("spec.forProvider is missing")
-	}
-	return v, nil
+	return managedobj.ForProvider(m.obj)
 }
 
 // specString returns a string field of spec, or "" when it is unset.
@@ -111,7 +101,7 @@ func (m managed) specString(field string) string {
 
 // providerConfigRef names the ProviderConfig of the resource.
 func (m managed) providerConfigRef() string {
-	return m.specString("providerConfigRef")
+	return managedobj.ProviderConfigRef(m.obj)
 }
 
 // driftPolicy returns the policy set on the resource, or the descriptor one.
@@ -132,13 +122,12 @@ func (m managed) deletionPolicy() string {
 
 // externalName returns the recorded identifier of the external object.
 func (m managed) externalName() string {
-	return m.obj.GetAnnotations()[api.AnnotationExternalName]
+	return managedobj.ExternalName(m.obj)
 }
 
 // createPending reports whether a create call started without its result being recorded.
 func (m managed) createPending() bool {
-	_, ok := m.obj.GetAnnotations()[api.AnnotationCreatePending]
-	return ok
+	return managedobj.CreatePending(m.obj)
 }
 
 // adoptFields returns the forProvider fields of the adopt annotation; asked is false without the annotation.
@@ -159,14 +148,5 @@ func (m managed) key() types.NamespacedName {
 
 // vars builds the expression variables of the resource.
 func (m managed) vars(spec map[string]any, config map[string]string) descriptor.Vars {
-	o := m.obj
-	return descriptor.Vars{
-		Spec:   spec,
-		Config: config,
-		ID:     m.externalName(),
-		Meta: map[string]any{
-			"name": o.GetName(), "namespace": o.GetNamespace(), "uid": string(o.GetUID()),
-			"generation": o.GetGeneration(), "labels": o.GetLabels(), "annotations": o.GetAnnotations(),
-		},
-	}
+	return managedobj.Vars(m.obj, spec, config)
 }

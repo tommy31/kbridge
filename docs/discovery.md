@@ -55,6 +55,8 @@ The controller runs discovery in its own namespace, as a workload named `kbridge
 | `Once` | `Job` | Runs one pass when the `ProviderConfig` appears, and again when its discovery settings change. An upgrade of kbridge does not run it again. |
 | `Continuous` | `Deployment`, one replica | Runs a pass at every `interval`, so that an object created in the provider gets its resource. |
 
+A discovery workload is a process of its own, with its own rate limit budget for the `ProviderConfig`, so a pass runs alongside the controller and the two budgets add up toward the provider. See [Operating kbridge](operating.md#sync-cycle).
+
 Changing the mode replaces the workload. Removing `spec.discovery`, or the `ProviderConfig`, deletes it; the resources already created stay.
 
 The controller checks the workloads every 10 minutes. A `Job` deleted by hand therefore comes back and runs again : delete it to ask for a new pass. A pass skips the objects that have a resource, and creates again a resource that you deleted, unless you [left its object out](#leave-an-object-out).

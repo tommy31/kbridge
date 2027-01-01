@@ -124,6 +124,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | `status.observedGeneration` | Last spec generation applied to the external object. |
 | `status.lastSyncTime` | End of the last sync. |
 | `status.secretVersions` | For a kind with write-only values, the version of each referenced Secret last sent. Never the value. |
+| `status.createRejected` | `true` after the provider refused the last create, which means the resource created nothing. Absent otherwise. |
 
 `Ready` is `True` (reason `Available`) once the external object exists and has been read. It turns `False` with `ExternallyDeleted` when the object disappears and is not recreated in the same sync : either the policy does not recreate it, or the provider refused the new create. `status.atProvider` is then cleared.
 
@@ -139,7 +140,7 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 | False | `AlreadyExists` | An object matching the spec exists, but kbridge did not create it. See [Adoption](#adoption). |
 | False | `AdoptionError` | The `kbridge.io/adopt` annotation cannot be followed without a guess. See [Adopting by fields](#adopting-by-fields). |
 | False | `CreatePending` | A previous create may have succeeded, and the object cannot be found without its identifier. See [Interrupted creates](#interrupted-creates). |
-| False | `CreateRejected` | The provider refused the create, so nothing was created. The message holds the status and the provider's error. kbridge creates the object again at the next sync. |
+| False | `CreateRejected` | The provider refused the create, so nothing was created. The message holds the status and the provider's error. kbridge creates the object again at the next sync, or after the retry delay when the status is retryable. |
 | False | `ProviderConfigError` | The `ProviderConfig` is missing, belongs to another provider, or does not allow the namespace. |
 | False | `CredentialsError` | The Secret is missing or lacks a key, or the credential source does not fit the provider. |
 | False | `SecretError` | A Secret referenced by the spec, such as `valueSecretRef`, is missing, lacks the key, or lacks the annotation `kbridge.io/allow-export: "true"`. |
@@ -156,10 +157,16 @@ A resource syncs when it is created, when its spec or annotations change, and th
 
 Retries :
 
-- Statuses listed as `retryable` in the provider descriptor and network errors retry with exponential backoff, from 1 second to 15 minutes. A `Retry-After` header sets the delay.
+- Statuses listed as `retryable` in the provider descriptor and network errors retry with exponential backoff, from 1 second to 15 minutes. A `Retry-After` header sets the delay. A create refused with a retryable client error before it wrote anything retries the same way, see [Interrupted creates](#interrupted-creates).
 - Other API errors and configuration errors wait for the next drift interval or for a change to the resource.
 
-Requests of one `ProviderConfig` share the rate limit of the provider descriptor. Separate accounts therefore get separate budgets.
+The rate limit of the provider descriptor is a budget per `ProviderConfig` and per process. Requests of one `ProviderConfig` share it, so separate accounts get separate budgets. Processes do not share a budget :
+
+- the controller has one budget per `ProviderConfig` for all the resources of its kinds;
+- each discovery workload of a `ProviderConfig`, a `Job` or a `Deployment` (see [Discovering existing objects](discovery.md)), has a budget of its own, so during a discovery pass the requests toward a `ProviderConfig` can reach twice the descriptor limit;
+- the controller reconciles on one replica only, the leader elected among its replicas, so a second replica adds no budget.
+
+The controller sets no client-side limit on its requests to the Kubernetes API. API Priority and Fairness paces them on the server.
 
 ## Events
 
@@ -241,7 +248,7 @@ While the resource has no external name, kbridge lists the objects of the provid
 
 The annotation is a permission to take over an object that something else made, and with `deletionPolicy: Delete` to delete it with the resource. Name fields that tell the object apart from every other one.
 
-It needs a descriptor with a `discovery` section, which every shipped descriptor has except `cloudflare/secrets-store-secret`; without one, the resource reports `AdoptionError`. Each sync of a resource that has no external name yet lists the objects of its kind and reads them, so the annotation costs API calls until the object is adopted or created, and none afterwards.
+It needs a descriptor with a `discovery` section, which every shipped descriptor has except `cloudflare/secrets-store-secret`; without one, the resource reports `AdoptionError`. Each sync of a resource that has no external name yet lists the objects of its kind and reads each object that it has not read in the last five minutes, so the annotation costs API calls until the object is adopted or created, and none afterwards. An unmanaged object whose identifying fields change in the provider can take up to five minutes to be recognised.
 
 ## Interrupted creates
 
@@ -254,7 +261,11 @@ kbridge sets the `kbridge.io/external-create-pending` annotation (a timestamp) b
 
 A create that the provider refuses is not an interrupted one. When the provider answers a request of the create with a client error that it does not ask to retry, such as `400` or `409`, and no earlier request of that create wrote anything, nothing was created. Requests that only read, such as the lookup of an identifier by its name, do not count, and neither does a request that kbridge could not build : the reason is `CreateRejected`, and kbridge sends the create again at the next sync, or as soon as the spec changes. The pending annotation stays on the resource until a create succeeds; no manual step is needed.
 
-A server error, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending` when only the provider knows its identifier.
+A client error that the provider asks to retry, such as `429` when the descriptor lists it in `retryable`, is a refusal too when no earlier request of that create wrote anything. The reason is still `CreateRejected`, but kbridge retries the create after the `Retry-After` delay of the provider, or with the backoff when the response has none. The same applies to a resource deleted in that state, which is released without any request.
+
+kbridge records the refusal in `status.createRejected`, and a later sync error does not erase it. If someone then creates an object under the same name, the resource did not create it : it reports `AlreadyExists`, and kbridge neither adopts nor deletes that object until the resource names it in `kbridge.io/external-name`.
+
+A server error, even a retryable one such as `503`, a network error, or a refusal of a later request of the create does not tell whether an object exists, and leaves the resource in `CreatePending` when only the provider knows its identifier.
 
 Deleting a resource follows the same rule :
 
@@ -280,6 +291,7 @@ The metrics endpoint (`--metrics-addr`, port 8080, service `kbridge-metrics`) ex
 | `kbridge_resources_drifted` | gauge | `group`, `kind` | Resources whose external object currently differs from the spec and is left so : `Alert` drift, immutable drift, external deletion under `Alert`. |
 | `kbridge_api_requests_total` | counter | `provider`, `method`, `code` | Provider API requests; `code` is the HTTP status, or `error` when no response arrived. |
 | `kbridge_api_request_duration_seconds` | histogram | `provider` | Provider API latency. |
+| `kbridge_api_rate_limit_wait_seconds` | histogram | `provider` | Time a provider API request waited for its rate limit token, from 1 ms to about 2 minutes. Long waits mean the requests of a ProviderConfig queue behind its rate limit. |
 
 Alert on `kbridge_resources_drifted > 0` and on `increase(kbridge_drift_detected_total[1h]) > 0`.
 

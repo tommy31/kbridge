@@ -1,0 +1,62 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Resource
+metadata:
+  name: item
+spec:
+  provider: loadtest
+  crd:
+    group: load.kbridge.io
+    version: v1alpha1
+    kind: Item
+    immutable: [name]
+    schema:
+      type: object
+      required: [name, size]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        size:
+          type: integer
+          minimum: 0
+  params:
+    item: id
+  drift:
+    interval: {{.DriftInterval}}
+    policy: Reapply
+  operations:
+    read:
+      steps:
+        - name: get
+          method: GET
+          path: /items/{item}
+          absentOn: [404]
+      observe: '{"name": steps.get.body.name, "size": steps.get.body.size}'
+    create:
+      steps:
+        - name: post
+          method: POST
+          path: /items
+          body: '{"name": spec.name, "size": spec.size}'
+      id: steps.post.body.id
+    update:
+      steps:
+        - method: PATCH
+          path: /items/{item}
+          when: '"size" in changed'
+          body: '{"size": spec.size}'
+    delete:
+      steps:
+        - method: DELETE
+          path: /items/{item}
+          accept: [404]
+  # The listing is what the adopt annotation reads: each listed item costs one more read, which is the cost under test.
+  discovery:
+    steps:
+      - name: list
+        method: GET
+        path: /items
+    items: 'steps.list.body.map(i, {"itemId": string(i.id)})'
+    id: spec.itemId
+    forProvider: '{"name": observed.name, "size": observed.size}'
+    name: observed.name

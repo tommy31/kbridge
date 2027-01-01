@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,10 +10,8 @@ import (
 	"time"
 
 	"kbridge/internal/descriptor"
+	"kbridge/internal/outbound"
 )
-
-// maxResponseBytes bounds the memory one response can take.
-const maxResponseBytes = 4 << 20
 
 // APIError is an HTTP response that the step does not accept.
 type APIError struct {
@@ -32,21 +29,14 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("HTTP %d: %s", e.Status, e.Message)
 }
 
-// reply is a response whose body was read.
-type reply struct {
-	status int
-	header http.Header
-	body   []byte
-}
-
 // classify turns a response into a step result, errAbsent or an *APIError.
-func classify(ctx context.Context, p *descriptor.Provider, s *descriptor.Step, r reply) (map[string]any, error) {
-	status := r.status
+func classify(ctx context.Context, p *descriptor.Provider, s *descriptor.Step, r outbound.Reply) (map[string]any, error) {
+	status := r.Status
 	if slices.Contains(s.AbsentOn, status) {
 		return nil, errAbsent
 	}
-	body, decodeErr := Decode(p.Spec.Encoding, r.body)
-	result := map[string]any{"status": int64(status), "headers": headerMap(r.header), "body": body}
+	body, decodeErr := Decode(p.Spec.Encoding, r.Body)
+	result := map[string]any{"status": int64(status), "headers": headerMap(r.Header), "body": body}
 	if (status >= 200 && status < 300) || slices.Contains(s.Accept, status) {
 		if decodeErr != nil {
 			return nil, fmt.Errorf("decode %s response: %w", p.Spec.Encoding, decodeErr)
@@ -61,7 +51,7 @@ func classify(ctx context.Context, p *descriptor.Provider, s *descriptor.Step, r
 		Status:     status,
 		Message:    errorMessage(ctx, p, result),
 		Retryable:  slices.Contains(p.Spec.Retryable, status),
-		RetryAfter: retryAfter(r.header.Get("Retry-After")),
+		RetryAfter: retryAfter(r.Header.Get("Retry-After")),
 	}
 }
 
@@ -95,16 +85,4 @@ func headerMap(h http.Header) map[string]any {
 		out[strings.ToLower(k)] = strings.Join(v, ", ")
 	}
 	return out
-}
-
-// readLimited reads a response body and fails when it exceeds maxResponseBytes.
-func readLimited(r io.Reader) ([]byte, error) {
-	raw, err := io.ReadAll(io.LimitReader(r, maxResponseBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
-	}
-	if len(raw) > maxResponseBytes {
-		return nil, fmt.Errorf("response exceeds %d bytes", maxResponseBytes)
-	}
-	return raw, nil
 }

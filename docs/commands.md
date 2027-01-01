@@ -49,6 +49,7 @@ Runs the controllers until it receives SIGINT or SIGTERM. At startup it checks t
 | `--health-addr` | no | `:8081` | Address of `/healthz` and `/readyz`; `0` disables it. |
 | `--leader-elect` | no | `true` | Elect a leader so that only one replica reconciles. |
 | `--workers` | no | `4` | Concurrent reconciles per resource kind. |
+| `--pprof-addr` | no | empty | Loopback address of the pprof endpoints, such as `127.0.0.1:6060`. Empty disables them. Profiles expose process internals, so any other host is refused. |
 | `--log-level` | no | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stderr; `debug` adds one line per API request. |
 
 ## `kbridge discover`

@@ -1,4 +1,4 @@
-package controller
+package discovery
 
 import (
 	"context"
@@ -14,6 +14,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"kbridge/internal/api"
+	"kbridge/internal/descriptor"
+	"kbridge/internal/envtesting"
 )
 
 func TestResourceName(t *testing.T) {
@@ -82,7 +84,7 @@ func TestWorkloadPodFollowsTheController(t *testing.T) {
 // A controller that cannot describe the discovery pod says so on the ProviderConfig that asks for a discovery.
 func TestWorkloadUnavailable(t *testing.T) {
 	ctx := context.Background()
-	pc := discoveryConfig("pve", map[string]any{"mode": api.DiscoveryOnce, "namespace": testNamespace})
+	pc := discoveryConfig("pve", map[string]any{"mode": api.DiscoveryOnce, "namespace": envtesting.Namespace})
 	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithObjects(pc).WithStatusSubresource(pc).Build()
 	w := &workloads{client: c, reader: c, namespace: controllerNamespace, unavailable: errors.New("POD_NAME is not set")}
 	if _, err := w.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKey{Name: "pve"}}); err != nil {
@@ -92,7 +94,31 @@ func TestWorkloadUnavailable(t *testing.T) {
 	if err := c.Get(ctx, client.ObjectKey{Name: "pve"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if !conditionIs(got, api.ConditionDiscovered, "False", reasonDiscoveryUnavailable) {
+	if !envtesting.ConditionIs(got, api.ConditionDiscovered, "False", reasonDiscoveryUnavailable) {
 		t.Fatalf("status = %v", got.Object["status"])
+	}
+}
+
+func TestSetupWorkloadsWithoutDiscovery(t *testing.T) {
+	set := &descriptor.Set{}
+	if Enabled(set) {
+		t.Fatal("Enabled() reports a discovery for a resource without one")
+	}
+	// Without a discovery section, the manager is not needed, so nil is enough to show that nothing is registered.
+	if err := SetupWorkloads(nil, set, WorkloadSetup{}); err != nil {
+		t.Fatalf("SetupWorkloads() = %v, want nothing registered", err)
+	}
+}
+
+func TestSetDiscoveredErrors(t *testing.T) {
+	ctx := context.Background()
+	pc := selfHostedConfig("proxmox", "https://pve.example.internal:8006/api2/json")
+	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).Build()
+	if err := setDiscovered(ctx, c, pc, true, reasonDiscoveryComplete, "ok"); err == nil || !strings.Contains(err.Error(), "record the discovery") {
+		t.Fatalf("setDiscovered() without the object = %v, want the patch refused", err)
+	}
+	pc.Object["status"] = "broken"
+	if err := setDiscovered(ctx, c, pc, true, reasonDiscoveryComplete, "ok"); err == nil || !strings.Contains(err.Error(), "decode status") {
+		t.Fatalf("setDiscovered() with a broken status = %v, want the decode error", err)
 	}
 }

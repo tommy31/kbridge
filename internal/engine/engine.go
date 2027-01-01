@@ -3,20 +3,15 @@ package engine
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
-	"sync"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/go-logr/logr"
-	"github.com/prometheus/client_golang/prometheus"
-	"golang.org/x/time/rate"
 
 	"kbridge/internal/descriptor"
+	"kbridge/internal/outbound"
 )
 
 // errAbsent signals a read step answered with an absentOn status.
@@ -53,51 +48,19 @@ type Observation struct {
 	State  map[string]any
 }
 
-// Engine executes descriptor operations. It is safe for concurrent use.
+// sender sends one request for the engine; *outbound.Sender implements it.
+type sender interface {
+	Send(ctx context.Context, r outbound.Request) (outbound.Reply, error)
+}
+
+// Engine executes descriptor operations. It is safe for concurrent use when its sender is.
 type Engine struct {
-	client *http.Client
-	// insecure serves the calls that accept any certificate.
-	insecure *http.Client
-	metrics  *metrics
-	mu       sync.Mutex
-	limiters map[string]*rate.Limiter
+	sender sender
 }
 
-// New returns an engine that sends through transport, and through insecure the calls that accept any certificate.
-func New(transport, insecure http.RoundTripper) *Engine {
-	return &Engine{
-		client:   newClient(transport),
-		insecure: newClient(insecure),
-		metrics:  newMetrics(),
-		limiters: map[string]*rate.Limiter{},
-	}
-}
-
-// newClient never follows redirects, which would bypass the allowed host check and break signatures.
-func newClient(transport http.RoundTripper) *http.Client {
-	return &http.Client{
-		Transport:     transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-}
-
-// DefaultTransport returns an HTTP transport that requires TLS 1.2 or later.
-func DefaultTransport() http.RoundTripper {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	return t
-}
-
-// InsecureTransport returns an HTTP transport that accepts any certificate, for self-hosted APIs with a self-signed one.
-func InsecureTransport() http.RoundTripper {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} // #nosec G402 -- opt-in of a ProviderConfig.
-	return t
-}
-
-// Collectors returns the Prometheus collectors of the engine, for the caller to register.
-func (e *Engine) Collectors() []prometheus.Collector {
-	return e.metrics.collectors()
+// New returns an engine that sends its requests through s.
+func New(s sender) *Engine {
+	return &Engine{sender: s}
 }
 
 // Read runs the read operation; an absentOn status or a null projection means the external object does not exist.
@@ -216,16 +179,40 @@ func (e *stepError) Unwrap() error { return e.err }
 // the lookup of an identifier by its name, change nothing. A failure after a write, or of the wait of a step, comes
 // after a request the provider accepted, and a server error does not tell what it did.
 func Refused(err error) bool {
-	var step *stepError
-	if !errors.As(err, &step) || step.wrote {
+	cause := unwrittenCause(err)
+	if cause == nil {
 		return false
 	}
-	if _, unsent := step.err.(*unsentError); unsent { //nolint:errorlint // only the failure of the step itself counts.
+	if _, unsent := cause.(*unsentError); unsent { //nolint:errorlint // only the failure of the step itself counts.
 		return true
 	}
-	// The response of the step itself, not one that its wait polled afterwards.
-	refusal, direct := step.err.(*APIError) //nolint:errorlint // a wrapped APIError comes from the wait, after the request was accepted.
-	return direct && !refusal.Retryable && refusal.Status >= 400 && refusal.Status < 500
+	refusal, direct := responseError(cause)
+	return direct && !refusal.Retryable
+}
+
+// RetryableRefused reports an operation that changed nothing and that the provider asks to retry: before any step
+// wrote, the provider answered a client error listed in its retryable statuses. The caller retries the operation
+// and must not treat it as done.
+func RetryableRefused(err error) bool {
+	refusal, direct := responseError(unwrittenCause(err))
+	return direct && refusal.Retryable
+}
+
+// unwrittenCause returns the cause of the failure of a step when no earlier step of the operation wrote, or nil
+// otherwise.
+func unwrittenCause(err error) error {
+	var step *stepError
+	if !errors.As(err, &step) || step.wrote {
+		return nil
+	}
+	return step.err
+}
+
+// responseError returns the response of the step itself when it is a client error, not one that its wait polled
+// afterwards, which comes after a request the provider accepted.
+func responseError(cause error) (*APIError, bool) {
+	refusal, direct := cause.(*APIError) //nolint:errorlint // a wrapped APIError comes from the wait, after the request was accepted.
+	return refusal, direct && refusal.Status >= 400 && refusal.Status < 500
 }
 
 // label names a step in error messages.
@@ -255,47 +242,26 @@ func (e *Engine) step(ctx context.Context, c Call, s *descriptor.Step, vars desc
 	return res, nil
 }
 
-// send sends one request and classifies the response.
+// send sends one request and classifies the response. The build runs under the provider timeout, and a build
+// failure is marked as unsent, so that Refused can tell that nothing left.
 func (e *Engine) send(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.Vars) (map[string]any, error) {
 	p := c.Resource.Provider()
-	if err := e.limiter(c.LimiterKey, p.Spec.RateLimit).Wait(ctx); err != nil {
-		return nil, fmt.Errorf("rate limit: %w", err)
-	}
-	ctx, cancel := context.WithTimeout(ctx, p.Spec.Timeout.Duration)
-	defer cancel()
-	req, err := build(ctx, c, s, vars)
-	if err != nil {
-		return nil, &unsentError{err: err}
-	}
-	client := e.client
-	if c.InsecureTLS {
-		client = e.insecure
-	}
-	start := time.Now()
-	resp, err := client.Do(req)
-	if err != nil {
-		e.metrics.observe(p.Metadata.Name, s.Method, "error", time.Since(start))
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	raw, err := readLimited(resp.Body)
-	e.metrics.observe(p.Metadata.Name, s.Method, strconv.Itoa(resp.StatusCode), time.Since(start))
-	logr.FromContextOrDiscard(ctx).V(1).Info("api call", "provider", p.Metadata.Name,
-		"method", req.Method, "host", req.URL.Host, "path", req.URL.Path, "status", resp.StatusCode)
+	reply, err := e.sender.Send(ctx, outbound.Request{
+		Build: func(ctx context.Context) (*http.Request, error) {
+			req, err := build(ctx, c, s, vars)
+			if err != nil {
+				return nil, &unsentError{err: err}
+			}
+			return req, nil
+		},
+		Key:      c.LimiterKey,
+		Provider: p.Metadata.Name,
+		Limit:    outbound.Limit{RPS: p.Spec.RateLimit.RPS, Burst: p.Spec.RateLimit.Burst},
+		Timeout:  p.Spec.Timeout.Duration,
+		Insecure: c.InsecureTLS,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return classify(ctx, p, s, reply{status: resp.StatusCode, header: resp.Header, body: raw})
-}
-
-// limiter returns the rate limiter shared by one set of credentials, rebuilt when the provider limits change.
-func (e *Engine) limiter(key string, rl descriptor.RateLimit) *rate.Limiter {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	l, ok := e.limiters[key]
-	if !ok || l.Limit() != rate.Limit(rl.RPS) || l.Burst() != rl.Burst {
-		l = rate.NewLimiter(rate.Limit(rl.RPS), rl.Burst)
-		e.limiters[key] = l
-	}
-	return l
+	return classify(ctx, p, s, reply)
 }

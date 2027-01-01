@@ -25,8 +25,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
-	"kbridge/internal/controller"
 	"kbridge/internal/descriptor"
+	"kbridge/internal/discovery"
 	"kbridge/internal/gen"
 )
 
@@ -336,8 +336,8 @@ func TestReport(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			o := discoverOptions{DiscoverOptions: controller.DiscoverOptions{ProviderConfig: "pve", Apply: tt.apply}}
-			res := controller.DiscoveryResult{Objects: []*unstructured.Unstructured{obj}, Managed: 2, Errors: tt.errs}
+			o := discoverOptions{DiscoverOptions: discovery.DiscoverOptions{ProviderConfig: "pve", Apply: tt.apply}}
+			res := discovery.Result{Objects: []*unstructured.Unstructured{obj}, Managed: 2, Errors: tt.errs}
 			err := report(context.Background(), setupLogging(&stderr, slog.LevelInfo), &stdout, o, res)
 			if errors.Is(err, errDiscoveryIncomplete) != (len(tt.errs) > 0) {
 				t.Errorf("report() error = %v", err)

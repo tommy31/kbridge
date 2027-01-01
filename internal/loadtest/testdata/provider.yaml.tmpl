@@ -1,0 +1,15 @@
+apiVersion: kbridge.io/v1alpha1
+kind: Provider
+metadata:
+  name: loadtest
+spec:
+  # The ProviderConfig gives the address of the fake API, as for every self-hosted provider.
+  selfHosted: true
+  encoding: json
+  auth:
+    type: bearer
+  rateLimit:
+    rps: {{.RPS}}
+    burst: {{.Burst}}
+  timeout: 10s
+  retryable: [429, 503]

@@ -327,11 +327,14 @@ func cfError(w http.ResponseWriter, status, code int, message string) {
 
 // fakeWidgets emulates an API that assigns identifiers on create.
 type fakeWidgets struct {
-	mu       sync.Mutex
-	next     int
-	posts    int
-	loseNext bool
-	widgets  map[string]*widget
+	mu    sync.Mutex
+	next  int
+	posts int
+	// loseCode is the status of the next create, which stores the widget before it answers; 0 answers normally.
+	loseCode int
+	// throttled counts the next creates that the API refuses with a 429 before it stores anything.
+	throttled int
+	widgets   map[string]*widget
 	// theme is the one setting of the API, and failPuts makes the API answer a 502 to each change of it.
 	theme    string
 	failPuts bool
@@ -412,9 +415,16 @@ func (f *fakeWidgets) settingsTheme() string {
 	return f.theme
 }
 
-// create stores a widget under a new identifier; with loseNext set, the client gets a 502, as when a proxy drops the response.
+// create stores a widget under a new identifier. A throttled create is refused with a 429 that asks for a retry
+// after one second and stores nothing; with loseCode set, the widget is stored and the client gets that status.
 func (f *fakeWidgets) create(w http.ResponseWriter, r *http.Request) {
 	f.posts++
+	if f.throttled > 0 {
+		f.throttled--
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "slow down"})
+		return
+	}
 	var in widget
 	if json.NewDecoder(r.Body).Decode(&in) != nil || in.Size > 100 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "size must be at most 100"})
@@ -423,9 +433,9 @@ func (f *fakeWidgets) create(w http.ResponseWriter, r *http.Request) {
 	f.next++
 	in.ID = fmt.Sprintf("w-%d", f.next)
 	f.widgets[in.ID] = &in
-	if f.loseNext {
-		f.loseNext = false
-		w.WriteHeader(http.StatusBadGateway)
+	if f.loseCode != 0 {
+		w.WriteHeader(f.loseCode)
+		f.loseCode = 0
 		return
 	}
 	writeJSON(w, http.StatusCreated, in)
@@ -433,9 +443,21 @@ func (f *fakeWidgets) create(w http.ResponseWriter, r *http.Request) {
 
 // loseNextResponse makes the next create succeed behind a 502.
 func (f *fakeWidgets) loseNextResponse() {
+	f.loseNextAs(http.StatusBadGateway)
+}
+
+// loseNextAs makes the next create succeed behind the given error status.
+func (f *fakeWidgets) loseNextAs(status int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.loseNext = true
+	f.loseCode = status
+}
+
+// throttleCreates makes the next n creates answer 429.
+func (f *fakeWidgets) throttleCreates(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.throttled = n
 }
 
 // stats returns the number of create requests and the stored widget identifiers.
@@ -638,6 +660,9 @@ type fakeDNS struct {
 	next    int
 	// creates counts the create requests, so that a test can tell an adoption from a create.
 	creates int
+	// reads counts the requests for one record, and failing lists the records whose reads fail.
+	reads   int
+	failing map[string]bool
 }
 
 // ServeHTTP routes /client/v4/zones/<zone>/dns_records requests.
@@ -659,6 +684,13 @@ func (f *fakeDNS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, prefix), "/")
 	rec := f.records[id]
+	if r.Method == http.MethodGet && id != "" {
+		f.reads++
+		if f.failing[id] {
+			cfError(w, http.StatusInternalServerError, 1000, "temporarily unavailable")
+			return
+		}
+	}
 	switch {
 	case r.Method == http.MethodPost && id == "":
 		f.creates++
@@ -740,6 +772,23 @@ func (f *fakeDNS) createCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.creates
+}
+
+// readCount returns the number of requests for one record.
+func (f *fakeDNS) readCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reads
+}
+
+// failReads makes the reads of one record fail, or succeed again.
+func (f *fakeDNS) failReads(id string, fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failing == nil {
+		f.failing = map[string]bool{}
+	}
+	f.failing[id] = fail
 }
 
 // record returns a copy of a record.
