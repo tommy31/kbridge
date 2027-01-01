@@ -1,0 +1,55 @@
+# kbridge without a Kubernetes cluster : a k3s server that runs no node stores the resources, and kbridge reconciles them.
+name: kbridge
+
+services:
+  k3s:
+    image: rancher/k3s:v1.37.4-k3s1
+    command:
+      - server
+      # Without an agent, k3s starts no kubelet and no container runtime, so it needs no privilege and runs no pod.
+      - --disable-agent
+      # Nothing would run the packaged components, the scheduler or the network of a cluster without nodes.
+      - --disable=coredns,servicelb,traefik,local-storage,metrics-server,runtimes,gateway-api-crd
+      - --disable-cloud-controller
+      - --disable-helm-controller
+      - --disable-kube-proxy
+      - --disable-network-policy
+      - --disable-scheduler
+      - --flannel-backend=none
+      # The kbridge image runs as the user and group 65532, which must read the kubeconfig.
+      - --write-kubeconfig-mode=640
+      - --write-kubeconfig-group=65532
+    volumes:
+      # The state of every resource lives here : back this volume up.
+      - k3s-data:/var/lib/rancher/k3s
+      - kubeconfig:/etc/rancher/k3s
+      # k3s applies the files of this folder at startup and whenever one changes.
+      - ./manifests:/var/lib/rancher/k3s/server/manifests/kbridge:ro
+    healthcheck:
+      test: [CMD, kubectl, get, --raw=/readyz]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    restart: unless-stopped
+
+  kbridge:
+    image: ghcr.io/tommy31/kbridge:0.10.0
+    command:
+      - run
+      - --descriptors=/providers
+      # Without this flag, kbridge runs every resource kind, and each one needs its CRD.
+      - --resources=unifi/dns-record
+      - --namespace=kbridge
+      - --kubeconfig=/etc/rancher/k3s/k3s.yaml
+    # The kubeconfig names the API server as 127.0.0.1, which kbridge reaches by sharing the network of k3s.
+    network_mode: service:k3s
+    depends_on:
+      k3s:
+        condition: service_healthy
+    volumes:
+      - kubeconfig:/etc/rancher/k3s:ro
+    restart: unless-stopped
+
+volumes:
+  k3s-data:
+  kubeconfig:
