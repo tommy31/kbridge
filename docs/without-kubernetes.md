@@ -22,7 +22,7 @@ About this setup :
 ## What differs from a cluster
 
 - Every `kubectl` command of the documentation runs inside the k3s container : `docker compose exec k3s kubectl ...`. The host needs nothing but Docker.
-- The Helm chart and its values do not apply. The Compose file holds the settings, and [Adding a resource kind](#adding-a-resource-kind) replaces the `providers` value.
+- The Helm chart is not installed, so its values do not apply. The Compose file holds the settings, and [Adding a resource kind](#adding-a-resource-kind) replaces the `providers` value.
 - `spec.discovery` of a `ProviderConfig` reports `WorkloadUnavailable`, because it runs discovery in a pod. The `kbridge discover` command does the same work : see [Discovering existing objects](#discovering-existing-objects).
 - One kbridge container runs, without a second replica.
 - The recipes built on kro were not tried this way : kro is installed in a cluster, where it runs as a pod.
@@ -131,6 +131,16 @@ rolebinding.rbac.authorization.k8s.io/kbridge created
 ```
 
 The roles are those of a cluster installation. Nothing uses them here.
+
+Or use Helm, version 3.8 or later, if the host has it. The chart holds the same CRDs, and `helm template` prints them without installing the chart, whose Deployment would have no node to run on :
+
+```bash
+helm template kbridge oci://ghcr.io/tommy31/charts/kbridge --version 0.10.0 --namespace kbridge \
+  --set 'providers={unifi/dns-record}' --show-only templates/generated.yaml \
+  | docker compose exec -T k3s kubectl apply -f -
+```
+
+`--version` is the tag of the kbridge image, and `providers` the list of `--resources`.
 
 ### 4. Start kbridge
 
@@ -372,7 +382,7 @@ An image runs with the CRDs of its own version, so an upgrade installs them befo
 
 1. Read the notes of the [release](https://github.com/tommy31/kbridge/releases), and make a [backup](#backup-and-restore).
 2. Change the tag of the `kbridge` image in `compose.yaml`.
-3. Pull the image and install its CRDs, with the `--resources` list of `compose.yaml` :
+3. Pull the image and install its CRDs, with the `--resources` list of `compose.yaml`. The Helm command of the installation does it too, with the new `--version` :
 
 ```bash
 docker compose pull kbridge
