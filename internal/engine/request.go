@@ -86,7 +86,8 @@ func renderURL(ctx context.Context, c Call, s *descriptor.Step, vars descriptor.
 	if err != nil {
 		return "", err
 	}
-	if u.Scheme != "https" || !hostAllowed(c, u.Host) {
+	schemeAllowed := u.Scheme == "https" || (c.AllowHTTP && u.Scheme == "http")
+	if !schemeAllowed || !hostAllowed(c, u.Host) {
 		return "", fmt.Errorf("host %q is not allowed", u.Host)
 	}
 	return u.String(), nil

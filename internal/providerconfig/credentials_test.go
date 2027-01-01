@@ -170,6 +170,10 @@ func TestCheckAddress(t *testing.T) {
 	}{
 		{"self-hosted with endpoint", selfHosted, api.ProviderConfigSpec{Endpoint: "https://192.168.1.1", InsecureSkipTLSVerify: true}, ""},
 		{"self-hosted without endpoint", selfHosted, api.ProviderConfigSpec{}, "needs endpoint"},
+		{"self-hosted over http", selfHosted, api.ProviderConfigSpec{Endpoint: "http://192.168.1.1", InsecureAllowHTTP: true}, ""},
+		{"self-hosted over http without consent", selfHosted, api.ProviderConfigSpec{Endpoint: "http://192.168.1.1"}, "needs insecureAllowHTTP"},
+		{"self-hosted over https with http allowed", selfHosted, api.ProviderConfigSpec{Endpoint: "https://192.168.1.1", InsecureAllowHTTP: true}, ""},
+		{"fixed address over http", fixed, api.ProviderConfigSpec{InsecureAllowHTTP: true}, "sets insecureAllowHTTP"},
 		{"fixed address", fixed, api.ProviderConfigSpec{}, ""},
 		{"fixed address with endpoint", fixed, api.ProviderConfigSpec{Endpoint: "https://192.168.1.1"}, "sets endpoint"},
 		{"fixed address without verification", fixed, api.ProviderConfigSpec{InsecureSkipTLSVerify: true}, "sets insecureSkipTLSVerify"},

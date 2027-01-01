@@ -445,18 +445,43 @@ func TestSelfHostedEndpoint(t *testing.T) {
 	provider := replaceOnce(t, testProvider, "  endpoint: ENDPOINT\n  allowedHosts: ['^127\\.0\\.0\\.1:[0-9]+$', '^api\\.acme\\.test$']\n", "  selfHosted: true\n")
 	r := loadResource(t, provider, testResource)
 	read := &r.Spec.Operations.Read.Steps[0]
-	tests := []struct{ endpoint, want, err string }{
-		{"https://192.168.1.1/api", "https://192.168.1.1/api/widgets/1", ""},
-		{"https://gateway.test:8443", "https://gateway.test:8443/widgets/1", ""},
-		{"http://192.168.1.1", "", "is not allowed"},
-		{"", "", "is not allowed"},
+	tests := []struct {
+		endpoint  string
+		allowHTTP bool
+		want, err string
+	}{
+		{"https://192.168.1.1/api", false, "https://192.168.1.1/api/widgets/1", ""},
+		{"https://gateway.test:8443", false, "https://gateway.test:8443/widgets/1", ""},
+		{"https://gateway.test", true, "https://gateway.test/widgets/1", ""},
+		{"http://192.168.1.1", false, "", "is not allowed"},
+		{"http://app.web.svc.cluster.local:6262/api", true, "http://app.web.svc.cluster.local:6262/api/widgets/1", ""},
+		{"ftp://192.168.1.1", true, "", "is not allowed"},
+		{"", false, "", "is not allowed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.endpoint, func(t *testing.T) {
-			got, err := renderURL(context.Background(), Call{Resource: r, Endpoint: tt.endpoint}, read, descriptor.Vars{ID: "1"})
+			got, err := renderURL(context.Background(), Call{Resource: r, Endpoint: tt.endpoint, AllowHTTP: tt.allowHTTP}, read, descriptor.Vars{ID: "1"})
 			if got != tt.want || (tt.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.err)) {
 				t.Fatalf("renderURL() = %q, %v; want %q, %q", got, err, tt.want, tt.err)
 			}
 		})
+	}
+}
+
+func TestSelfHostedOverHTTP(t *testing.T) {
+	api := &widgetAPI{items: map[string]map[string]any{"1": {"size": 3}}}
+	srv := httptest.NewServer(api)
+	t.Cleanup(srv.Close)
+	provider := replaceOnce(t, testProvider, "  endpoint: ENDPOINT\n  allowedHosts: ['^127\\.0\\.0\\.1:[0-9]+$', '^api\\.acme\\.test$']\n", "  selfHosted: true\n")
+	e := New(outbound.New(outbound.DefaultTransport(), outbound.InsecureTransport()))
+	call := newCall(loadResource(t, provider, testResource), nil, "1")
+	call.Endpoint = srv.URL
+
+	if _, err := e.Read(context.Background(), call); err == nil || !strings.Contains(err.Error(), "is not allowed") || api.requests != 0 {
+		t.Fatalf("Read() without AllowHTTP = %v after %d requests, want a refusal before any request", err, api.requests)
+	}
+	call.AllowHTTP = true
+	if obs, err := e.Read(context.Background(), call); err != nil || !obs.Exists {
+		t.Fatalf("Read() with AllowHTTP = %+v, %v", obs, err)
 	}
 }

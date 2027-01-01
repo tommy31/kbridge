@@ -153,9 +153,15 @@ spec:
                   rule: '!has(self.interval) || duration(self.interval) >= duration(''1m'')'
               endpoint:
                 description: Base URL of the API, for a provider whose descriptor
-                  is self-hosted. HTTPS, without query or final slash.
-                pattern: ^https://[^/?#\s]+(/[^?#\s]*[^/?#\s])?$
+                  is self-hosted. HTTPS, or HTTP with insecureAllowHTTP, without query
+                  or final slash.
+                pattern: ^https?://[^/?#\s]+(/[^?#\s]*[^/?#\s])?$
                 type: string
+              insecureAllowHTTP:
+                description: 'Accepts an http endpoint. Only for a self-hosted provider:
+                  the credentials then travel in clear, so whoever sees the traffic
+                  can read them.'
+                type: boolean
               insecureSkipTLSVerify:
                 description: 'Accepts any certificate from the API. Only for a self-hosted
                   provider: whoever intercepts the connection can then read the credentials.'

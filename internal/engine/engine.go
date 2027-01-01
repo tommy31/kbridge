@@ -33,6 +33,8 @@ type Call struct {
 	Endpoint string
 	// InsecureTLS accepts any certificate, as the ProviderConfig of a self-hosted provider may ask.
 	InsecureTLS bool
+	// AllowHTTP accepts an endpoint without TLS, as the ProviderConfig of a self-hosted provider may ask.
+	AllowHTTP bool
 	// LimiterKey identifies the credentials that share one rate limit, usually the ProviderConfig name.
 	LimiterKey string
 	Vars       descriptor.Vars

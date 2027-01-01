@@ -87,8 +87,10 @@ type ProviderConfigSpec struct {
 	// Endpoint is the base URL of a self-hosted provider, whose address no descriptor can know.
 	Endpoint string `json:"endpoint,omitempty"`
 	// InsecureSkipTLSVerify accepts the self-signed certificate of a self-hosted provider.
-	InsecureSkipTLSVerify bool              `json:"insecureSkipTLSVerify,omitempty"`
-	Values                map[string]string `json:"values,omitempty"`
+	InsecureSkipTLSVerify bool `json:"insecureSkipTLSVerify,omitempty"`
+	// InsecureAllowHTTP accepts an http endpoint for a self-hosted provider, which then sends the credentials in clear.
+	InsecureAllowHTTP bool              `json:"insecureAllowHTTP,omitempty"`
+	Values            map[string]string `json:"values,omitempty"`
 	// Discovery creates a managed resource for each external object that exists.
 	Discovery *DiscoverySpec `json:"discovery,omitempty"`
 }

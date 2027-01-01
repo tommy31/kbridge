@@ -4,6 +4,7 @@ package providerconfig
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -89,7 +90,7 @@ func (r *Resolver) Resolve(ctx context.Context, res *descriptor.Resource, name, 
 	return Resolved{
 		Call: engine.Call{
 			Resource: res, Credentials: values, LimiterKey: name,
-			Endpoint: spec.Endpoint, InsecureTLS: spec.InsecureSkipTLSVerify,
+			Endpoint: spec.Endpoint, InsecureTLS: spec.InsecureSkipTLSVerify, AllowHTTP: spec.InsecureAllowHTTP,
 		},
 		Spec: spec,
 	}, nil
@@ -108,7 +109,7 @@ func checkSpec(res *descriptor.Resource, name, namespace string, spec api.Provid
 	return checkAddress(res, name, spec)
 }
 
-// checkAddress lets only a self-hosted provider take its address, and its trust in a certificate, from the ProviderConfig.
+// checkAddress lets only a self-hosted provider take its address, and how far it trusts the connection, from the ProviderConfig.
 func checkAddress(res *descriptor.Resource, name string, spec api.ProviderConfigSpec) error {
 	provider := res.Spec.Provider
 	switch selfHosted := res.Provider().Spec.SelfHosted; {
@@ -118,6 +119,10 @@ func checkAddress(res *descriptor.Resource, name string, spec api.ProviderConfig
 		return failf(KindProviderConfig, "ProviderConfig %q sets endpoint, which the descriptor of provider %q fixes", name, provider)
 	case !selfHosted && spec.InsecureSkipTLSVerify:
 		return failf(KindProviderConfig, "ProviderConfig %q sets insecureSkipTLSVerify, which only a self-hosted provider accepts", name)
+	case !selfHosted && spec.InsecureAllowHTTP:
+		return failf(KindProviderConfig, "ProviderConfig %q sets insecureAllowHTTP, which only a self-hosted provider accepts", name)
+	case strings.HasPrefix(spec.Endpoint, "http://") && !spec.InsecureAllowHTTP:
+		return failf(KindProviderConfig, "ProviderConfig %q has an http endpoint, which needs insecureAllowHTTP: true", name)
 	}
 	return nil
 }
