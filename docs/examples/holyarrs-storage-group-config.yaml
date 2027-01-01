@@ -1,4 +1,4 @@
-# Whether the storage groups choose where a new title goes. Off, it goes to the first Library folder of its kind.
+# Whether the storage groups choose where a new title goes. When they are off, it goes to the first Library folder of its kind.
 # These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
 apiVersion: config.holyarrs.kbridge.io/v1alpha1
 kind: StorageGroupConfig

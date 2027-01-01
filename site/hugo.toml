@@ -671,7 +671,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     example = "examples/holyarrs-schedule.yaml"
     auth = "API key"
     encoding = "JSON"
-    calls = "Takes over a task that the application defines; a delete leaves the task as it is"
+    calls = "The resource takes over a task that the application defines; a delete leaves the task as it is"
   [[params.providers]]
     id = "holyarrs-naming-config"
     category = "HolyArrs"
