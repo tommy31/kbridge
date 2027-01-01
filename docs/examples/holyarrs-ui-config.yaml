@@ -1,0 +1,15 @@
+# The interface, the artwork cache, the history and the log level.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: UIConfig
+metadata:
+  name: ui
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    autoplayTrailers: false
+    artworkCacheGb: 5
+    historyRoutineDays: 30
+    historyOtherDays: 90
+    logLevel: info

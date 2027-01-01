@@ -1,0 +1,13 @@
+# The audio and subtitle tracks that a file plays by default.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: DefaultTrackConfig
+metadata:
+  name: default-tracks
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    enabled: true
+    audio: [en, ja]
+    subtitles: [en]

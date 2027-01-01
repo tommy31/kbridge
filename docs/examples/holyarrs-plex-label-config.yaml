@@ -1,0 +1,13 @@
+# The label that Plex gets for the titles of the application.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: PlexLabelConfig
+metadata:
+  name: plex-labels
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    enabled: true
+    label: holyarrs
+    askers: true

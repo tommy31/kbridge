@@ -1,0 +1,18 @@
+# The proxy that the application uses for its own calls: the details of the titles, the Indexers and the media servers.
+# A wrong proxy cuts these calls until it is corrected, and the password comes from a Secret that the API masks.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: ProxyConfig
+metadata:
+  name: proxy
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    type: http
+    host: proxy.example.internal
+    port: 3128
+    username: holyarrs
+    bypassLocal: true
+    passwordSecretRef:
+      name: proxy-credentials
+      key: password

@@ -1,0 +1,15 @@
+# The languages, the searches and the timing of the subtitles.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: SubtitleConfig
+metadata:
+  name: subtitles
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    languages: [en, fr]
+    searchMovies: true
+    searchShows: true
+    better: true
+    betterDays: 30

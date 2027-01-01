@@ -1,0 +1,15 @@
+# Which seasons of a show are followed, and where its details come from.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: ShowConfig
+metadata:
+  name: shows
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    seasonChoice: latest
+    newSeasons: all
+    episodeOrder: aired
+    detailsSource: tmdb
+    keepSpecials: false

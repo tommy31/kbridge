@@ -1,0 +1,11 @@
+# Whether the application reads what was watched on the media servers.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: WatchHistoryConfig
+metadata:
+  name: watch-history
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    enabled: true

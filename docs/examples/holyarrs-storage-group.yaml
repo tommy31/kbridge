@@ -1,0 +1,15 @@
+# Library folders among which the application chooses where a new title goes.
+# A group holds only folders that the application writes to, and the name cannot change.
+apiVersion: library.holyarrs.kbridge.io/v1alpha1
+kind: StorageGroup
+metadata:
+  name: movies
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: Movies
+    libraryFolders: [/media/movies, /media/movies-2]
+    strategy: most_free
+    priority: 1
+    minFreeSpace: 10737418240

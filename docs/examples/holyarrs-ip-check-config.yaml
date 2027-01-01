@@ -1,0 +1,11 @@
+# Whether the Status page shows the public address of the application and of its Downloaders.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: IPCheckConfig
+metadata:
+  name: ip-check
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    setting: warn

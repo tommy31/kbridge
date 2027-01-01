@@ -1,0 +1,11 @@
+# The folders that an import may read besides the Library folders and the folders of the Downloaders.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: ImportFolderConfig
+metadata:
+  name: import-folders
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    extraFolders: [/media/incoming]
