@@ -8,12 +8,12 @@ kbridge talks to the Kubernetes API, which stores the resources, validates them 
 
 | Container | Role |
 |---|---|
-| `k3s` | A [k3s](https://k3s.io) server started without its agent : the Kubernetes API and a SQLite database. It starts no node and runs no pod, so it needs no privilege. |
+| `k3s` | A [k3s](https://k3s.io) server started without its agent : the Kubernetes API and a SQLite database, in a container that needs no privilege. |
 | `kbridge` | The controller, which reads the resources from that API and reconciles them with your gateway, NAS or DNS zone. |
 
 You write YAML files in a `manifests` folder. k3s applies them at startup and whenever one changes, and kbridge reconciles them.
 
-What to know before you start :
+About this setup :
 
 - `--disable-agent` is an experimental option of k3s, described in [Running agentless servers](https://docs.k3s.io/advanced#running-agentless-servers-experimental).
 - The API server stays inside the Compose network : no port is published. kbridge connects with the administrator account of that server, which holds nothing but kbridge resources and their credentials.
@@ -25,7 +25,7 @@ What to know before you start :
 - The Helm chart and its values do not apply. The Compose file holds the settings, and [Adding a resource kind](#adding-a-resource-kind) replaces the `providers` value.
 - `spec.discovery` of a `ProviderConfig` reports `WorkloadUnavailable`, because it runs discovery in a pod. The `kbridge discover` command does the same work : see [Discovering existing objects](#discovering-existing-objects).
 - One kbridge container runs, without a second replica.
-- The recipes built on kro need a cluster that runs pods. This page does not cover them.
+- The recipes built on kro were not tried this way : kro is installed in a cluster, where it runs as a pod.
 
 ## Guided installation
 
@@ -254,14 +254,14 @@ docker compose exec k3s kubectl describe records.dns.unifi.kbridge.io nas
 
 ## Working with the folder
 
-k3s compares the folder with what it applied every 15 seconds. These rules were checked with k3s v1.37.4 :
+Every 15 seconds, k3s compares the folder with what it applied. These rules were checked with k3s v1.37.4 :
 
 | You | Result |
 |---|---|
 | Add a file, or change one | k3s applies it, and kbridge creates or updates the external objects. |
 | Remove a resource from a file | The resource is deleted, and kbridge deletes the external object unless its `deletionPolicy` is `Orphan`. |
 | Empty a file, leaving a comment at most | Every resource the file held is deleted the same way. |
-| Delete a file | Nothing is deleted : the resources stay, and kbridge keeps managing them. |
+| Delete a file | The resources stay, and kbridge keeps managing them. |
 
 So to delete everything a file holds, empty the file first, check that its resources are gone, then delete it.
 
@@ -295,7 +295,7 @@ docker compose run --rm -T kbridge gen --descriptors /providers --resources unif
 docker compose up -d
 ```
 
-Removing the flag runs every kind. Run `gen` without `--resources` as well then.
+Without the flag kbridge runs every kind, and `gen` must then run without `--resources` too.
 
 ### Using another provider
 
@@ -345,7 +345,7 @@ The command only reads the provider API. A discovered resource reports drift wit
 
 The `k3s-data` volume is the state of kbridge : the resources, the Secrets, and the identifier of the external object of each resource. Without it kbridge no longer knows which object belongs to which resource, and each one has to be [adopted](operating.md#adoption) again.
 
-k3s needs two things to come back : its database and its token. The backup stops the two containers for a few seconds.
+A restore needs the database of k3s and its token. The backup stops the two containers for a few seconds.
 
 ```bash
 docker compose stop
@@ -391,7 +391,7 @@ To go back, put the previous tag in `compose.yaml` and run steps 3 and 4 again. 
 
 ## Upgrading k3s
 
-k3s follows the Kubernetes versions : `v1.37.4-k3s1` is Kubernetes 1.37.4. A patch release, which changes the last number, needs no precaution. For a minor release, move one minor version at a time : the [k3s upgrade guide](https://docs.k3s.io/upgrades/manual) asks not to skip any.
+k3s follows the Kubernetes versions : `v1.37.4-k3s1` is Kubernetes 1.37.4. Across minor versions, move one at a time : the [k3s upgrade guide](https://docs.k3s.io/upgrades/manual) asks not to skip any.
 
 1. Make a [backup](#backup-and-restore).
 2. Change the tag of the `k3s` image in `compose.yaml`.
