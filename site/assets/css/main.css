@@ -495,6 +495,8 @@ pre code { padding: 0; background: none; font-size: inherit; }
 .prose strong { color: var(--text); }
 .prose .highlight, .prose > pre { position: relative; margin: 22px 0; border-radius: var(--radius); overflow: hidden; }
 .prose .highlight pre { overflow-x: auto; }
+/* A diagram takes the width of a code block, with the same margins. */
+.prose img { display: block; width: 100%; height: auto; margin: 22px 0; border-radius: var(--radius); }
 .prose > pre { padding: 16px; background: var(--code); overflow-x: auto; font-size: 13px; }
 .copy-float { position: absolute; top: 8px; right: 8px; z-index: 1; opacity: 0; transition: opacity .15s; }
 .has-copy:hover .copy-float, .copy-float:focus { opacity: 1; }

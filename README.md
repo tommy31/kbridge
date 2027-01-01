@@ -9,6 +9,8 @@
 
 kbridge is one Kubernetes controller for any HTTP API. A YAML descriptor says how to read, create, update and delete an object of the API, and kbridge turns it into a custom resource that it keeps in sync and watches for drift. Adding a provider or a resource kind needs no Go code.
 
+![YAML descriptors give the CRDs and RBAC through kbridge gen, and tell kbridge how to call UniFi, Cloudflare, Proxmox VE and AWS over HTTP; kbridge reconciles each Record and handles drift with Reapply, Alert or Ignore.](docs/images/overview.png)
+
 Documentation : [kbridge.no-sla.site](https://kbridge.no-sla.site).
 
 > **Status : early development**
@@ -26,6 +28,8 @@ Documentation : [kbridge.no-sla.site](https://kbridge.no-sla.site).
 | What runs | The Crossplane core, plus a pod for each provider. | One controller for every provider. |
 | Composition | Built in, with compositions and functions. | Left to a tool such as [kro](docs/composing-with-kro.md), or to Crossplane itself. |
 | Catalogue | The large clouds, with thousands of resource kinds. | A few dozen kinds, mostly for APIs that have no provider elsewhere. |
+
+![With other tools each provider is a program of its own; with kbridge one controller reads a folder of YAML for each provider.](docs/images/one-controller.png)
 
 A resource is described with the [descriptor reference](docs/descriptor-reference.md), and `kbridge test` checks the descriptor without a cluster.
 

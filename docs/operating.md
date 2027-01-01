@@ -6,6 +6,8 @@ This guide covers what a cluster operator and an application team need once kbri
 
 A `ProviderConfig` (cluster-scoped, `kbridge.io/v1alpha1`) connects one provider account. Managed resources name it in `spec.providerConfigRef`.
 
+![A Record of the namespace web reaches the ProviderConfig, which allows that namespace and names a Secret of the kbridge namespace; a Record of another namespace is refused.](images/credentials.png)
+
 | Field | Required | Description |
 |---|---|---|
 | `spec.provider` | yes | Name of the `Provider` descriptor, for example `aws` or `cloudflare`. A resource of another provider cannot use it. |
@@ -155,6 +157,8 @@ kubectl -n web describe buckets.s3.aws.kbridge.io media
 
 A resource syncs when it is created, when its spec or annotations change, and then every drift interval of its descriptor, 10 minutes by default, plus up to 10 % jitter. Each sync reads the resource from the API server rather than from the informer cache, so a stale copy is never mistaken for a spec change.
 
+![One sync : kbridge reads the external object, creates it when it does not exist, updates it when it differs, then writes the status.](images/sync-cycle.png)
+
 Retries :
 
 - Statuses listed as `retryable` in the provider descriptor and network errors retry with exponential backoff, from 1 second to 15 minutes. A `Retry-After` header sets the delay. A create refused with a retryable client error before it wrote anything retries the same way, see [Interrupted creates](#interrupted-creates).
@@ -194,6 +198,8 @@ kbridge compares only the top-level fields present both in `spec.forProvider` an
 | `Reapply` | Reported, then reverted. | Reported, then recreated. |
 | `Alert` | Reported. `Synced=False`, reason `Drifted`. | Reported. `Ready=False`, not recreated. |
 | `Ignore` | Not reported. `Synced=True`, reason `DriftIgnored`. | Not reported. `Ready=False`, not recreated. |
+
+![After a change made by hand, Reapply reports the drift and reverts it, Alert reports it and leaves the object as it is, Ignore does not report it.](images/drift-policies.png)
 
 Immutable field drift is never reverted. It sets `Synced=False` with reason `ImmutableDrift` under every policy, and is reported unless the policy is `Ignore`.
 

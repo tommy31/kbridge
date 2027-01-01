@@ -4,6 +4,8 @@ kbridge manages one external object per custom resource and leaves composition t
 
 This page uses kro 0.10 (`kro.run/v1alpha1`). Crossplane v2 compositions can also compose kbridge resources; the outputs and readiness rules below apply to them as well.
 
+![One HomeNetwork resource becomes a Zone, a Network and a Policy in order, which kbridge turns into a zone, a VLAN and a firewall policy of the UniFi gateway.](images/kro-composition.png)
+
 ## What a kbridge resource exposes
 
 | Field | Content | Use in kro |

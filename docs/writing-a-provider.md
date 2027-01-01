@@ -245,6 +245,8 @@ Validation reports every problem as `file: field path: message`, for example `pr
 
 Tests are YAML : a `ResourceTest` document next to the descriptor, under `providers/<provider>/tests/`, lists cases. Each case runs one operation of the real engine against scripted HTTP calls : the request each call must be, and the response the API gives. The tests need no Go toolchain, no cluster and no cloud account. The cases check the paths, headers, encodings and signatures as well as the expressions.
 
+![A ResourceTest gives a spec, scripted calls and an expected result to the real engine, which passes or fails the case without a cluster or an account.](images/resource-test.png)
+
 ```yaml
 apiVersion: kbridge.io/v1alpha1
 kind: ResourceTest

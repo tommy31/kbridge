@@ -13,6 +13,8 @@ kbridge talks to the Kubernetes API, which stores the resources, validates them 
 
 You write YAML files in a `manifests` folder. k3s applies them at startup and whenever one changes, and kbridge reconciles them.
 
+![Inside Docker Compose, k3s applies the manifests folder and stores the resources in the k3s-data volume, and kbridge reconciles them with the gateway, the NAS and the DNS zone.](images/without-kubernetes.png)
+
 About this setup :
 
 - `--disable-agent` is an experimental option of k3s, described in [Running agentless servers](https://docs.k3s.io/advanced#running-agentless-servers-experimental).

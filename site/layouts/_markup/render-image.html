@@ -1,0 +1,14 @@
+{{- /* The repository Markdown writes its image paths for GitHub; a missing diagram fails the build. */ -}}
+{{- $dest := .Destination -}}
+{{- $u := urls.Parse $dest -}}
+{{- if or $u.IsAbs (hasPrefix $dest "/") -}}
+<img src="{{ $dest }}" alt="{{ .PlainText }}" loading="lazy">
+{{- else -}}
+  {{- $target := path.Join (path.Dir (partial "repo-path.html" .Page)) $u.Path -}}
+  {{- $image := resources.Get $target -}}
+  {{- if not $image -}}
+    {{- errorf "%s: image %s: no such file under docs/images" .Page.File.Path $dest -}}
+  {{- else -}}
+<img src="{{ $image.RelPermalink }}" alt="{{ .PlainText }}" width="{{ $image.Width }}" height="{{ $image.Height }}" loading="lazy">
+  {{- end -}}
+{{- end -}}
