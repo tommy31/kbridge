@@ -19,6 +19,11 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     group = "Get started"
     summary = "From an empty cluster to a first managed resource, then the values of the chart."
   [[params.docs]]
+    file = "without-kubernetes"
+    title = "Without Kubernetes"
+    group = "Get started"
+    summary = "kbridge with Docker Compose and a folder of YAML files, with backups and the upgrades of kbridge and k3s."
+  [[params.docs]]
     file = "operating"
     title = "Operating kbridge"
     group = "Get started"
