@@ -16,8 +16,9 @@ A `ProviderConfig` (cluster-scoped, `kbridge.io/v1alpha1`) connects one provider
 | `spec.credentials.secretRef.name` | with `Secret` | Secret in the controller namespace. |
 | `spec.credentials.assumeRoleARN` | no | AWS role assumed with the base credentials, for cross-account access. |
 | `spec.credentials.stsRegion` | with `WebIdentity` or `assumeRoleARN` | Region of the STS endpoint. kbridge never guesses it. |
-| `spec.endpoint` | for a self-hosted provider | Base URL of the API : HTTPS, without query or final slash. |
+| `spec.endpoint` | for a self-hosted provider | Base URL of the API : HTTPS, or HTTP with `insecureAllowHTTP`, without query or final slash. |
 | `spec.insecureSkipTLSVerify` | no | `true` accepts any certificate from the API. Only for a self-hosted provider. See [Self-hosted APIs](#self-hosted-apis). |
+| `spec.insecureAllowHTTP` | no | `true` accepts an `http://` endpoint. Only for a self-hosted provider. See [Self-hosted APIs](#self-hosted-apis). |
 | `spec.discovery` | no | Creates a managed resource for each external object that exists and has none. See [Discovering existing objects](discovery.md). |
 | `spec.values` | no | String values exposed to descriptor expressions as `config`, for example the Cloudflare `accountId`. |
 
@@ -80,6 +81,24 @@ kbridge trusts the system certificate authorities only, so it refuses the self-s
 - mount the authority in a directory of the controller pod, `/etc/pve/pve-root-ca.pem` of any node for Proxmox VE, and set `SSL_CERT_DIR` to that directory. The system authorities stay trusted.
 
 A `ProviderConfig` of such a provider can also set `insecureSkipTLSVerify: true`, which accepts a self-signed certificate. The connection stays encrypted, but nothing proves who answers : whoever can intercept it reads the credentials. Keep it for a trusted network, and prefer a trusted certificate or `SSL_CERT_DIR`.
+
+An application that serves HTTP only, such as one reached by its Service name inside the cluster, needs `insecureAllowHTTP: true` next to its `http://` endpoint. Without it, kbridge refuses the `ProviderConfig` and sends nothing. Nothing is encrypted then : whoever sees the traffic between kbridge and the application reads the credentials.
+
+```yaml
+apiVersion: kbridge.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: holyarrs
+spec:
+  provider: holyarrs
+  allowedNamespaces: [web]
+  endpoint: http://holyarrs.web.svc.cluster.local:6262/api/v1
+  insecureAllowHTTP: true
+  credentials:
+    source: Secret
+    secretRef:
+      name: holyarrs-api-key
+```
 
 Create a dedicated Proxmox VE user and its token on a node. The role covers storage management only, and [Proxmox VE virtual machines](proxmox-vm.md#creating-the-api-token) lists what guests need; `Datastore.Audit` lets kbridge see every storage. Without it, every storage looks absent and every create fails :
 
@@ -309,6 +328,6 @@ Alert on `kbridge_resources_drifted > 0` and on `increase(kbridge_drift_detected
 - When an enabled kind has write-only values (`secretRefs`, such as the Cloudflare Secrets Store secret), the controller can `get` Secrets in every namespace. It reads only the Secret a resource names, in the namespace of that resource, without a cache, and sends a value only if the Secret carries `kbridge.io/allow-export: "true"`. The annotation lets the owner of a Secret decide : someone allowed to create a resource but not to read the Secret cannot export it. Without such a kind, the controller can `get` Secrets of its own namespace only.
 - With a kind that describes a discovery, the controller can create resources of that kind in every namespace, write the status of the `ProviderConfig`s, and manage Jobs and Deployments in its own namespace. Discovery creates resources only in the namespace that the `ProviderConfig` names, which `allowedNamespaces` must hold.
 - `allowedNamespaces` decides which application namespaces may spend a `ProviderConfig`'s credentials.
-- Requests go over HTTPS, only to hosts that the provider's `allowedHosts` patterns match, or to the host of the `ProviderConfig` endpoint for a self-hosted provider. kbridge verifies certificates unless such a `ProviderConfig` sets `insecureSkipTLSVerify`. Redirects are never followed, and responses are capped at 4 MiB.
+- Requests go over HTTPS, only to hosts that the provider's `allowedHosts` patterns match, or to the host of the `ProviderConfig` endpoint for a self-hosted provider. kbridge verifies certificates unless such a `ProviderConfig` sets `insecureSkipTLSVerify`, and it sends a request over HTTP only when such a `ProviderConfig` sets `insecureAllowHTTP`. Redirects are never followed, and responses are capped at 4 MiB.
 - Logs, events and conditions never contain secret values or field values.
 - The container runs as a non-root user with a read-only root filesystem and no capabilities.
