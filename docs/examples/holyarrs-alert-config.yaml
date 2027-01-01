@@ -1,0 +1,12 @@
+# How the Alerts group their messages.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: AlertConfig
+metadata:
+  name: alerts
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    packAlerts: one
+    eachLimit: 10

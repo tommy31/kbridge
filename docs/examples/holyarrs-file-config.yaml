@@ -1,0 +1,15 @@
+# The holding folder, the free space and what a deleted file means.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: FileConfig
+metadata:
+  name: files
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    holdingDays: 7
+    minFreeMb: 5120
+    deleteAtOnce: false
+    idFiles: nfo
+    unkeepDeletedMovies: true

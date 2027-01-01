@@ -1,0 +1,16 @@
+# A list of TMDB, Trakt or MDBList whose titles the application adds, or asks for, by itself.
+# The ref names the list: the number of a TMDB list, or owner/list for Trakt and MDBList.
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: OutsideList
+metadata:
+  name: popular-movies
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: Popular movies
+    kind: tmdb_list
+    ref: "12345"
+    libraryFolder: /media/movies
+    searchOnAdd: true
+    syncEveryHours: 24

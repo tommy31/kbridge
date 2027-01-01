@@ -1,0 +1,15 @@
+# What a person may ask for and where an approved title goes. An empty path or rule name leaves the choice to the application.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: AskConfig
+metadata:
+  name: asks
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    moviesPerWeek: 3
+    showsPerWeek: 1
+    libraryFolder: /media/movies
+    pickRules: House rules
+    searchOnApprove: true

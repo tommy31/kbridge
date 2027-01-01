@@ -1,0 +1,13 @@
+# From which moment of its release a movie is searched.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: ReleaseGateConfig
+metadata:
+  name: release-gate
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    releaseGate: in_cinemas
+    gateDelayDays: 7
+    bulkSearchRespectsGate: true

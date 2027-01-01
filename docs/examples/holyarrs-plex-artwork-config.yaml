@@ -1,0 +1,11 @@
+# Which way the artwork goes between the application and Plex.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: PlexArtworkConfig
+metadata:
+  name: plex-artwork
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    mode: from_plex

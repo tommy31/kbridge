@@ -1,0 +1,12 @@
+# A release group whose new releases the application lists, and downloads at once when asked to.
+# The API does not rename a followed group, so the name identifies it.
+apiVersion: integration.holyarrs.kbridge.io/v1alpha1
+kind: FollowedGroup
+metadata:
+  name: example-group
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    name: ExampleGroup
+    autoDownload: true

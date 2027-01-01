@@ -1,0 +1,12 @@
+# Whether the application answers the API of Sonarr, Radarr and Lidarr, for the tools that only speak it.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: OldAppAPIConfig
+metadata:
+  name: old-app-api
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    enabled: true
+    deleteFiles: false

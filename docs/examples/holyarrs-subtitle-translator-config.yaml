@@ -1,0 +1,16 @@
+# The service that translates a subtitle when no site has one in the wanted language.
+# The key comes from a Secret, and the API keeps it when a change sends none. These settings exist once: deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: SubtitleTranslatorConfig
+metadata:
+  name: subtitle-translator
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    kind: openai
+    model: gpt-4o-mini
+    builtInAuto: false
+    keySecretRef:
+      name: translator-keys
+      key: openai-api-key

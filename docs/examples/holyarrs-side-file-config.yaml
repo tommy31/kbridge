@@ -1,0 +1,12 @@
+# The files kept next to a video, such as subtitles.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: SideFileConfig
+metadata:
+  name: side-files
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    "on": true
+    types: [srt]

@@ -1,0 +1,14 @@
+# The health checks and the check for a new version.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: HealthConfig
+metadata:
+  name: health
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    everyMinutes: 15
+    lowSpaceMb: 2048
+    updateCheckLocal: true
+    updateCheckEveryDays: 1

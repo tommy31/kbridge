@@ -1,0 +1,11 @@
+# How often the application backs itself up. A backup does not hold the master key.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: BackupConfig
+metadata:
+  name: backups
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    preset: balanced

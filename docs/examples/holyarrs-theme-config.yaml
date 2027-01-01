@@ -1,0 +1,13 @@
+# The theme that everyone gets unless they chose their own.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: ThemeConfig
+metadata:
+  name: theme
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    mode: dark
+    accent: "#3366cc"
+    colourBlind: false

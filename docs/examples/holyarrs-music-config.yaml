@@ -1,0 +1,15 @@
+# Which albums of an artist are followed, and where their details come from.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: MusicConfig
+metadata:
+  name: music
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    albumChoice: latest
+    newAlbums: new
+    albumTypes: [album, ep]
+    pressingRule: common
+    cacheHours: 24

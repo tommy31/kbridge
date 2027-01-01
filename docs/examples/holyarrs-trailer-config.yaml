@@ -1,0 +1,14 @@
+# The trailers of the Explore page.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: TrailerConfig
+metadata:
+  name: trailers
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    movies: true
+    shows: true
+    quality: 1080
+    language: en

@@ -1,0 +1,14 @@
+# The WeTrakr application that people link their account with.
+# The client secret comes from a Secret, and the API never returns it. These settings exist once: deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: WeTrakrConfig
+metadata:
+  name: wetrakr
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    clientId: holyarrs-example
+    clientSecretSecretRef:
+      name: wetrakr-client
+      key: client-secret

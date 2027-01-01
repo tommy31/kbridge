@@ -1,0 +1,16 @@
+# How people sign in: the shortest password, the second factor of the admins, and who may sign in with Plex.
+# These settings exist once: the first sync takes them over, and deleting the resource leaves them as they are.
+apiVersion: config.holyarrs.kbridge.io/v1alpha1
+kind: SignInConfig
+metadata:
+  name: sign-in
+  namespace: web
+spec:
+  providerConfigRef: holyarrs
+  forProvider:
+    minPasswordLength: 12
+    requireTwoFactorAdmins: true
+    plex:
+      "on": true
+      join: list
+      allow: alice
