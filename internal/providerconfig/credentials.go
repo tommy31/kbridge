@@ -58,14 +58,17 @@ func Spec(pc *unstructured.Unstructured) (api.ProviderConfigSpec, error) {
 	return spec, nil
 }
 
-// get returns the credentials of pc, from cache while its version and the TTL allow.
+// get returns the credentials of pc, from cache while its version and the TTL allow. A stale entry is dropped before
+// the resolution, so that its credentials do not stay in memory when the resolution fails.
 func (s *credentialStore) get(ctx context.Context, pc *unstructured.Unstructured, spec api.ProviderConfigSpec, auth descriptor.AuthType) (engine.Credentials, error) {
 	s.mu.Lock()
 	e, ok := s.entries[pc.GetName()]
-	s.mu.Unlock()
 	if ok && e.version == pc.GetResourceVersion() && time.Now().Before(e.expires) {
+		s.mu.Unlock()
 		return e.creds, nil
 	}
+	delete(s.entries, pc.GetName())
+	s.mu.Unlock()
 	creds, err := s.resolve(ctx, spec, auth)
 	if err != nil {
 		return engine.Credentials{}, err
@@ -74,6 +77,13 @@ func (s *credentialStore) get(ctx context.Context, pc *unstructured.Unstructured
 	s.entries[pc.GetName()] = credentialEntry{version: pc.GetResourceVersion(), expires: time.Now().Add(s.ttl), creds: creds}
 	s.mu.Unlock()
 	return creds, nil
+}
+
+// forget drops the credentials of the ProviderConfig name, which the resolver calls once that ProviderConfig is gone.
+func (s *credentialStore) forget(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.entries, name)
 }
 
 // resolve builds the credentials a provider auth scheme needs.

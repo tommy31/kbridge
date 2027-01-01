@@ -72,6 +72,8 @@ func (r *Resolver) Resolve(ctx context.Context, res *descriptor.Resource, name, 
 	pc.SetGroupVersionKind(api.ProviderConfigGVK)
 	if err := r.configs.Get(ctx, client.ObjectKey{Name: name}, pc); err != nil {
 		if apierrors.IsNotFound(err) {
+			// The credentials of a deleted ProviderConfig are dropped, so that its Secret values do not outlive it.
+			r.creds.forget(name)
 			return Resolved{}, failf(KindProviderConfig, "ProviderConfig %q not found", name)
 		}
 		return Resolved{}, err

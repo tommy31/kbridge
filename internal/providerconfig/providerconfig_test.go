@@ -92,6 +92,35 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+// TestResolveForgetsDeletedProviderConfig checks that the credentials of a ProviderConfig are dropped once it is gone.
+func TestResolveForgetsDeletedProviderConfig(t *testing.T) {
+	set, err := descriptor.Load("../../providers", []string{"cloudflare/r2-bucket"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := set.Resources[0]
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "cf", Namespace: "kbridge"}, Data: map[string][]byte{"token": []byte("tok")}}
+	pc := providerConfigObject("cf", cloudflareSpec("cf"))
+	cfgs := fake.NewClientBuilder().WithObjects(secret, pc).Build()
+	r := NewResolver(cfgs, cfgs, "kbridge", time.Minute)
+	ctx := context.Background()
+	if _, err := r.Resolve(ctx, res, "cf", "web"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.creds.entries["cf"]; !ok {
+		t.Fatal("the credentials of a live ProviderConfig were not cached")
+	}
+	if err := cfgs.Delete(ctx, pc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Resolve(ctx, res, "cf", "web"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("Resolve() after the deletion = %v, want not found", err)
+	}
+	if _, ok := r.creds.entries["cf"]; ok {
+		t.Fatal("the credentials of a deleted ProviderConfig stayed in memory")
+	}
+}
+
 func TestResolveUnreadableConfig(t *testing.T) {
 	set, err := descriptor.Load("../../providers", []string{"cloudflare/r2-bucket"})
 	if err != nil {

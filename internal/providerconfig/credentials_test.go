@@ -114,6 +114,41 @@ func TestCredentialStore(t *testing.T) {
 	}
 }
 
+// TestCredentialStoreDropsStaleEntries checks that an expired entry leaves the store before its re-resolution, so
+// that a failed re-resolution keeps no credentials in memory, and that forget drops an entry.
+func TestCredentialStoreDropsStaleEntries(t *testing.T) {
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "cf", Namespace: "kbridge"}, Data: map[string][]byte{"token": []byte("tok")}}
+	cached := fake.NewClientBuilder().WithObjects(secret).Build()
+	store := newCredentialStore(cached, "kbridge", time.Minute)
+	pc := &unstructured.Unstructured{}
+	pc.SetName("cloudflare")
+	pc.SetResourceVersion("1")
+	spec := api.ProviderConfigSpec{Credentials: api.CredentialsSpec{Source: api.SourceSecret, SecretRef: &api.SecretRef{Name: "cf"}}}
+	ctx := context.Background()
+	if _, err := store.get(ctx, pc, spec, descriptor.AuthBearer); err != nil {
+		t.Fatal(err)
+	}
+	store.forget("cloudflare")
+	if _, ok := store.entries["cloudflare"]; ok {
+		t.Fatal("forget kept the entry")
+	}
+	if _, err := store.get(ctx, pc, spec, descriptor.AuthBearer); err != nil {
+		t.Fatal(err)
+	}
+	e := store.entries["cloudflare"]
+	e.expires = time.Now().Add(-time.Second)
+	store.entries["cloudflare"] = e
+	if err := cached.Delete(ctx, secret); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.get(ctx, pc, spec, descriptor.AuthBearer); err == nil {
+		t.Fatal("a re-resolution without its Secret succeeded")
+	}
+	if _, ok := store.entries["cloudflare"]; ok {
+		t.Fatal("an expired entry survived a failed re-resolution")
+	}
+}
+
 func TestSpecDecodeError(t *testing.T) {
 	pc := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"allowedNamespaces": "web"}}}
 	if _, err := Spec(pc); err == nil {
