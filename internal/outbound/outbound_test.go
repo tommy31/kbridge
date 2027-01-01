@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -261,5 +263,118 @@ func TestRateLimitWaitIsRecordedOnCancellation(t *testing.T) {
 	}
 	if n := waitSamples(t, s, "acme"); n != 1 {
 		t.Fatalf("wait samples after a cancelled wait = %d, want 1", n)
+	}
+}
+
+// okTransport answers every request with 200 and no body, and counts the requests it receives.
+type okTransport struct{ calls atomic.Int64 }
+
+// RoundTrip counts the request and answers it.
+func (o *okTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	o.calls.Add(1)
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+}
+
+// tightRequest returns a request whose key has the limit given. The fake URL never leaves the process.
+func tightRequest(key string, limit Limit) Request {
+	r := request("http://example.invalid/")
+	r.Key, r.Limit = key, limit
+	return r
+}
+
+// TestConcurrentSendsShareOneBudgetPerKey lets many goroutines compete for one key with a rate of one token per
+// 100 seconds, so only the burst can be admitted and a wait for the next token fails at once against the deadline.
+func TestConcurrentSendsShareOneBudgetPerKey(t *testing.T) {
+	const burst, senders = 5, 50
+	tr := &okTransport{}
+	s := New(tr, tr)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	var admitted atomic.Int64
+	var wg sync.WaitGroup
+	for range senders {
+		wg.Go(func() {
+			if _, err := s.Send(ctx, tightRequest("pc", Limit{RPS: 0.01, Burst: burst})); err == nil {
+				admitted.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if got := admitted.Load(); got != burst {
+		t.Fatalf("admitted %d sends on one key, want exactly the burst %d", got, burst)
+	}
+	if got := tr.calls.Load(); got != burst {
+		t.Fatalf("transport received %d requests, want %d", got, burst)
+	}
+}
+
+func TestSendsOfTwoKeysDoNotShareBudget(t *testing.T) {
+	tr := &okTransport{}
+	s := New(tr, tr)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	limit := Limit{RPS: 0.01, Burst: 2}
+	for _, key := range []string{"a", "b"} {
+		for range 2 {
+			if _, err := s.Send(ctx, tightRequest(key, limit)); err != nil {
+				t.Fatalf("Send() on key %s within its burst: %v", key, err)
+			}
+		}
+	}
+	if _, err := s.Send(ctx, tightRequest("a", limit)); err == nil {
+		t.Fatal("a third send on key a was admitted beyond its burst")
+	}
+}
+
+func TestChangedLimitStartsANewBudget(t *testing.T) {
+	tr := &okTransport{}
+	s := New(tr, tr)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := s.Send(ctx, tightRequest("pc", Limit{RPS: 0.01, Burst: 1})); err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	if _, err := s.Send(ctx, tightRequest("pc", Limit{RPS: 0.01, Burst: 1})); err == nil {
+		t.Fatal("second send beyond the burst was admitted")
+	}
+	for range 3 {
+		if _, err := s.Send(ctx, tightRequest("pc", Limit{RPS: 0.01, Burst: 3})); err != nil {
+			t.Fatalf("send after the limit changed to burst 3: %v", err)
+		}
+	}
+}
+
+func TestCancelledSendWhileWaitingReturnsPromptly(t *testing.T) {
+	tr := &okTransport{}
+	s := New(tr, tr)
+	r := tightRequest("pc", Limit{RPS: 0.01, Burst: 1})
+	if _, err := s.Send(context.Background(), r); err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	time.AfterFunc(10*time.Millisecond, cancel)
+	start := time.Now()
+	_, err := s.Send(ctx, r)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Send() error = %v, want context.Canceled", err)
+	}
+	// The wait for the next token is about 100 seconds, so a return within ten seconds shows that the cancel ended it.
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("a cancelled send returned after %s", elapsed)
+	}
+}
+
+// TestSendersOfSeparateSendersDoNotShareBudget documents the budget of one process: each Sender has its own limiters.
+func TestSendersOfSeparateSendersDoNotShareBudget(t *testing.T) {
+	tr := &okTransport{}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	limit := Limit{RPS: 0.01, Burst: 1}
+	for i := range 2 {
+		s := New(tr, tr)
+		if _, err := s.Send(ctx, tightRequest("pc", limit)); err != nil {
+			t.Fatalf("sender %d admitted nothing on its own budget: %v", i, err)
+		}
 	}
 }

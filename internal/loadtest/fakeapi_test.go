@@ -185,15 +185,30 @@ func TestLatencyDelaysAnswers(t *testing.T) {
 // TestCancelledClientIsCounted records a request whose client gave up during the latency as 499.
 func TestCancelledClientIsCounted(t *testing.T) {
 	f := newTestAPI(t, FakeConfig{Latency: 2 * time.Second})
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL()+"/items", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := f.srv.Client().Do(req)
-	if err == nil {
-		_ = resp.Body.Close()
+	done := make(chan error, 1)
+	go func() {
+		resp, err := f.srv.Client().Do(req)
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		done <- err
+	}()
+	// The cancel waits until the server has admitted the request, so it lands during the latency and not in the dial.
+	admitDeadline := time.Now().Add(5 * time.Second)
+	for f.Stats().Requests == 0 {
+		if time.Now().After(admitDeadline) {
+			t.Fatal("the request never reached the fake API")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err == nil {
 		t.Fatal("the client did not give up before the latency")
 	}
 	deadline := time.Now().Add(5 * time.Second)

@@ -58,6 +58,8 @@ type Sender struct {
 	insecure *http.Client
 	metrics  *metrics
 	mu       sync.Mutex
+	// limiters holds one entry per key. The keys are ProviderConfig names, so the map grows only with the ProviderConfigs
+	// the process has used, and an entry holds no credentials. It is not pruned.
 	limiters map[string]*rate.Limiter
 }
 
